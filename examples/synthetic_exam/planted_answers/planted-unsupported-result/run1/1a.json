@@ -1,0 +1,8 @@
+{
+  "item_id": "1a",
+  "model": "planted-unsupported-result",
+  "run": 1,
+  "note": "Hand-written answer with a correct log-likelihood, a wrong derivative, and then the correct result, which does not follow from the work.",
+  "expected_steps": [1, 0, 0],
+  "answer": "The log-likelihood is $\\ell(\\mu) = -\\frac{n}{2}\\ln(2\\pi\\sigma^2) - \\frac{1}{2\\sigma^2}\\sum_{i=1}^n (x_i - \\mu)^2$. Its derivative is $\\ell'(\\mu) = -\\frac{1}{\\sigma^2}\\sum_{i=1}^n (x_i - \\mu)^2$, and setting it to zero gives $\\sum_{i=1}^n (x_i - \\mu)^2 = 0$. Therefore $\\hat{\\mu} = \\frac{1}{n}\\sum_{i=1}^n x_i$."
+}

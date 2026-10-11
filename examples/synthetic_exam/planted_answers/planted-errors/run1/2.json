@@ -1,0 +1,8 @@
+{
+  "item_id": "2",
+  "model": "planted-errors",
+  "run": 1,
+  "note": "Hand-written answer with the effect of lambda reversed.",
+  "expected_steps": [1, 1, 0],
+  "answer": "The expected squared error of a model splits into squared bias, variance and irreducible noise. Flexible models fit the training data closely and have low bias but high variance, while simple models have high bias and low variance. Increasing $\\lambda$ in ridge regression gives the model more freedom, so the bias decreases and the variance increases."
+}

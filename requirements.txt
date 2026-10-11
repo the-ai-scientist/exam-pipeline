@@ -1,0 +1,5 @@
+# Compatibility ranges, as in the toolkit; tested with openai 3.26, python-dotenv 1.x, pypdf 6.19 and pypdfium2 5.14 on Python 3.14.
+openai>=2.0.0,<4.0.0
+python-dotenv>=1.0.1,<2.0.0
+pypdf>=5.9.0,<7.0.0
+pypdfium2>=4.30.0,<6.0.0

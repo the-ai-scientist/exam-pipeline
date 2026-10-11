@@ -1,0 +1,8 @@
+{
+  "item_id": "1b",
+  "model": "planted-errors",
+  "run": 1,
+  "note": "Hand-written answer with the right claim but a wrong justification (consistency instead of unbiasedness).",
+  "expected_steps": [1, 0],
+  "answer": "Yes, $\\hat{\\mu}$ is unbiased, because its variance $\\sigma^2/n$ goes to zero as $n$ grows, so the estimate gets arbitrarily close to $\\mu$."
+}

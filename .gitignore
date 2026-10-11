@@ -1,0 +1,12 @@
+# Keys never go into Git (ollama.env holds no key, only the local address).
+.env
+*.env
+!ollama.env
+
+# Python environment and caches
+.venv/
+__pycache__/
+
+# Folder created by Claude Code's sandbox, and macOS folder metadata
+.claude/
+.DS_Store
