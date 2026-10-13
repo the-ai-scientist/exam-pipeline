@@ -49,3 +49,7 @@ Gemma 4 31B, Apertus v1.5 70B and Apertus 70B (2509) answered the 31 questions i
 ## Answers that revise themselves (13 October)
 
 Such answers raised a question that the grading prompt did not answer: whether work that an answer abandons or corrects should earn or lose points. Following the rule in the toolkit's prompt, the grading prompt (version 2026-10-13.1) now asks the grader to grade the position the answer finally takes, to ignore abandoned work, and to flag several incompatible final results. A new planted answer, `planted-self-correction`, makes the same mistake as `planted-unsupported-result` but corrects it. Both GLM-5.3 and Nemotron 3 Super gave it 3 of 3 points, at the first attempt, while the uncorrected answer kept its 1 point from Nemotron and 1.5 from GLM, and the planted mistakes their 5 of 8.
+
+## Grading the AML exam (13 October)
+
+Both graders started on the 93 answers at the same time. Nemotron 3 Super graded 70 of them in 8 minutes, with about 2,000 characters of reasoning and 630 written tokens per answer. GLM-5.3 graded 2 in 6 minutes, with about 20,600 characters of reasoning and 6,500 tokens per answer, so it would have needed around five hours for all of them, and longer for the long answers of Apertus 70B (2509). On the invented exam the two graders had been equally accurate, so I stopped GLM and made Nemotron the grader. Since Nemotron reasons about ten times less, whether it grades real answers as carefully as GLM still has to be checked, on a sample graded by GLM and by hand.

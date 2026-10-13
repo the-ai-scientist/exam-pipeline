@@ -30,7 +30,7 @@ questions.json                    items.json
    │ one request per question     │
    ▼                              │
 answers/ ─────────────────────────┤
-                                  │ grade: GLM-5.3, one request per answer
+                                  │ grade: Nemotron 3 Super, one request per answer
                                   ▼
                                   grades/
                                   │ report
@@ -54,7 +54,7 @@ Each step is a command of `pipeline.py` that reads and writes files in an exam w
 
 **Questions only for the models under test.** The questions are written to a separate file, and `solve` refuses to run if that file contains any other field, so the solutions cannot reach the models under test by mistake. Each question is sent in its own request, together with the introduction of its problem, which also makes it possible to score each part on its own.
 
-**GLM-5.3 as grader.** The grader sees the solutions, so it has to be a model run by CSCS (see below). It should also be neither a model under test, which could favour its own answers, nor the decomposer, which could repeat its own misreadings of the exam. GLM-5.3 meets these conditions, is a reasoning model, and found all the mistakes planted in the invented exam. The server makes its replies follow a JSON schema, and the pipeline checks the points of every step before it accepts a grade.
+**Nemotron 3 Super as grader.** The grader sees the solutions, so it has to be a model run by CSCS (see below). It should also be neither a model under test, which could favour its own answers, nor the decomposer, which could repeat its own misreadings of the exam. GLM-5.3 and Nemotron 3 Super both meet these conditions, and both found all the mistakes planted in the invented exam, where Nemotron matched every expected step. On the real answers, however, GLM reasoned about ten times as long as Nemotron, with about 6,500 tokens per answer against 630, which would have meant around five hours for the 93 answers instead of about ten minutes. Nemotron is therefore the grader, and GLM is kept as a second grader for a sample. The server makes the grader's replies follow a JSON schema, and the pipeline checks the points of every step before it accepts a grade.
 
 ## Data protection
 
@@ -66,7 +66,7 @@ I wrote the pipeline with [Claude Code](https://claude.com/claude-code), which c
 
 **Decomposition.** After decomposition by Kimi and review, the AML exam consists of 31 items whose points add up to the total on the cover page. Kimi marked 27 of them for review, so its flag did not show which items were doubtful, while the differences from Gemma's draft did.
 
-**Grading.** On the invented exam, GLM-5.3 gave the answers with planted mistakes the expected 5 of 8 points. It first gave full marks to an answer by Apertus 70B that reached the correct result through a wrong derivative; after a rule against results that do not follow from the answer's own work, that answer received 1.5 of 3 points. With the JSON schema, both GLM-5.3 and Nemotron 3 Super still reasoned before replying, and both gave the planted mistakes 5 of 8. On a planted answer with a wrong derivative, they differed by half a point, because the rubric line did not say whether the derivative had to be correct.
+**Grading.** On the invented exam, GLM-5.3 gave the answers with planted mistakes the expected 5 of 8 points. It first gave full marks to an answer by Apertus 70B that reached the correct result through a wrong derivative; after a rule against results that do not follow from the answer's own work, that answer received 1.5 of 3 points. With the JSON schema, both GLM-5.3 and Nemotron 3 Super still reasoned before replying, gave the planted mistakes 5 of 8, and gave full marks to an answer that corrects its own mistake. On a planted answer with a wrong derivative, they differed by half a point, because the rubric line did not say whether the derivative had to be correct. On the real answers, Nemotron needed about a tenth of GLM's tokens.
 
 **Toolkit.** The Swiss AI server rejected PDF files for all three models tested, in both of its interfaces, so the toolkit's scorer cannot run there unchanged. The server does enforce a JSON schema, which the grader now uses.
 
@@ -75,7 +75,7 @@ The details and dates of these tests are in [docs/experiments.md](docs/experimen
 ## Limitations and possible improvements
 
 - **Question by question.** A model answering a later part does not see its own answer to an earlier one, which matters when parts build on each other. Whether whole exams should be sent instead is one of our open questions for the supervisor.
-- **Grader not validated on real answers.** The planted mistakes show that GLM-5.3 deducts points for clear errors, not that it agrees with an examiner. A sample of real answers graded by hand would measure this, and since grades are filed by grader, a second grader such as Nemotron 3 Super can grade the same answers for comparison.
+- **Grader not validated on real answers.** The planted mistakes show that Nemotron 3 Super deducts points for clear errors, not that it agrees with an examiner, and it reasons about ten times less than GLM-5.3. A sample of real answers graded by hand, and by GLM as a second grader, would measure this; since grades are filed by grader, both can grade the same answers.
 - **Rubrics drafted by a model.** The project expects rubrics from professors and student associations, while here a model drafts them from the official solution and a person checks them. Whether this is acceptable is another open question.
 - **Only the total is checked automatically.** The cover page also gives the points of each exercise, and checking them per exercise would catch a merged or missing part without comparing two drafts.
 - **Points in halves only.** Every rubric step accepts any multiple of 0.5 up to its maximum, so a grading scale with fixed levels can only be described in words. The toolkit lets each criterion list its allowed points, which the pipeline could adopt.
@@ -101,7 +101,7 @@ For one exam, the page range of each exercise (`--part`) and the total (`--total
 ```bash
 A=~/dslab-private/aml_2024
 D=CSCS-Inference/moonshotai/Kimi-K2.7-Code
-G=CSCS-Inference/zai-org/GLM-5.3
+G=CSCS-Inference/nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-BF16
 python pipeline.py extract $A --pdf ~/dslab-private/sources/aml/2024/AML2024.pdf --images
 python pipeline.py decompose $A --model $D --images --part 1=3-5 --part 2=6-7 --total-points 90
 cp $A/items.draft.txt $A/items.txt
