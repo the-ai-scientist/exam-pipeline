@@ -4,7 +4,7 @@
 
 This folder contains a small pipeline that turns one exam into a test for language models. A first model splits the exam into questions with their official solutions and points, the models under test answer the questions, and a second model grades each answer against the official points breakdown. It was written in October 2026 as a pilot on the Advanced Machine Learning exam of 2024 (AML 2024), chosen because its official solution includes the breakdown of points per step.
 
-The pipeline is separate from the exam-scoring toolkit in `../command_line_scoring`, which grades complete student submissions sent as PDFs and is left unchanged. It only reuses the toolkit's Python environment. Several design choices, such as sending questions one at a time, are still open questions for the project's supervisor.
+The pipeline is separate from the exam-scoring toolkit in `../command_line_scoring`, which grades complete student submissions sent as PDFs and is left unchanged. It only reuses the toolkit's Python environment. The toolkit's grader also cannot be used with the Swiss AI server as it is, because the server does not accept PDF files (see the results below). Several design choices, such as sending questions one at a time, are still open questions for the project's supervisor.
 
 ## Overview
 
@@ -72,11 +72,13 @@ Real exams, solutions, rubrics and results stay in `~/dslab-private`, which is o
 
 ## Tests and first results
 
-`tests/test_pipeline.py` contains 39 offline tests that use fake models and need no key or network. They cover the item format and its checks, the question-only view, the grade check, loading the `.env` file, the assembly of a streamed reply, and a run of all steps on an invented exam. That exam is in `examples/synthetic_exam/`: three questions worth 8 points, its reviewed `items.txt`, and hand-written answers with planted mistakes whose correct scores are known (5 of 8 points, and 1 of 3 for a correct result reached through a wrong derivation).
+`tests/test_pipeline.py` contains 46 offline tests that use fake models and need no key or network. They cover the item format and its checks, the question-only view, the grade check, loading the `.env` file, the assembly of a streamed reply, the generated images and PDFs with the requests of `probe`, and a run of all steps on an invented exam. That exam is in `examples/synthetic_exam/`: three questions worth 8 points, its reviewed `items.txt`, and hand-written answers with planted mistakes whose correct scores are known (5 of 8 points, and 1 of 3 for a correct result reached through a wrong derivation).
 
 The first runs on the invented exam, on 11 October 2026, led to several changes. With `qwen3:8b` in Ollama, the decomposer copied the numbers of the prompt's example rubric instead of the exam's points, added a rubric step rewarding LaTeX formatting, and at temperature 0 spent all its tokens reasoning without answering. The example now contains no numbers, formatting steps are forbidden, and no temperature is sent by default. On CSCS, `GLM-5.3` produced a draft practically identical to the reviewed version and, as grader, found all planted mistakes, with every step scored as expected. It did, however, give full marks to a correct result that Apertus 70B had reached through a wrong derivative. After a rule was added to the grading prompt ("a step earns points only if the answer's own work supports it"), that answer went from 2.5 to 1.5 of 3 points, while Gemma 4 31B kept its 8 of 8 and the planted mistakes their 5 of 8.
 
 On the first exercise of the real AML exam, on 12 October, Gemma 4 31B and GLM-5.3 produced the same items with the same points from the extracted text. GLM's rubric lines listed every step of the official derivation and it marked items whose breakdown was unclear for review, but it needed about 23,000 tokens and ten minutes, against about 1,300 tokens and a few seconds for Gemma, whose rubric lines stayed short summaries even when asked for detail. Gemma at temperature 0 is therefore the default decomposer, and the grading prompt tells the grader to use the official solution when a step is described only briefly; with that sentence added, the planted answers received the same points as before.
+
+On 13 October, `probe` showed that the toolkit's scorer cannot run unchanged on the Swiss AI server. Gemma 4 31B, GLM-5.3 and Apertus 70B answered text requests through the Responses interface, which the toolkit uses, but the server rejected every PDF, through both interfaces, with a message that the content types `input_file` and `file` are not supported and that it accepts images and audio instead. The message comes from the server software before a model sees the request, so the other models on the server are probably affected too, although only these three were tested. To use the toolkit there, its scorer would have to send rendered page images instead of PDFs. The same run showed that the server enforces a JSON schema: asked for a plain number, all three models replied with the JSON object that the schema required. Reasoning was switched off in that request, so it is not yet known whether the schema also holds when a model reasons first, as the grader does.
 
 ## Limitations and open points
 
@@ -117,7 +119,7 @@ python pipeline.py report $A
 
 The `--part` values (one per exercise, with its first and last page) and `--total-points` (the total on the exam's cover page) are read from the PDF; the ones above are examples.
 
-`python pipeline.py drafts $A` compares the exercise drafts of different models by their structure only (points per item, points of each rubric step, review flags, lengths and number of formulas), so the comparison can be shared without exam text. `python pipeline.py vision` checks which of the `CSCS-Inference/` models can read an image (it sends a generated picture of a random four-digit number, with no exam content), and `python pipeline.py <command> --help` lists the options of a command, such as `--runs` for repeated answers or `--temperature`. To use local models instead, start Ollama with `OLLAMA_CONTEXT_LENGTH=32768 ollama serve` and add `--env ollama.env` before the command.
+`python pipeline.py drafts $A` compares the exercise drafts of different models by their structure only (points per item, points of each rubric step, review flags, lengths and number of formulas), so the comparison can be shared without exam text. `python pipeline.py vision` checks which of the `CSCS-Inference/` models can read an image (it sends a generated picture of a random four-digit number, with no exam content). `python pipeline.py probe --models <names>` checks whether the server accepts what the toolkit's scorer sends. It makes six requests per model about a random number: one through OpenAI's Responses interface, which the toolkit uses, two with a PDF attached in the toolkit's format, the same two PDFs through the chat interface, and one that requires a JSON schema for the reply. One PDF contains the number as text and the other only as an image, like a scanned page, so the output shows whether a server reads the pages or only extracts their text. `python pipeline.py <command> --help` lists the options of a command, such as `--runs` for repeated answers or `--temperature`. To use local models instead, start Ollama with `OLLAMA_CONTEXT_LENGTH=32768 ollama serve` and add `--env ollama.env` before the command.
 
 ## Files
 
@@ -126,7 +128,7 @@ pipeline.py               the commands, one cmd_<command> function each
 exam_items.py             item format, its checks, the question-only view and the grade check
 prompts.py                instructions for the decomposer, the models under test and the grader
 llm.py                    connection to the server (streaming, progress line) and fake models for tests
-images.py                 page rendering (pypdfium2) and PNG encoding, including the picture for the vision check
+images.py                 page rendering (pypdfium2), PNG encoding and the generated pictures and PDFs for vision and probe
 env.example               template for ~/dslab-private/.env (Swiss AI platform)
 ollama.env                settings for local models in Ollama
 examples/synthetic_exam/  invented exam, its reviewed items.txt and the planted answers

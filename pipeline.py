@@ -172,6 +172,68 @@ def cmd_vision(args):
             print(f"{model} | {name}: {verdict}")
 
 
+PROBE_SCHEMA = {"type": "json_schema", "json_schema": {"name": "probe", "strict": True, "schema": {
+    "type": "object", "properties": {"number": {"type": "integer"}}, "required": ["number"],
+    "additionalProperties": False}}}
+
+
+def probe_requests(number):
+    """The requests of `probe`, all about one random number (no exam content). The first three use the
+    Responses interface with the parts the toolkit's scorer sends (input_file with the PDF inline); the
+    next two send the same PDFs through the chat interface. One PDF has the number as text, the other only
+    as an image, like a scan. The last request asks for a plain reply but requires a JSON schema, so the
+    reply is JSON only if the server enforces the schema. Returns (name, interface, content, response_format)."""
+    say = f"Reply with the number {number} and nothing else."
+    ask = "Which number is written in this PDF? Reply with the digits only."
+    pdfs = [("PDF with text", images.data_url(images.number_pdf(number), "application/pdf")),
+            ("PDF with the number as an image", images.data_url(images.number_pdf(number, True), "application/pdf"))]
+    requests = [("Responses interface, text only", "responses", [{"type": "input_text", "text": say}], None)]
+    for name, url in pdfs:
+        requests.append((f"Responses interface, {name}", "responses",
+                         [{"type": "input_file", "filename": "probe.pdf", "file_data": url},
+                          {"type": "input_text", "text": ask}], None))
+    for name, url in pdfs:
+        requests.append((f"chat interface, {name}", "chat",
+                         [{"type": "file", "file": {"filename": "probe.pdf", "file_data": url}},
+                          {"type": "text", "text": ask}], None))
+    requests.append(("chat interface, JSON schema", "chat", [{"type": "text", "text": say}], PROBE_SCHEMA))
+    return requests
+
+
+def probe_verdict(reply, number, schema):
+    """A short verdict on one probe reply."""
+    answer = strip_thinking(reply)
+    if schema:
+        try:
+            follows = json.loads(answer) == {"number": number}
+        except ValueError:
+            follows = False
+        return "follows the schema" if follows else f"does not follow the schema; it replied {answer[:80]!r}"
+    if str(number) in re.findall(r"\d{4}", answer.replace(",", "").replace("'", "")):
+        return f"works (the reply contains {number})"
+    if not answer:
+        return "no answer"
+    return f"accepted the request but did not answer {number}; it replied {answer[:80]!r}"
+
+
+def cmd_probe(args):
+    """Check whether the server accepts what the toolkit's scorer sends, with generated requests (no exam content)."""
+    llm = LLM(args.env, args.fake)
+    available = llm.list_models()
+    models = args.models or [m for m in available if m.startswith("CSCS-Inference/")] or available
+    for model in models:
+        number = random.randint(1000, 9999)
+        for name, interface, content, response_format in probe_requests(number):
+            try:
+                reply = llm.probe(model, interface, content, {"number": number, "json": bool(response_format)},
+                                  response_format)
+            except Exception as error:
+                verdict = f"error ({type(error).__name__}: {str(error)[:150]})"
+            else:
+                verdict = probe_verdict(reply, number, bool(response_format))
+            print(f"{model} | {name}: {verdict}")
+
+
 def cmd_extract(args):
     from pypdf import PdfReader
 
@@ -549,6 +611,11 @@ def main(argv=None):
     p.add_argument("--detailed", action="store_true",
                    help="also try a system message, three images in one request and a page-sized image")
     p.set_defaults(func=cmd_vision)
+
+    p = sub.add_parser("probe", help="check whether the server accepts what the toolkit's scorer sends: the Responses "
+                                     "interface, PDF files and JSON schemas (generated requests, no exam content)")
+    p.add_argument("--models", type=model_list, help="comma-separated model names (default: all CSCS-Inference models)")
+    p.set_defaults(func=cmd_probe)
 
     p = sub.add_parser("extract", help="extract the text of the exam PDF")
     p.add_argument("workspace")

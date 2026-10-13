@@ -221,6 +221,78 @@ class Images(unittest.TestCase):
         self.assertEqual(struct.unpack(">II", data[16:24]), (1241, 1754))
 
 
+class Probe(unittest.TestCase):
+    def test_number_pdf_has_the_number_as_text_or_only_as_an_image(self):
+        from io import BytesIO
+        from pypdf import PdfReader
+        text_page = PdfReader(BytesIO(images.number_pdf(4821)), strict=True).pages[0]
+        self.assertIn("4821", text_page.extract_text())
+        image_page = PdfReader(BytesIO(images.number_pdf(4821, as_image=True)), strict=True).pages[0]
+        self.assertNotIn("4821", image_page.extract_text())
+        self.assertIn("/Im1", image_page["/Resources"]["/XObject"])
+
+    @unittest.skipUnless(HAS_PDFIUM, "pypdfium2 is not installed")
+    def test_number_pdfs_render_black_on_white(self):
+        import pypdfium2 as pdfium
+        for as_image in (False, True):
+            pdf = pdfium.PdfDocument(images.number_pdf(4821, as_image=as_image))
+            try:
+                pixels = memoryview(pdf[0].render().buffer).cast("B").tobytes()
+            finally:
+                pdf.close()
+            self.assertLess(min(pixels), 50, f"as_image={as_image}: nothing dark was drawn")
+            self.assertEqual(max(pixels), 255)
+
+    def test_pdfs_are_sent_as_the_toolkit_sends_them(self):
+        requests = {name: (interface, content) for name, interface, content, _ in pipeline.probe_requests(1234)}
+        self.assertEqual(len(requests), 6)
+        interface, content = requests["Responses interface, PDF with text"]
+        self.assertEqual(interface, "responses")
+        self.assertEqual(content[0]["type"], "input_file")
+        self.assertTrue(content[0]["file_data"].startswith("data:application/pdf;base64,"))
+        interface, content = requests["chat interface, PDF with the number as an image"]
+        self.assertEqual((interface, content[0]["type"]), ("chat", "file"))
+
+    def test_probe_runs_six_requests_per_model(self):
+        with redirect_stdout(StringIO()) as out:
+            pipeline.main(["--fake", "probe", "--models", "fake/reader"])
+        lines = out.getvalue().splitlines()
+        self.assertEqual(len(lines), 6)
+        self.assertTrue(all("works" in line for line in lines[:5]), lines)
+        self.assertTrue(lines[5].endswith("chat interface, JSON schema: follows the schema"), lines[5])
+
+    def test_server_errors_are_reported_per_request(self):
+        with mock.patch.object(llm.LLM, "probe", side_effect=RuntimeError("Error code: 404")), \
+                redirect_stdout(StringIO()) as out:
+            pipeline.main(["--fake", "probe", "--models", "fake/reader"])
+        lines = out.getvalue().splitlines()
+        self.assertEqual(len(lines), 6)
+        self.assertTrue(all(line.endswith("error (RuntimeError: Error code: 404)") for line in lines), lines)
+
+    def test_verdicts(self):
+        self.assertIn("works", pipeline.probe_verdict("<think>easy</think>4821", 4821, False))
+        self.assertIn("did not answer 4821", pipeline.probe_verdict("I cannot see any file.", 4821, False))
+        self.assertEqual(pipeline.probe_verdict("", 4821, False), "no answer")
+        self.assertEqual(pipeline.probe_verdict('{"number": 4821}', 4821, True), "follows the schema")
+        self.assertIn("does not follow", pipeline.probe_verdict("4821", 4821, True))
+
+    def test_requests_reach_the_client(self):
+        client = llm.LLM(ROOT / "ollama.env")
+        responses = mock.Mock(return_value=SimpleNamespace(output_text="4821"))
+        chat = mock.Mock(return_value=SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content='{"number": 4821}'))]))
+        client.client = SimpleNamespace(responses=SimpleNamespace(create=responses),
+                                        chat=SimpleNamespace(completions=SimpleNamespace(create=chat)))
+        part = [{"type": "input_text", "text": "hi"}]
+
+        self.assertEqual(client.probe("some-model", "responses", part), "4821")
+        self.assertEqual(responses.call_args.kwargs["input"], [{"role": "user", "content": part}])
+        self.assertEqual(client.probe("some-model", "chat", part, response_format=pipeline.PROBE_SCHEMA),
+                         '{"number": 4821}')
+        self.assertEqual(chat.call_args.kwargs["response_format"], pipeline.PROBE_SCHEMA)
+        self.assertFalse(chat.call_args.kwargs.get("stream", False))
+
+
 class EnvFile(unittest.TestCase):
     """Loading the .env file. Creating the client opens no connection, so no network is needed."""
 

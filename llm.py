@@ -89,6 +89,22 @@ class LLM:
             progress.clear()
         return "".join(parts), {"usage": usage, "finish_reason": finish_reason, "reasoning_chars": reasoning_chars}
 
+    def probe(self, model, interface, content, meta=None, response_format=None, max_tokens=2000):
+        """One short request of the probe command, not streamed. interface "responses" uses the Responses
+        interface (POST /responses), as the toolkit's scorer does; "chat" uses the chat interface, with
+        reasoning switched off where the server supports it and an optional response_format (JSON schema).
+        `content` is the list of parts of one user message. Returns the reply text; server errors are raised."""
+        if self.fake:
+            return _fake_reply(model, "probe", meta or {})
+        message = [{"role": "user", "content": content}]
+        if interface == "responses":
+            return self.client.responses.create(model=model, input=message, max_output_tokens=max_tokens).output_text
+        options = {"extra_body": {"chat_template_kwargs": {"enable_thinking": False}}}
+        if response_format:
+            options["response_format"] = response_format
+        reply = self.client.chat.completions.create(model=model, messages=message, max_tokens=max_tokens, **options)
+        return reply.choices[0].message.content or ""
+
 
 class _Progress:
     """One self-overwriting terminal line with counts only, so long requests visibly make progress."""
@@ -122,6 +138,8 @@ def _fake_reply(model, task, meta):
         return "```\n" + text + "```"
     if task == "vision":
         return " ".join(str(number) for number in meta["numbers"])
+    if task == "probe":
+        return json.dumps({"number": meta["number"]}) if meta.get("json") else str(meta["number"])
     if task == "solve":
         return f"<think>scratch work</think>Synthetic answer by {model} to item {meta['item_id']}."
     if task == "grade":
