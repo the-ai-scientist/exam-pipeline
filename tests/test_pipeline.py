@@ -8,7 +8,7 @@ import shutil
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -393,10 +393,12 @@ class EndToEnd(unittest.TestCase):
         reply = ("<think>wait, let me reconsider</think>", {"usage": {}, "finish_reason": "length", "reasoning_chars": 0})
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", return_value=reply):
             workspace = Path(tmp)
-            (workspace / "extracted.txt").write_text("synthetic", encoding="utf-8")
-            with self.assertRaises(SystemExit) as caught:
-                self.run_pipeline("decompose", str(workspace), "--model", "fake/decomposer")
-            self.assertIn("used all 16000 tokens", str(caught.exception.code))
+            (workspace / "extracted.txt").write_text((FIXTURES / "extracted.txt").read_text(encoding="utf-8"))
+            out = StringIO()
+            with redirect_stdout(out), self.assertRaises(SystemExit) as caught:
+                pipeline.main(["--fake", "decompose", str(workspace), "--model", "fake/decomposer", "--part", "1=1"])
+            self.assertIn("used all 16000 tokens before answering", out.getvalue())
+            self.assertIn("No items for exercise(s) 1", str(caught.exception.code))
             self.assertFalse((workspace / "items.draft.txt").exists())
 
     def test_part_values_are_parsed(self):
@@ -437,8 +439,7 @@ class EndToEnd(unittest.TestCase):
             return llm._fake_reply(model, task, meta), {"usage": {}, "finish_reason": "stop", "reasoning_chars": 0}
 
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", chat):
-            workspace = Path(tmp)
-            (workspace / "extracted.txt").write_text((FIXTURES / "extracted.txt").read_text(encoding="utf-8"))
+            workspace = Path(tmp)  # no extracted.txt: image mode only needs the page images
             (workspace / "pages").mkdir()
             for n in (1, 2):  # stand-ins for rendered pages
                 (workspace / "pages" / f"page_{n:02d}.png").write_bytes(images.number_png(n))
@@ -467,11 +468,10 @@ class EndToEnd(unittest.TestCase):
             self.assertIn("asking again", output)
             self.assertTrue((workspace / "draft_parts" / "fake_reader" / "exercise_1.txt").exists())
 
-    def test_images_need_parts(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "extracted.txt").write_text("synthetic", encoding="utf-8")
+    def test_part_is_required(self):
+        with tempfile.TemporaryDirectory() as tmp, redirect_stderr(StringIO()):
             with self.assertRaises(SystemExit):
-                self.run_pipeline("decompose", tmp, "--model", "fake/reader", "--images")
+                self.run_pipeline("decompose", tmp, "--model", "fake/reader")
 
     def test_reply_without_items_is_kept_for_diagnosis(self):
         looping = ("The same line again.\n" * 3, {"usage": {"completion_tokens": 30}, "finish_reason": "length",
@@ -592,7 +592,8 @@ class EndToEnd(unittest.TestCase):
             workspace.mkdir()
             (workspace / "extracted.txt").write_text((FIXTURES / "extracted.txt").read_text(encoding="utf-8"))
 
-            self.run_pipeline("decompose", str(workspace), "--model", "fake/decomposer")
+            self.run_pipeline("decompose", str(workspace), "--model", "fake/decomposer",
+                              "--part", "1=1", "--part", "2=1-2", "--total-points", "8")
             draft = (workspace / "items.draft.txt").read_text(encoding="utf-8")
             (workspace / "items.txt").write_text(draft, encoding="utf-8")  # the review step, done by a person
             self.run_pipeline("check", str(workspace))

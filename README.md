@@ -75,7 +75,7 @@ The details and dates of these tests are in [docs/experiments.md](docs/experimen
 ## Limitations and possible improvements
 
 - **Question by question.** A model answering a later part does not see its own answer to an earlier one, which matters when parts build on each other. Whether whole exams should be sent instead is one of our open questions for the supervisor.
-- **Grader not validated on real answers.** The planted mistakes show that Nemotron 3 Super deducts points for clear errors, not that it agrees with an examiner, and it reasons about ten times less than GLM-5.3. A sample of real answers graded by hand, and by GLM as a second grader, would measure this; since grades are filed by grader, both can grade the same answers.
+- **Grader checked on one model's answers only.** On Gemma's 31 answers, GLM-5.3 agreed with Nemotron 3 Super within half a point on 30, and a first look by hand found the grading accurate. Partly correct answers are harder to grade than correct ones, so the comparison should be repeated on the other models' answers, together with a sample graded by hand systematically.
 - **Rubrics drafted by a model.** The project expects rubrics from professors and student associations, while here a model drafts them from the official solution and a person checks them. Whether this is acceptable is another open question.
 - **Only the total is checked automatically.** The cover page also gives the points of each exercise, and checking them per exercise would catch a merged or missing part without comparing two drafts.
 - **Points in halves only.** Every rubric step accepts any multiple of 0.5 up to its maximum, so a grading scale with fixed levels can only be described in words. The toolkit lets each criterion list its allowed points, which the pipeline could adopt.
@@ -86,6 +86,8 @@ The details and dates of these tests are in [docs/experiments.md](docs/experimen
 ## How to run
 
 The pipeline needs Python 3.10 or newer and the packages in `requirements.txt`; the toolkit's environment works too. The Swiss AI key goes into `~/dslab-private/.env`, copied from `env.example` and edited in a text editor, so that it never appears in the shell history. The unit tests run offline on the invented exam.
+
+The repository contains no real exam data. Each team member uses their own Swiss AI key, puts the exam PDF into `~/dslab-private/sources/<course>/<year>/`, and gives each exam its own workspace there, for example `~/dslab-private/aml_2024`.
 
 ```bash
 cd exam_pipeline

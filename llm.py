@@ -134,13 +134,12 @@ class _Progress:
 
 def _fake_reply(model, task, meta):
     if task == "decompose":
+        # The requested exercise's items, after notes and in a code fence, as real models often write them,
+        # to exercise the cleanup.
         text = (FIXTURES / "items.txt").read_text(encoding="utf-8")
-        if meta.get("exercise"):  # only that exercise's items, after notes, as real models sometimes write
-            blocks = re.split(r"(?=^=== item )", text, flags=re.MULTILINE)[1:]
-            pattern = rf"=== item {re.escape(meta['exercise'])}(?!\d)"
-            text = "Notes written before the draft.\n" + "".join(b for b in blocks if re.match(pattern, b))
-        # Wrapped in a code fence, as real models often do, to exercise the cleanup.
-        return "```\n" + text + "```"
+        blocks = re.split(r"(?=^=== item )", text, flags=re.MULTILINE)[1:]
+        pattern = rf"=== item {re.escape(meta['exercise'])}(?!\d)"
+        return "```\nNotes written before the draft.\n" + "".join(b for b in blocks if re.match(pattern, b)) + "```"
     if task == "vision":
         return " ".join(str(number) for number in meta["numbers"])
     if task == "probe":

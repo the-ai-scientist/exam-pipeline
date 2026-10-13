@@ -4,7 +4,7 @@
 Each step is a command that works on an exam workspace in ~/dslab-private:
 
     extract     exam PDF -> extracted.txt, and pages/ with --images
-    decompose   extracted.txt or pages/ -> items.draft.txt, drafted by an open model on CSCS
+    decompose   pages/ or extracted.txt -> items.draft.txt, one exercise per request, by an open model on CSCS
     check       items.txt (your reviewed copy of the draft) -> items.json and questions.json
     solve       questions.json -> answers/<model>/run<k>/<item>.json
     grade       items.json + answers -> grades/<grader>/<model>/run<k>/<item>.json
@@ -99,10 +99,10 @@ def drop_notes(draft):
     return header + "\n" + body, max(removed, 0)
 
 
-def ask_decomposer(llm, args, user, label=None):
-    """One decompose request. `user` is the message: the whole exam text, or one exercise as text or as
-    page images. Returns the cleaned draft, a one-line summary (counts only), the raw reply and the
-    finish reason ("stop" when the model ended by itself, "length" when it hit --max-tokens)."""
+def ask_decomposer(llm, args, user, label):
+    """One decompose request. `user` is the message: one exercise as text or as page images. Returns the
+    cleaned draft, a one-line summary (counts only), the raw reply and the finish reason ("stop" when the
+    model ended by itself, "length" when it hit --max-tokens)."""
     system = prompts.DECOMPOSE_IMAGES_SYSTEM if args.images else prompts.DECOMPOSE_SYSTEM
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     reply, info = llm.chat(args.model, messages, "decompose", {"exercise": label},
@@ -117,11 +117,17 @@ def ask_decomposer(llm, args, user, label=None):
     return draft, summary, reply, info["finish_reason"]
 
 
-def decompose_by_exercise(llm, args, workspace, text):
-    """Decompose one exercise per request. Each exercise's items are kept in draft_parts/<model>/, so a
-    rerun only requests the exercises still missing, and two models' drafts can be compared. A reply
-    without items is kept as exercise_<n>.failed.txt for diagnosis. Returns the combined draft, or exits."""
-    pages = split_pages(text)
+def decompose_by_exercise(llm, args, workspace):
+    """Decompose one exercise per request, from its page images or from its pages in extracted.txt. Each
+    exercise's items are kept in draft_parts/<model>/, so a rerun only requests the exercises still missing,
+    and two models' drafts can be compared. A reply without items is kept as exercise_<n>.failed.txt for
+    diagnosis. Returns the combined draft, or exits."""
+    pages = {}
+    if not args.images:
+        extracted = workspace / "extracted.txt"
+        if not extracted.exists():
+            sys.exit("extracted.txt not found. Run extract first.")
+        pages = split_pages(extracted.read_text(encoding="utf-8"))
     folder = workspace / "draft_parts" / (slug(args.model) + ("-images" if args.images else ""))
     drafts, missing = [], []
     for label, first, last in args.part:
@@ -181,19 +187,9 @@ def cmd_decompose(args):
     out = workspace / "items.draft.txt"
     if out.exists() and not args.force:
         sys.exit(f"{out.name} already exists. Use --force to replace it.")
-    if args.images and not args.part:
-        sys.exit("--images needs --part: page images are sent one exercise at a time.")
-    extracted = (workspace / "extracted.txt").read_text(encoding="utf-8")
-    llm = LLM(args.env, args.fake)
-    if args.part:
-        draft = decompose_by_exercise(llm, args, workspace, extracted)
-    else:
-        draft, summary, _, _ = ask_decomposer(llm, args, extracted)
-        print(f"whole exam: {summary}")
-        if not draft.strip():
-            sys.exit(f"The model returned no draft ({summary}). Nothing written.")
+    draft = decompose_by_exercise(LLM(args.env, args.fake), args, workspace)
     settings = (f"prompt {prompts.PROMPT_VERSION}" + (", thinking off" if args.no_thinking else "")
-                + (", one request per exercise" if args.part else "") + (", page images" if args.images else ""))
+                + (", page images" if args.images else ""))
     content = f"# Drafted by {args.model} on {now()} ({settings}). Review it before use.\n{draft}\n"
     out.write_text(content, encoding="utf-8")
     data, problems = exam_items.parse_items_text(content)  # same text as the file, so line numbers match check
@@ -392,25 +388,26 @@ def main(argv=None):
     p.add_argument("--dpi", type=int, default=150, help="resolution of the page images (default: %(default)s)")
     p.set_defaults(func=cmd_extract)
 
-    p = sub.add_parser("decompose", help="let a model draft the items from extracted.txt")
+    p = sub.add_parser("decompose", help="let a model draft the items, one exercise per request, from the page "
+                                         "images or from extracted.txt")
     p.add_argument("workspace")
     p.add_argument("--model", required=True)
-    p.add_argument("--max-tokens", type=int, default=16000)
+    p.add_argument("--part", action="append", required=True, type=exercise_part, metavar="EXERCISE=PAGES",
+                   help="an exercise and its pages, one per exercise, e.g. --part 1=2-5 --part 2=5-9 (pages may "
+                        "overlap); each exercise is one request")
+    p.add_argument("--images", action="store_true",
+                   help="send each exercise's page images instead of its text (needs extract --images and a model "
+                        "that reads images, see the vision command)")
+    p.add_argument("--total-points", type=float,
+                   help="the exam's total from its cover page, written into the draft as total_points, so that "
+                        "check can compare it with the sum of the items")
+    p.add_argument("--max-tokens", type=int, default=16000, help="token limit per exercise (default: %(default)s)")
     p.add_argument("--temperature", type=float, help=TEMPERATURE_HELP)
     p.add_argument("--no-thinking", action="store_true",
                    help="ask the server to switch off the model's reasoning; reasoning counts towards --max-tokens")
-    p.add_argument("--images", action="store_true",
-                   help="send each exercise's page images instead of its text (needs extract --images, --part "
-                        "and a model that reads images, see the vision command)")
-    p.add_argument("--total-points", type=float,
-                   help="the exam's total from its cover page; with --part, the draft gets it as total_points, "
-                        "so that check can compare it with the sum of the items")
     p.add_argument("--attempts", type=int, default=2,
                    help="requests per exercise when a reply ends without items (default: %(default)s); "
                         "replies cut off at --max-tokens are not repeated")
-    p.add_argument("--part", action="append", type=exercise_part, metavar="EXERCISE=PAGES",
-                   help="decompose one exercise per request, e.g. --part 1=2-5 --part 2=5-9 (pages may overlap); "
-                        "--max-tokens then applies to each exercise")
     p.add_argument("--force", action="store_true", help="replace an existing items.draft.txt")
     p.set_defaults(func=cmd_decompose)
 

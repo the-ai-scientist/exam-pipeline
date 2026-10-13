@@ -57,3 +57,7 @@ Both graders started on the 93 answers at the same time. Nemotron 3 Super graded
 ## Checking for memorization (13 October)
 
 The AML exam is publicly available, so a model may have seen it and its solutions during training. To look for this without reading the answers, a short script removed all formulas from the official solutions and from the answers, and measured for each answer the share of the solution's six-word sequences that reappear in it. For the 18 sub-questions whose solutions contain enough prose, the median share was 0.03 for Gemma 4 31B and 0 for both Apertus models. The highest shares, between 0.3 and 0.6, occurred for all three models on solutions with only a few sentences of prose, where one common phrase is enough. None of the models reproduces the wording of the official solutions, although a model could still know their content.
+
+## A second grader on one model's answers (13 October)
+
+GLM-5.3 graded all 31 of Gemma 4 31B's answers a second time, with `--solvers`. The two graders agreed within half a point on 30 of them. On the remaining one, a single question whose official solution gives its points in four steps, GLM was stricter. A first, informal look at answers and grades by hand also found the grading accurate. Agreement is easier on answers that are fully correct or fully wrong than on partly correct ones, so the comparison is worth repeating on the answers of the other two models.
