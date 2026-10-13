@@ -1,4 +1,4 @@
-"""Exam items: the reviewable text format, its checks, the question view and the grade check.
+"""Exam items: the reviewable text format, its checks, the question view, and the grader's reply format and its check.
 
 Every message names item IDs, line numbers and points only, never text from the exam or an
 answer, so console output stays safe to share.
@@ -155,6 +155,23 @@ def question_view(data):
         "exam_id": data["exam_id"],
         "items": [{field: item[field] for field in QUESTION_FIELDS} for item in data["items"]],
     }
+
+
+# The shape of a grader reply, sent as response_format so that the server only lets the grader write JSON of
+# this shape. Like the toolkit's output_schema, it fixes fields and types only: the number of steps and the
+# points allowed in each step differ from item to item, and check_grade checks them.
+GRADE_SCHEMA = {"type": "json_schema", "json_schema": {"name": "grade", "strict": True, "schema": {
+    "type": "object",
+    "properties": {
+        "steps": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"index": {"type": "integer"}, "awarded": {"type": "number"}, "reason": {"type": "string"}},
+            "required": ["index", "awarded", "reason"], "additionalProperties": False}},
+        "total": {"type": "number"},
+        "flag_for_review": {"type": "boolean"},
+        "comment": {"type": "string"},
+    },
+    "required": ["steps", "total", "flag_for_review", "comment"], "additionalProperties": False}}}
 
 
 def check_grade(grade, item):

@@ -1,137 +1,131 @@
-# Exam pipeline: decomposing an exam, letting models answer it and grading the answers
+# Exam pipeline: turning an ETH exam into a benchmark for language models
 
-> Pilot · Data Science Lab, ETH Zurich, Fall 2026 · project "The AI Scientist: ETH benchmark & harness for frontier models" · Python, OpenAI-compatible APIs (Swiss AI platform on CSCS, Ollama)
+> Pilot · Data Science Lab, ETH Zurich, Fall 2026 · project "The AI Scientist: ETH benchmark & harness for frontier models" · Python, OpenAI-compatible APIs (Swiss AI platform on CSCS)
 
-This folder contains a small pipeline that turns one exam into a test for language models. A first model splits the exam into questions with their official solutions and points, the models under test answer the questions, and a second model grades each answer against the official points breakdown. It was written in October 2026 as a pilot on the Advanced Machine Learning exam of 2024 (AML 2024), chosen because its official solution includes the breakdown of points per step.
+In the Data Science Lab project "The AI Scientist", each team builds a benchmark for language models from the past exams of one ETH department. The models answer real exam questions, their answers are graded against the official solutions, and the expected result is a working harness, a leaderboard for the department and evidence of what helped. Before our supervisor had answered our first questions about the setup, I wrote this pipeline to try the whole process on one exam, the Advanced Machine Learning exam of 2024 (AML 2024), which I chose because its official solution states the points of each part.
 
-The pipeline is separate from the exam-scoring toolkit in `../command_line_scoring`, which grades complete student submissions sent as PDFs and is left unchanged. It only reuses the toolkit's Python environment. The toolkit's grader also cannot be used with the Swiss AI server as it is, because the server does not accept PDF files (see the results below). Several design choices, such as sending questions one at a time, are still open questions for the project's supervisor.
+A first model splits the exam into items, one for each part that has its own points, with the question, the official solution and its points breakdown. I check these items against the exam, the models under test then receive only the questions, and a second model grades each answer step by step against the official breakdown. After decomposition and review, the AML exam consists of 31 items whose points add up to the total on its cover page, and on an invented test exam the grader found all the planted mistakes. The scores of the models on the real exam are not published here, since they are results and stay private.
 
-## Overview
+Our supervisor also provided an exam-scoring toolkit, in `../command_line_scoring`, which grades complete student submissions sent as PDF files. The pipeline does not use it, because the models' answers are text, one per question, and because the Swiss AI server, where the open models run, rejected PDF files in every test. It reuses the toolkit's Python environment and some of its ideas: every model reply is validated before it is used, and nothing is graded before a person has approved the items.
+
+## How the pipeline works
 
 ```text
 exam PDF
-   │ extract
+   │ extract: text and page images
    ▼
-extracted.txt
-   │ decompose: model A, one request per exercise
+pages/
+   │ decompose: Kimi K2.7 Code, one request per exercise
    ▼
 items.draft.txt
-   │ review: a person, against the exam PDF
+   │ review: a person, against the exam
    ▼
 items.txt
    │ check
    ├──────────────────────────────┐
    ▼                              ▼
 questions.json                    items.json
-(questions only)                  (with solutions and points)
+(questions only)                  (with solutions and rubrics)
    │ solve: models under test,    │
    │ one request per question     │
    ▼                              │
 answers/ ─────────────────────────┤
-                                  │ grade: model B, one request per answer
+                                  │ grade: GLM-5.3, one request per answer
                                   ▼
                                   grades/
                                   │ report
                                   ▼
-                                  report_items.csv, report_summary.csv
+                                  report_summary.csv
 ```
 
-After `check`, the exam exists in two versions. The left one holds only the questions and is the only file the models under test receive. The right one also holds the solutions and points, and only the grader reads it.
+Each step is a command of `pipeline.py` that reads and writes files in an exam workspace in `~/dslab-private`, so the pipeline can be stopped after any step, a file checked or corrected, and the run continued. `extract` reads the text of the exam PDF and renders each page as an image. `decompose` sends the page images of one exercise at a time to the decomposer, which writes one item per part: the introduction of the problem (context), the question, the official solution, and a rubric with one line per step of the points breakdown. A person compares this draft with the exam and saves the corrected version as `items.txt`, following [docs/review.md](docs/review.md).
 
-## How it works
+`check` validates the items and splits them into two files: `questions.json`, the only file the models under test receive, and `items.json`, which only the grader reads. `solve` sends each question to each model under test in its own request, `grade` asks the grader to award points for every rubric step of each answer, and `report` adds up the points. Each command is described in detail in [docs/steps.md](docs/steps.md).
 
-Each step is a command of `pipeline.py` that works on an exam workspace, a folder in `~/dslab-private`. The steps communicate only through files in that folder, so the pipeline can be stopped after any step, a file checked or corrected, and the next step run. The code of each command is the function `cmd_<command>` in [`pipeline.py`](pipeline.py).
+## Main decisions
 
-**1. Extract.** `cmd_extract` reads the text of each page of the exam PDF with pypdf and writes it to `extracted.txt`, with a marker line before each page. It also writes `source.json` with the path and checksum of the PDF. Pages with almost no text are reported, because they are either blank or scanned images, which this step cannot read. With `--images`, it also renders each page as a PNG file into `pages/`, using pypdfium2 (the PDF engine of Chrome).
+**One exercise per request.** When the whole 33-page exam was sent in one request, GLM-5.3 used its entire token limit on reasoning and notes without writing any item. With one exercise per request, each request stays short, and each model's draft of each exercise is kept, so that two models' drafts can be compared exercise by exercise.
 
-**2. Decompose.** `cmd_decompose` sends `extracted.txt` to one model, with the instructions `DECOMPOSE_SYSTEM` from [`prompts.py`](prompts.py). Sending the whole exam in a single request did not work on the 33-page AML exam: GLM-5.3 filled its token limit, first with reasoning and then with notes, before writing any item. With `--part 2=5-9`, a request contains only the pages of exercise 2 and asks only for that exercise's items, so neighbouring exercises may share a page. Models do not always respect this, so only items whose ID starts with the exercise's label are kept (`items_of_exercise`); for exercise 1 that means `1`, `1a` or `1.b`, but not `2a` or `10`. A reply that ends without any item is requested a second time (`--attempts`), unless it was cut off at the token limit, where a second request would cost as much for probably the same result. The items of each exercise are kept in `draft_parts/<model>/`, so that two models' drafts of the same exercise can be compared, and running the command again only requests the exercises that are still missing. A reply without any item is kept as `exercise_<n>.failed.txt`, and the command reports how many of its lines are distinct, which shows whether the model got stuck repeating itself.
+**Kimi K2.7 Code with page images as decomposer.** The first decomposer, Gemma 4 31B, merged the parts of one exercise, so that its draft came to 99 of the 100 points, and it could not use page images because it only sees the first image of a request. Kimi K2.7 Code split that exercise correctly both from the extracted text and from the page images. In my review, its draft from the images was the more faithful one, although it took about twice as many tokens as the draft from the text.
 
-The extracted text loses the structure of formulas, figures and tables, which the decomposer then has to rebuild. With `--images`, `decompose` sends the page images of each exercise instead (`DECOMPOSE_IMAGES_SYSTEM`), so that the model reads the pages as the students saw them. This needs a model that reads images. The `vision` command checks this with a generated picture of a number: on 12 October 2026, Gemma 4 31B, Kimi K2.7 Code and the four Apertus v1.5 models read it correctly, while GLM-5.2, GLM-5.3, Nemotron 3 Super and the Apertus 2509 models do not accept images. Drafts from page images are kept separately, in `draft_parts/<model>-images/`. On the AML exam, however, Gemma answered requests with three page images without producing any item, as if it had not received them. `vision --detailed` narrows down the cause with five generated requests per model: the original check, then the image placed before the question, a system message, three images in one request, and one image the size of a page with small digits. The model returns one item for each part of the exam that has its own points. Each item has a context (the introduction of the problem it belongs to), the question as the students saw it, the official solution, and a rubric with one line per step in the form `points | what the answer must contain`. Notes that the model sometimes writes before the draft are removed (`drop_notes`), and the reply is saved as `items.draft.txt` and checked straight away. The format is plain text rather than JSON for two reasons: LaTeX backslashes break JSON without any error (`\f` in `\frac` is a JSON escape), and the draft has to be corrected by hand.
+**Review by a person, with the cover total as a check.** Every draft so far needed corrections, and some errors, such as part of a solution copied into a question, can only be found by comparing with the exam. A decomposer can also get the points wrong without any item becoming inconsistent, so `check` requires the exam's total from the cover page. This is how the merged exercise was found.
 
-**3. Review.** A person compares `items.draft.txt` with the exam PDF and saves the corrected version as `items.txt`. This step covers what no code can check: that no part of a solution has leaked into a question or context, that the formulas match the PDF, and that every rubric line states exactly what earns its points.
+**Items as plain text.** The drafts contain LaTeX, whose backslashes break JSON without any error (`\f` in `\frac` is a JSON escape), and they have to be edited by hand, so the items are written in a simple text format that `check` converts to JSON.
 
-**4. Check.** `cmd_check` parses `items.txt` (`parse_items_text` in [`exam_items.py`](exam_items.py)) and validates it with `check_items`: the rubric points of each item add up to its maximum, no context repeats its question, no item is still marked `needs_review`, no item contains characters from writing systems that do not occur in ETH exams (an Arabic letter inside an English word was one of Gemma's glitches), and the items add up to `total_points`. The total is required, because it is the only check that is independent of the decomposer: when a model drops a rubric step together with its points, the item stays consistent with itself, and only the difference to the total printed on the exam's cover page shows it. In exercise mode, `decompose --total-points` writes that total into the draft. It then writes `items.json`, with everything, and `questions.json`, with only the ID, context, question and points of each item (`question_view`). From this point on, the solutions travel only in `items.json`.
+**Questions only for the models under test.** The questions are written to a separate file, and `solve` refuses to run if that file contains any other field, so the solutions cannot reach the models under test by mistake. Each question is sent in its own request, together with the introduction of its problem, which also makes it possible to score each part on its own.
 
-**5. Solve.** `cmd_solve` reads `questions.json` and refuses to run if the file contains any other field. For each model, each run and each question it sends one request, with `SOLVE_SYSTEM` as instructions and the context, question and points as the message (`solve_user`). The answer is saved in `answers/<model>/run<k>/<item>.json` together with the raw reply and the settings used: temperature, token limit, prompt version, time taken and tokens. Answers that already exist are skipped, so an interrupted run continues where it stopped when the same command is run again.
-
-**6. Grade.** `cmd_grade` goes through every answer file, looks up its item in `items.json`, and sends one request per answer to the grader, with `GRADE_SYSTEM` as instructions and the context, question, official solution, rubric and answer as the message (`grade_user`). The grader replies with JSON giving the points awarded for each rubric step, with a one-sentence reason. `check_grade` in `exam_items.py` rejects a reply with the wrong number of steps, with points outside a step's range or not in halves, or with a total that differs from the sum of the steps. A rejected reply is sent back to the grader with the list of problems, for up to three attempts (`ask_grader`). The accepted grade is saved in `grades/<model>/run<k>/<item>.json`.
-
-**7. Report.** `cmd_report` adds up the points per model and run. It writes `report_items.csv`, with one row per graded answer, and `report_summary.csv`, with the total, the percentage and a linear grade from 1 to 6. The linear grade is only a placeholder, since ETH examiners set their own grading scales.
-
-**Requests.** All model calls go through `LLM.chat` in [`llm.py`](llm.py). It sends a list of messages to the server at `API_BASE_URL` with the key `SWISSAI_RESEARCH_API_KEY`, both read from a `.env` file, and receives the reply as a stream of small pieces. While the reply arrives, a progress line shows how many characters have been received. Some models send their reasoning separately from the answer; it is counted for the progress line but not stored. Reasoning counts towards the token limit of a request: on the 33-page AML exam, GLM-5.3 used its whole limit of 32,000 tokens reasoning before writing any draft. For this reason `decompose` has a `--no-thinking` option, which asks the server to switch the model's reasoning off where the model's chat template supports it. GLM-5.3 accepts it, but then writes some planning notes into the reply itself, which is why the notes before the draft are removed. The models under test keep their reasoning, since it is part of what is measured. No temperature is sent unless one is given, so each model runs with the sampling settings recommended for it. Each request contains the following:
-
-| Step | Content of one request | Model |
-|---|---|---|
-| decompose | the pages of one exercise (or the whole exam text) | model A (decomposer) |
-| solve | one question with its context and points | each model under test |
-| grade | one question, its solution and rubric, and one answer | model B (grader) |
+**GLM-5.3 as grader.** The grader sees the solutions, so it has to be a model run by CSCS (see below). It should also be neither a model under test, which could favour its own answers, nor the decomposer, which could repeat its own misreadings of the exam. GLM-5.3 meets these conditions, is a reasoning model, and found all the mistakes planted in the invented exam. The server makes its replies follow a JSON schema, and the pipeline checks the points of every step before it accepts a grade.
 
 ## Data protection
 
-Real exams, solutions, rubrics and results stay in `~/dslab-private`, which is outside the folders synced to iCloud. The pipeline refuses workspaces in Documents or Desktop for that reason. The steps that send solutions and rubrics (decompose and grade) should only use open models run by CSCS on the Swiss AI platform, whose names start with `CSCS-Inference/`, or local models in Ollama. Closed models may at most answer questions in the solve step; whether they are tested at all is still open. The commands print only item IDs, model names, counts and points, never exam text, so their output can be shared, for example with Claude Code, which counts as a closed-model API in this project and never reads the exam files.
+The project's rules forbid sending solutions and rubrics to closed-model APIs, and keep exams, solutions and results out of public repositories, chats and other cloud tools. Real exams and results therefore stay in `~/dslab-private`, outside the folders synced to iCloud, and the pipeline refuses workspaces in Documents or Desktop. The steps that send solutions and rubrics, `decompose` and `grade`, only use models whose names start with `CSCS-Inference/`, which CSCS runs itself; other models may at most receive questions. The commands never print exam text, but `grade` and `report` print points, which are results and stay private.
 
-## Tests and first results
+I wrote the pipeline with [Claude Code](https://claude.com/claude-code), which counts as a closed-model API in this project and therefore never saw the exam. It wrote and tested the code on the invented exam, and I ran every command on the real exam myself, sharing with it only console output without exam text or scores.
 
-`tests/test_pipeline.py` contains 46 offline tests that use fake models and need no key or network. They cover the item format and its checks, the question-only view, the grade check, loading the `.env` file, the assembly of a streamed reply, the generated images and PDFs with the requests of `probe`, and a run of all steps on an invented exam. That exam is in `examples/synthetic_exam/`: three questions worth 8 points, its reviewed `items.txt`, and hand-written answers with planted mistakes whose correct scores are known (5 of 8 points, and 1 of 3 for a correct result reached through a wrong derivation).
+## Results so far
 
-The first runs on the invented exam, on 11 October 2026, led to several changes. With `qwen3:8b` in Ollama, the decomposer copied the numbers of the prompt's example rubric instead of the exam's points, added a rubric step rewarding LaTeX formatting, and at temperature 0 spent all its tokens reasoning without answering. The example now contains no numbers, formatting steps are forbidden, and no temperature is sent by default. On CSCS, `GLM-5.3` produced a draft practically identical to the reviewed version and, as grader, found all planted mistakes, with every step scored as expected. It did, however, give full marks to a correct result that Apertus 70B had reached through a wrong derivative. After a rule was added to the grading prompt ("a step earns points only if the answer's own work supports it"), that answer went from 2.5 to 1.5 of 3 points, while Gemma 4 31B kept its 8 of 8 and the planted mistakes their 5 of 8.
+**Decomposition.** After decomposition by Kimi and review, the AML exam consists of 31 items whose points add up to the total on the cover page. Kimi marked 27 of them for review, so its flag did not show which items were doubtful, while the differences from Gemma's draft did.
 
-On the first exercise of the real AML exam, on 12 October, Gemma 4 31B and GLM-5.3 produced the same items with the same points from the extracted text. GLM's rubric lines listed every step of the official derivation and it marked items whose breakdown was unclear for review, but it needed about 23,000 tokens and ten minutes, against about 1,300 tokens and a few seconds for Gemma, whose rubric lines stayed short summaries even when asked for detail. Gemma at temperature 0 is therefore the default decomposer, and the grading prompt tells the grader to use the official solution when a step is described only briefly; with that sentence added, the planted answers received the same points as before.
+**Grading.** On the invented exam, GLM-5.3 gave the answers with planted mistakes the expected 5 of 8 points. It first gave full marks to an answer by Apertus 70B that reached the correct result through a wrong derivative; after a rule against results that do not follow from the answer's own work, that answer received 1.5 of 3 points. With the JSON schema, both GLM-5.3 and Nemotron 3 Super still reasoned before replying, and both gave the planted mistakes 5 of 8. On a planted answer with a wrong derivative, they differed by half a point, because the rubric line did not say whether the derivative had to be correct.
 
-On 13 October, `probe` showed that the toolkit's scorer cannot run unchanged on the Swiss AI server. Gemma 4 31B, GLM-5.3 and Apertus 70B answered text requests through the Responses interface, which the toolkit uses, but the server rejected every PDF, through both interfaces, with a message that the content types `input_file` and `file` are not supported and that it accepts images and audio instead. The message comes from the server software before a model sees the request, so the other models on the server are probably affected too, although only these three were tested. To use the toolkit there, its scorer would have to send rendered page images instead of PDFs. The same run showed that the server enforces a JSON schema: asked for a plain number, all three models replied with the JSON object that the schema required. Reasoning was switched off in that request, so it is not yet known whether the schema also holds when a model reasons first, as the grader does.
+**Toolkit.** The Swiss AI server rejected PDF files for all three models tested, in both of its interfaces, so the toolkit's scorer cannot run there unchanged. The server does enforce a JSON schema, which the grader now uses.
 
-## Limitations and open points
+The details and dates of these tests are in [docs/experiments.md](docs/experiments.md).
 
-- **Question by question.** Solve and grade send one question per request. A model answering part (b) does not see its own answer to part (a), which matters when a later part builds on an earlier result. The context repeats the introduction of the problem, but not earlier results. Whether whole exams should be sent instead is one of the open questions for the supervisor.
-- **Text or images.** In text mode, figures and scanned pages are lost and formulas come out garbled, so the decomposer has to rebuild them in LaTeX. Image mode avoids this but depends on how well a model reads a whole page: vision models often shrink large images, which can blur indices and exponents. Which mode gives better drafts has not been measured yet. The models under test always receive text, so a question that needs a figure only works if the figure is described in words.
-- **Grader checked on a small invented set.** The planted answers show that the grader can deduct points for clear mistakes, not that it agrees with human examiners on real answers. That needs a sample of real answers graded by hand.
-- **One grader per workspace.** Grades are filed by the model that wrote the answer, so grading the same answers with a second grader needs a new workspace.
+## Limitations and possible improvements
+
+- **Question by question.** A model answering a later part does not see its own answer to an earlier one, which matters when parts build on each other. Whether whole exams should be sent instead is one of our open questions for the supervisor.
+- **Grader not validated on real answers.** The planted mistakes show that GLM-5.3 deducts points for clear errors, not that it agrees with an examiner. A sample of real answers graded by hand would measure this, and since grades are filed by grader, a second grader such as Nemotron 3 Super can grade the same answers for comparison.
+- **Rubrics drafted by a model.** The project expects rubrics from professors and student associations, while here a model drafts them from the official solution and a person checks them. Whether this is acceptable is another open question.
+- **Only the total is checked automatically.** The cover page also gives the points of each exercise, and checking them per exercise would catch a merged or missing part without comparing two drafts.
+- **Points in halves only.** Every rubric step accepts any multiple of 0.5 up to its maximum, so a grading scale with fixed levels can only be described in words. The toolkit lets each criterion list its allowed points, which the pipeline could adopt.
+- **Figures in words.** The models under test receive text only, so a question that needs a figure depends on the decomposer's description of it.
 - **No harness yet.** Each model answers once, without tools, retrieval or checking its own work, which is what the project eventually wants to compare.
-- **Placeholder grade.** The linear 1–6 grade in the report does not follow any course's grading scale.
+- **Placeholder grade.** The 1–6 grade in the report maps the share of points linearly and does not follow any course's grading scale.
 
 ## How to run
 
-The pipeline needs Python 3.10 or newer and the packages in `requirements.txt`. The toolkit's environment works too, with pypdfium2 added for image mode. Real exams and the Swiss AI key belong in a private folder outside any synced or shared location, here `~/dslab-private`. The key goes into `~/dslab-private/.env`, copied from `env.example`, and is never exported in the Terminal, where zsh would save it in its history.
+The pipeline needs Python 3.10 or newer and the packages in `requirements.txt`; the toolkit's environment works too. The Swiss AI key goes into `~/dslab-private/.env`, copied from `env.example` and edited in a text editor, so that it never appears in the shell history. The unit tests run offline on the invented exam.
 
 ```bash
 cd exam_pipeline
 python3 -m venv .venv && source .venv/bin/activate
 python -m pip install -r requirements.txt
-python -m unittest discover -s tests                                      # offline tests, no key needed
-
+python -m unittest discover -s tests
 mkdir -p ~/dslab-private && chmod 700 ~/dslab-private
-cp env.example ~/dslab-private/.env && chmod 600 ~/dslab-private/.env    # then add the key in TextEdit
-python pipeline.py models                                                 # lists the models on the server
+cp env.example ~/dslab-private/.env && chmod 600 ~/dslab-private/.env
+```
 
+For one exam, the page range of each exercise (`--part`) and the total (`--total-points`) are read from the exam; the values below are examples.
+
+```bash
 A=~/dslab-private/aml_2024
-D=CSCS-Inference/google/gemma-4-31B-it                                    # decomposer
-G=CSCS-Inference/zai-org/GLM-5.3                                          # grader
-python pipeline.py extract $A --pdf ~/dslab-private/sources/aml/2024/AML2024.pdf
-python pipeline.py decompose $A --model $D --temperature 0 --part 1=3-5 --part 2=6-7 --total-points 90
-python pipeline.py drafts $A                                              # structure of each exercise's draft
-cp $A/items.draft.txt $A/items.txt                                        # then correct items.txt against the PDF
+D=CSCS-Inference/moonshotai/Kimi-K2.7-Code
+G=CSCS-Inference/zai-org/GLM-5.3
+python pipeline.py extract $A --pdf ~/dslab-private/sources/aml/2024/AML2024.pdf --images
+python pipeline.py decompose $A --model $D --images --part 1=3-5 --part 2=6-7 --total-points 90
+cp $A/items.draft.txt $A/items.txt
 python pipeline.py check $A
-python pipeline.py solve $A --course "Advanced Machine Learning" \
-  --models CSCS-Inference/swiss-ai/Apertus-70B-Instruct-2509,CSCS-Inference/google/gemma-4-31B-it
-python pipeline.py grade $A --model $G
+python pipeline.py solve $A --course "Advanced Machine Learning" --models CSCS-Inference/swiss-ai/Apertus-70B-Instruct-2509,CSCS-Inference/google/gemma-4-31B-it
+python pipeline.py grade $A --model $G --max-tokens 16000
 python pipeline.py report $A
 ```
 
-The `--part` values (one per exercise, with its first and last page) and `--total-points` (the total on the exam's cover page) are read from the PDF; the ones above are examples.
+Between `decompose` and `check`, `items.txt` is reviewed against the exam as described in [docs/review.md](docs/review.md). The grader's reasoning counts towards `--max-tokens`, which is why `grade` gets a higher limit than its default. The options of each command, the helper commands `models`, `drafts`, `vision` and `probe`, and the use of local models in Ollama are described in [docs/steps.md](docs/steps.md).
 
-`python pipeline.py drafts $A` compares the exercise drafts of different models by their structure only (points per item, points of each rubric step, review flags, lengths and number of formulas), so the comparison can be shared without exam text. `python pipeline.py vision` checks which of the `CSCS-Inference/` models can read an image (it sends a generated picture of a random four-digit number, with no exam content). `python pipeline.py probe --models <names>` checks whether the server accepts what the toolkit's scorer sends. It makes six requests per model about a random number: one through OpenAI's Responses interface, which the toolkit uses, two with a PDF attached in the toolkit's format, the same two PDFs through the chat interface, and one that requires a JSON schema for the reply. One PDF contains the number as text and the other only as an image, like a scanned page, so the output shows whether a server reads the pages or only extracts their text. `python pipeline.py <command> --help` lists the options of a command, such as `--runs` for repeated answers or `--temperature`. To use local models instead, start Ollama with `OLLAMA_CONTEXT_LENGTH=32768 ollama serve` and add `--env ollama.env` before the command.
-
-## Files
+## Repository structure
 
 ```
 pipeline.py               the commands, one cmd_<command> function each
-exam_items.py             item format, its checks, the question-only view and the grade check
+exam_items.py             item format and its checks, the question-only view, the grade schema and its check
 prompts.py                instructions for the decomposer, the models under test and the grader
-llm.py                    connection to the server (streaming, progress line) and fake models for tests
-images.py                 page rendering (pypdfium2), PNG encoding and the generated pictures and PDFs for vision and probe
-env.example               template for ~/dslab-private/.env (Swiss AI platform)
-ollama.env                settings for local models in Ollama
+llm.py                    connection to the server, and fake models for the tests
+images.py                 page rendering, and the generated pictures and PDFs for vision and probe
+docs/steps.md             each command in detail
+docs/review.md            item format and review checklist
+docs/experiments.md       the tests of 11 to 13 October 2026 and their results
 examples/synthetic_exam/  invented exam, its reviewed items.txt and the planted answers
 tests/test_pipeline.py    offline tests
+env.example, ollama.env   settings for the Swiss AI server and for Ollama
 requirements.txt          Python packages, as compatibility ranges
 ```

@@ -54,20 +54,25 @@ class LLM:
             return ["fake/decomposer", "fake/grader", "fake/solver-a", "fake/solver-b"]
         return sorted(model.id for model in self.client.models.list())
 
-    def chat(self, model, messages, task, meta=None, temperature=None, max_tokens=4096, thinking=True):
+    def chat(self, model, messages, task, meta=None, temperature=None, max_tokens=4096, thinking=True,
+             response_format=None):
         """Send one chat request and stream the reply, showing a progress line on the terminal.
 
         Returns the reply text and a dict with usage, finish reason and the length of any separate
         reasoning. With temperature=None none is sent, so the server applies the model's recommended
         sampling settings. thinking=False asks the server to switch off the model's reasoning, which
         works where its chat template supports `enable_thinking` (vLLM with GLM or Qwen, for example).
-        Streaming also makes the timeout apply to silence, not to the whole reply.
+        response_format, such as a JSON schema, is passed on to the server, which then only lets the
+        model write replies of that form. Streaming also makes the timeout apply to silence, not to the
+        whole reply.
         """
         if self.fake:
             return _fake_reply(model, task, meta or {}), {"usage": {}, "finish_reason": "stop", "reasoning_chars": 0}
         options = {} if temperature is None else {"temperature": temperature}
         if not thinking:
             options["extra_body"] = {"chat_template_kwargs": {"enable_thinking": False}}
+        if response_format:
+            options["response_format"] = response_format
         stream = self.client.chat.completions.create(
             model=model, messages=messages, max_tokens=max_tokens,
             stream=True, stream_options={"include_usage": True}, **options,

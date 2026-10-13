@@ -4,6 +4,7 @@ import csv
 import importlib.util
 import json
 import re
+import shutil
 import sys
 import tempfile
 import unittest
@@ -73,7 +74,7 @@ class ItemsFormat(unittest.TestCase):
             self.assertTrue(all(0 <= e <= m for e, m in zip(answer["expected_steps"], maxima)), path.name)
             self.assertTrue(answer["answer"] and answer["model"] == path.parent.parent.name, path.name)
             totals[answer["model"]] = totals.get(answer["model"], 0) + sum(answer["expected_steps"])
-        self.assertEqual(totals, {"planted-errors": 5, "planted-unsupported-result": 1})
+        self.assertEqual(totals, {"planted-errors": 5, "planted-self-correction": 3, "planted-unsupported-result": 1})
 
     def test_notes_before_the_draft_are_removed(self):
         fixture = (FIXTURES / "items.txt").read_text(encoding="utf-8")
@@ -175,6 +176,12 @@ class GradeCheck(unittest.TestCase):
     def test_problems_never_quote_the_reason(self):
         problems = exam_items.check_grade(self.grade(5, 1, 1, reason="SECRET"), self.item)
         self.assertFalse(any("SECRET" in p for p in problems))
+
+    def test_schema_describes_the_reply_that_is_checked(self):
+        schema = exam_items.GRADE_SCHEMA["json_schema"]["schema"]
+        reply = self.grade(1, 0.5, 0)
+        self.assertEqual(set(schema["required"]), set(reply))
+        self.assertEqual(set(schema["properties"]["steps"]["items"]["required"]), set(reply["steps"][0]))
 
 
 class Images(unittest.TestCase):
@@ -351,6 +358,16 @@ class Streaming(unittest.TestCase):
         self.assertTrue(create.call_args.kwargs["stream"])
         self.assertNotIn("temperature", create.call_args.kwargs)
         self.assertNotIn("extra_body", create.call_args.kwargs)
+        self.assertNotIn("response_format", create.call_args.kwargs)
+
+    def test_response_format_reaches_the_server(self):
+        client = llm.LLM(ROOT / "ollama.env")
+        create = mock.Mock(return_value=iter([self.chunk(content="{}", finish="stop")]))
+        client.client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+
+        client.chat("some-model", [], "grade", response_format=exam_items.GRADE_SCHEMA)
+
+        self.assertEqual(create.call_args.kwargs["response_format"], exam_items.GRADE_SCHEMA)
 
     def test_thinking_can_be_switched_off(self):
         client = llm.LLM(ROOT / "ollama.env")
@@ -469,6 +486,51 @@ class EndToEnd(unittest.TestCase):
             self.assertTrue((workspace / "draft_parts" / "fake_decomposer" / "exercise_1.failed.txt").exists())
             self.assertFalse((workspace / "items.draft.txt").exists())
 
+    @staticmethod
+    def planted_workspace(tmp):
+        """A workspace with the reviewed synthetic items and the five planted answers, ready for check and grade."""
+        workspace = Path(tmp) / "synthetic"
+        workspace.mkdir()
+        (workspace / "items.txt").write_text((FIXTURES / "items.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        shutil.copytree(FIXTURES / "planted_answers", workspace / "answers")
+        return workspace
+
+    def test_grader_gets_the_schema_unless_switched_off(self):
+        sent = []
+
+        def chat(self_, model, messages, task, meta=None, **kwargs):
+            sent.append(kwargs.get("response_format"))
+            info = {"usage": {"completion_tokens": 7}, "finish_reason": "stop", "reasoning_chars": 42}
+            return llm._fake_reply(model, task, meta), info
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", chat):
+            workspace = self.planted_workspace(tmp)
+            self.run_pipeline("check", str(workspace))
+            self.run_pipeline("grade", str(workspace), "--model", "fake/grader")
+            self.run_pipeline("grade", str(workspace), "--model", "fake/other-grader", "--no-schema")
+
+            self.assertEqual(sent, [exam_items.GRADE_SCHEMA] * 5 + [None] * 5)
+            grade = json.loads((workspace / "grades" / "fake_grader" / "planted-errors" / "run1" / "1a.json").read_text())
+            self.assertEqual((grade["schema"], grade["reasoning_chars"], grade["usage"]),
+                             (True, 42, {"completion_tokens": 7}))
+
+    def test_grades_of_two_graders_are_kept_apart(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = self.planted_workspace(tmp)
+            self.run_pipeline("check", str(workspace))
+            self.run_pipeline("grade", str(workspace), "--model", "fake/grader")
+            second = self.run_pipeline("grade", str(workspace), "--model", "fake/other-grader")
+            self.run_pipeline("report", str(workspace))
+
+            self.assertIn("5 graded, 0 already there", second)
+            self.assertEqual(sorted(p.name for p in (workspace / "grades").iterdir()),
+                             ["fake_grader", "fake_other-grader"])
+            with (workspace / "report_summary.csv").open(encoding="utf-8") as f:
+                summary = list(csv.DictReader(f))
+            solvers = ["planted-errors", "planted-self-correction", "planted-unsupported-result"]
+            self.assertEqual(sorted((row["grader_model"], row["solver_model"]) for row in summary),
+                             [(grader, solver) for grader in ("fake/grader", "fake/other-grader") for solver in solvers])
+
     def test_workspace_in_documents_is_refused(self):
         with self.assertRaises(SystemExit):
             pipeline.open_workspace(Path.home() / "Documents" / "exam_workspace", fake=False)
@@ -492,7 +554,7 @@ class EndToEnd(unittest.TestCase):
 
             self.assertIn("0 answered, 12 already there", rerun)
             self.assertEqual(len(list((workspace / "answers").glob("*/run*/*.json"))), 12)
-            self.assertEqual(len(list((workspace / "grades").glob("*/run*/*.json"))), 12)
+            self.assertEqual(len(list((workspace / "grades" / "fake_grader").glob("*/run*/*.json"))), 12)
             answer = json.loads((workspace / "answers" / "fake_solver-a" / "run1" / "1a.json").read_text())
             self.assertNotIn("<think>", answer["answer"])
             with (workspace / "report_summary.csv").open(encoding="utf-8") as f:

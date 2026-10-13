@@ -492,17 +492,20 @@ def cmd_solve(args):
 
 
 def ask_grader(llm, args, item, answer):
-    """Ask the grader until its reply passes check_grade. Returns (grade, problems, attempts)."""
+    """Ask the grader until its reply passes check_grade. Unless --no-schema is given, the request carries
+    GRADE_SCHEMA, so the server only lets the grader write JSON of the right shape; check_grade still checks
+    the points. Returns (grade, problems, attempts, info), where info describes the last request."""
     messages = [
         {"role": "system", "content": prompts.GRADE_SYSTEM},
         {"role": "user", "content": prompts.grade_user(item, answer)},
     ]
     meta = {"step_points": [step["points"] for step in item["rubric"]]}
-    problems = []
+    schema = None if args.no_schema else exam_items.GRADE_SCHEMA
+    problems, info = [], {}
     for attempt in range(1, args.attempts + 1):
         try:
-            reply, _ = llm.chat(args.model, messages, "grade", meta,
-                                temperature=args.temperature, max_tokens=args.max_tokens)
+            reply, info = llm.chat(args.model, messages, "grade", meta, temperature=args.temperature,
+                                   max_tokens=args.max_tokens, response_format=schema)
         except Exception as error:
             problems = [f"request failed ({type(error).__name__}: {error})"]
             continue
@@ -514,14 +517,14 @@ def ask_grader(llm, args, item, answer):
         except (KeyError, TypeError, AttributeError) as error:
             problems = [f"reply does not have the expected structure ({type(error).__name__})"]
         if not problems:
-            return grade, [], attempt
+            return grade, [], attempt, info
         # Show the grader its own reply and what was wrong with it, so the next try can differ.
         messages = messages + [
             {"role": "assistant", "content": reply},
             {"role": "user", "content": "Your reply had these problems: " + "; ".join(problems)
              + ". Reply again with corrected JSON only."},
         ]
-    return None, problems, args.attempts
+    return None, problems, args.attempts, info
 
 
 def cmd_grade(args):
@@ -530,7 +533,8 @@ def cmd_grade(args):
     llm = LLM(args.env, args.fake)
     done = skipped = failed = 0
     for path in sorted((workspace / "answers").glob("*/run*/*.json")):
-        out = workspace / "grades" / path.relative_to(workspace / "answers")
+        # Filed by grader first, so that a second grader's grades of the same answers can sit next to them.
+        out = workspace / "grades" / slug(args.model) / path.relative_to(workspace / "answers")
         if out.exists():
             skipped += 1
             continue
@@ -542,7 +546,7 @@ def cmd_grade(args):
             continue
         if answer["model"] == args.model:
             print(f"{label}: warning, the grader is grading its own answer")
-        grade, problems, attempts = ask_grader(llm, args, item, answer["answer"])
+        grade, problems, attempts, info = ask_grader(llm, args, item, answer["answer"])
         if grade is None:
             failed += 1
             print(f"{label}: no valid grade after {attempts} attempts: {'; '.join(problems)}")
@@ -550,9 +554,10 @@ def cmd_grade(args):
         points = sum(step["awarded"] for step in grade["steps"])
         write_json(out, {
             "item_id": answer["item_id"], "solver_model": answer["model"], "run": answer["run"],
-            "grader_model": args.model, "grader_temperature": args.temperature,
+            "grader_model": args.model, "grader_temperature": args.temperature, "schema": not args.no_schema,
             "prompt_version": prompts.PROMPT_VERSION, "created": now(),
-            "attempts": attempts, "points": points, "max_points": item["max_points"],
+            "attempts": attempts, "usage": info.get("usage", {}), "reasoning_chars": info.get("reasoning_chars", 0),
+            "points": points, "max_points": item["max_points"],
             "flag_for_review": bool(grade.get("flag_for_review")), "grade": grade,
         })
         done += 1
@@ -562,32 +567,32 @@ def cmd_grade(args):
 
 
 def cmd_report(args):
-    """Sum the points per model and run. grade_linear maps the share of points linearly onto 1-6;
+    """Sum the points per grader, model and run. grade_linear maps the share of points linearly onto 1-6;
     ETH examiners set their own scale, so treat it as a placeholder."""
     workspace = open_workspace(args.workspace, args.fake)
     items = read_json(workspace / "items.json")["items"]
     exam_total = sum(item["max_points"] for item in items)
-    fields = ("solver_model", "run", "item_id", "points", "max_points", "flag_for_review", "grader_model")
+    fields = ("grader_model", "solver_model", "run", "item_id", "points", "max_points", "flag_for_review")
     rows = [{field: read_json(path)[field] for field in fields}
-            for path in sorted((workspace / "grades").glob("*/run*/*.json"))]
+            for path in sorted((workspace / "grades").glob("*/*/run*/*.json"))]
     if not rows:
         sys.exit("No grades yet. Run grade first.")
     write_csv(workspace / "report_items.csv", rows)
     summary = []
-    for model, run in sorted({(row["solver_model"], row["run"]) for row in rows}):
-        group = [row for row in rows if (row["solver_model"], row["run"]) == (model, run)]
+    for key in sorted({(row["grader_model"], row["solver_model"], row["run"]) for row in rows}):
+        group = [row for row in rows if (row["grader_model"], row["solver_model"], row["run"]) == key]
         points = sum(row["points"] for row in group)
         share = points / exam_total
         summary.append({
-            "solver_model": model, "run": run, "items_graded": f"{len(group)}/{len(items)}",
+            "grader_model": key[0], "solver_model": key[1], "run": key[2], "items_graded": f"{len(group)}/{len(items)}",
             "points": points, "max_points": exam_total, "percent": round(100 * share, 1),
             "grade_linear": round((1 + 5 * share) * 4) / 4,
             "flagged": sum(row["flag_for_review"] for row in group),
         })
     write_csv(workspace / "report_summary.csv", summary)
     for row in summary:
-        print(f"{row['solver_model']} run{row['run']}: {row['points']:g}/{exam_total:g} points "
-              f"({row['percent']}%, grade {row['grade_linear']}), {row['items_graded']} items graded, "
+        print(f"{row['solver_model']} run{row['run']}, graded by {row['grader_model']}: {row['points']:g}/{exam_total:g} "
+              f"points ({row['percent']}%, grade {row['grade_linear']}), {row['items_graded']} items graded, "
               f"{row['flagged']} flagged")
     print("-> report_items.csv and report_summary.csv")
 
@@ -669,6 +674,8 @@ def main(argv=None):
     p.add_argument("--attempts", type=int, default=3)
     p.add_argument("--temperature", type=float, help=TEMPERATURE_HELP)
     p.add_argument("--max-tokens", type=int, default=4000)
+    p.add_argument("--no-schema", action="store_true",
+                   help="do not send the JSON schema of the reply (response_format), for servers that do not support it")
     p.set_defaults(func=cmd_grade)
 
     p = sub.add_parser("report", help="sum up the grades per model and run")

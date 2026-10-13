@@ -1,0 +1,8 @@
+{
+  "item_id": "1a",
+  "model": "planted-self-correction",
+  "run": 1,
+  "note": "Hand-written answer that first writes the same wrong derivative as planted-unsupported-result, then notices the mistake, corrects it and derives the result properly, so it earns full marks.",
+  "expected_steps": [1, 1, 1],
+  "answer": "The log-likelihood is $\\ell(\\mu) = -\\frac{n}{2}\\ln(2\\pi\\sigma^2) - \\frac{1}{2\\sigma^2}\\sum_{i=1}^n (x_i - \\mu)^2$. Its derivative is $\\ell'(\\mu) = -\\frac{1}{\\sigma^2}\\sum_{i=1}^n (x_i - \\mu)^2$. Wait, that is not right: differentiating $(x_i - \\mu)^2$ with respect to $\\mu$ gives $-2(x_i - \\mu)$, so the derivative is $\\ell'(\\mu) = \\frac{1}{\\sigma^2}\\sum_{i=1}^n (x_i - \\mu)$. Setting it to zero gives $\\sum_{i=1}^n x_i = n\\mu$, so $\\hat{\\mu} = \\frac{1}{n}\\sum_{i=1}^n x_i$."
+}
