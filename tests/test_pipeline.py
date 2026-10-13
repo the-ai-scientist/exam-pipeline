@@ -17,11 +17,13 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+import common  # noqa: E402
 import exam_items  # noqa: E402
 import images  # noqa: E402
 import llm  # noqa: E402
 import pipeline  # noqa: E402
 import prompts  # noqa: E402
+import tools  # noqa: E402
 
 FIXTURES = ROOT / "examples" / "synthetic_exam"
 HAS_PDFIUM = importlib.util.find_spec("pypdfium2") is not None
@@ -109,10 +111,10 @@ class ItemsFormat(unittest.TestCase):
         fixture = (FIXTURES / "items.txt").read_text(encoding="utf-8")
         body = fixture[fixture.index("=== item "):]
         draft = body + "\n=== item 10a ===\nmax_points: 1\n"
-        kept, ignored = pipeline.items_of_exercise(draft, "1")
+        kept, ignored = common.items_of_exercise(draft, "1")
         self.assertEqual(re.findall(r"=== item (\S+)", kept), ["1a", "1b"])
         self.assertEqual(ignored, ["2", "10a"])
-        self.assertEqual(re.findall(r"=== item (\S+)", pipeline.items_of_exercise(draft, "2")[0]), ["2"])
+        self.assertEqual(re.findall(r"=== item (\S+)", common.items_of_exercise(draft, "2")[0]), ["2"])
 
     def test_item_headers_in_any_case(self):
         text = (FIXTURES / "items.txt").read_text(encoding="utf-8").replace("=== item", "=== Item")
@@ -251,7 +253,7 @@ class Probe(unittest.TestCase):
             self.assertEqual(max(pixels), 255)
 
     def test_pdfs_are_sent_as_the_toolkit_sends_them(self):
-        requests = {name: (interface, content) for name, interface, content, _ in pipeline.probe_requests(1234)}
+        requests = {name: (interface, content) for name, interface, content, _ in tools.probe_requests(1234)}
         self.assertEqual(len(requests), 6)
         interface, content = requests["Responses interface, PDF with text"]
         self.assertEqual(interface, "responses")
@@ -277,11 +279,11 @@ class Probe(unittest.TestCase):
         self.assertTrue(all(line.endswith("error (RuntimeError: Error code: 404)") for line in lines), lines)
 
     def test_verdicts(self):
-        self.assertIn("works", pipeline.probe_verdict("<think>easy</think>4821", 4821, False))
-        self.assertIn("did not answer 4821", pipeline.probe_verdict("I cannot see any file.", 4821, False))
-        self.assertEqual(pipeline.probe_verdict("", 4821, False), "no answer")
-        self.assertEqual(pipeline.probe_verdict('{"number": 4821}', 4821, True), "follows the schema")
-        self.assertIn("does not follow", pipeline.probe_verdict("4821", 4821, True))
+        self.assertIn("works", tools.probe_verdict("<think>easy</think>4821", 4821, False))
+        self.assertIn("did not answer 4821", tools.probe_verdict("I cannot see any file.", 4821, False))
+        self.assertEqual(tools.probe_verdict("", 4821, False), "no answer")
+        self.assertEqual(tools.probe_verdict('{"number": 4821}', 4821, True), "follows the schema")
+        self.assertIn("does not follow", tools.probe_verdict("4821", 4821, True))
 
     def test_requests_reach_the_client(self):
         client = llm.LLM(ROOT / "ollama.env")
@@ -294,9 +296,9 @@ class Probe(unittest.TestCase):
 
         self.assertEqual(client.probe("some-model", "responses", part), "4821")
         self.assertEqual(responses.call_args.kwargs["input"], [{"role": "user", "content": part}])
-        self.assertEqual(client.probe("some-model", "chat", part, response_format=pipeline.PROBE_SCHEMA),
+        self.assertEqual(client.probe("some-model", "chat", part, response_format=tools.PROBE_SCHEMA),
                          '{"number": 4821}')
-        self.assertEqual(chat.call_args.kwargs["response_format"], pipeline.PROBE_SCHEMA)
+        self.assertEqual(chat.call_args.kwargs["response_format"], tools.PROBE_SCHEMA)
         self.assertFalse(chat.call_args.kwargs.get("stream", False))
 
 
@@ -496,10 +498,11 @@ class EndToEnd(unittest.TestCase):
         return workspace
 
     def test_grader_gets_the_schema_unless_switched_off(self):
-        sent = []
+        sent, limits = [], set()
 
         def chat(self_, model, messages, task, meta=None, **kwargs):
             sent.append(kwargs.get("response_format"))
+            limits.add(kwargs.get("max_tokens"))
             info = {"usage": {"completion_tokens": 7}, "finish_reason": "stop", "reasoning_chars": 42}
             return llm._fake_reply(model, task, meta), info
 
@@ -510,6 +513,7 @@ class EndToEnd(unittest.TestCase):
             self.run_pipeline("grade", str(workspace), "--model", "fake/other-grader", "--no-schema")
 
             self.assertEqual(sent, [exam_items.GRADE_SCHEMA] * 5 + [None] * 5)
+            self.assertEqual(limits, {16000})  # room for the grader's reasoning by default
             grade = json.loads((workspace / "grades" / "fake_grader" / "planted-errors" / "run1" / "1a.json").read_text())
             self.assertEqual((grade["schema"], grade["reasoning_chars"], grade["usage"]),
                              (True, 42, {"completion_tokens": 7}))
@@ -530,6 +534,22 @@ class EndToEnd(unittest.TestCase):
             solvers = ["planted-errors", "planted-self-correction", "planted-unsupported-result"]
             self.assertEqual(sorted((row["grader_model"], row["solver_model"]) for row in summary),
                              [(grader, solver) for grader in ("fake/grader", "fake/other-grader") for solver in solvers])
+
+    def test_report_gives_no_percentage_for_incomplete_gradings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = self.planted_workspace(tmp)
+            self.run_pipeline("check", str(workspace))
+            self.run_pipeline("grade", str(workspace), "--model", "fake/grader")
+            output = self.run_pipeline("report", str(workspace))
+
+            with (workspace / "report_summary.csv").open(encoding="utf-8") as f:
+                summary = {row["solver_model"]: row for row in csv.DictReader(f)}
+            # planted-errors answered all three items; the other two planted solvers answered only item 1a.
+            self.assertEqual((summary["planted-errors"]["items_graded"], summary["planted-errors"]["percent"]),
+                             ("3/3", "62.5"))
+            self.assertEqual((summary["planted-self-correction"]["items_graded"],
+                              summary["planted-self-correction"]["percent"]), ("1/3", ""))
+            self.assertIn("planted-self-correction run1, graded by fake/grader: incomplete", output)
 
     def test_a_second_grader_can_check_one_solver(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -564,7 +584,7 @@ class EndToEnd(unittest.TestCase):
 
     def test_workspace_in_documents_is_refused(self):
         with self.assertRaises(SystemExit):
-            pipeline.open_workspace(Path.home() / "Documents" / "exam_workspace", fake=False)
+            common.open_workspace(Path.home() / "Documents" / "exam_workspace", fake=False)
 
     def test_synthetic_exam_runs_through_every_step(self):
         with tempfile.TemporaryDirectory() as tmp:

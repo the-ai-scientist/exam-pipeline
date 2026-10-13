@@ -107,17 +107,19 @@ python pipeline.py decompose $A --model $D --images --part 1=3-5 --part 2=6-7 --
 cp $A/items.draft.txt $A/items.txt
 python pipeline.py check $A
 python pipeline.py solve $A --course "Advanced Machine Learning" --models CSCS-Inference/swiss-ai/Apertus-70B-Instruct-2509,CSCS-Inference/google/gemma-4-31B-it
-python pipeline.py grade $A --model $G --max-tokens 16000
+python pipeline.py grade $A --model $G
 python pipeline.py report $A
 python pipeline.py view $A --solver CSCS-Inference/google/gemma-4-31B-it
 ```
 
-Between `decompose` and `check`, `items.txt` is reviewed against the exam as described in [docs/review.md](docs/review.md). The grader's reasoning counts towards `--max-tokens`, which is why `grade` gets a higher limit than its default. `view` prints the path of the page it writes, which `open` shows in the browser; without `--grades` the page leaves out the graders' points, so that the answers can be checked blind first. The options of each command, the helper commands `models`, `drafts`, `vision`, `probe` and `view`, and the use of local models in Ollama are described in [docs/steps.md](docs/steps.md).
+Between `decompose` and `check`, `items.txt` is reviewed against the exam as described in [docs/review.md](docs/review.md). The grader's reasoning counts towards `--max-tokens`, whose default of 16,000 leaves room for it. `view` prints the path of the page it writes, which `open` shows in the browser; without `--grades` the page leaves out the graders' points, so that the answers can be checked blind first. The options of each command, the helper commands `models`, `drafts`, `vision`, `probe` and `view`, and the use of local models in Ollama are described in [docs/steps.md](docs/steps.md).
 
 ## Repository structure
 
 ```
-pipeline.py               the commands, one cmd_<command> function each
+pipeline.py               the main steps, one cmd_<command> function each, and the command line
+tools.py                  the helper commands models, drafts, vision, probe and view
+common.py                 helpers shared by both: workspace, JSON and CSV files, cleaning up model replies
 exam_items.py             item format and its checks, the question-only view, the grade schema and its check
 prompts.py                instructions for the decomposer, the models under test and the grader
 llm.py                    connection to the server, and fake models for the tests

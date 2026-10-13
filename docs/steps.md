@@ -2,7 +2,7 @@
 
 This document describes the commands of `pipeline.py` in detail. The [README](../README.md) gives the overview and the reasons behind the main choices.
 
-Each step is a command that works on an exam workspace, a folder in `~/dslab-private`. The steps communicate only through files in that folder, so the pipeline can be stopped after any step, a file checked or corrected, and the next step run. Steps that make one request per item skip the items whose output file already exists, so an interrupted run continues where it stopped when the same command is run again, and deleting an output file is the way to request it again. The code of each command is the function `cmd_<command>` in [`pipeline.py`](../pipeline.py).
+Each step is a command that works on an exam workspace, a folder in `~/dslab-private`. The steps communicate only through files in that folder, so the pipeline can be stopped after any step, a file checked or corrected, and the next step run. Steps that make one request per item skip the items whose output file already exists, so an interrupted run continues where it stopped when the same command is run again, and deleting an output file is the way to request it again. The code of each command is the function `cmd_<command>`: the main steps are in [`pipeline.py`](../pipeline.py), the helper commands in [`tools.py`](../tools.py), and the helpers both use in [`common.py`](../common.py).
 
 ## Workspace
 
@@ -58,11 +58,11 @@ When nothing is left to fix, `check` writes `items.json`, with everything, and `
 
 The request also carries the shape of that JSON as a schema (`GRADE_SCHEMA` in `exam_items.py`), and the server then only lets the grader write JSON of that shape; `--no-schema` leaves it out for servers that do not support it. As in the toolkit, the schema fixes only the fields and their types, because the number of steps and the points allowed differ from item to item. `check_grade` checks those: it rejects a reply with the wrong number of steps, with points outside a step's range or not in halves, or with a total that differs from the sum of the steps. A rejected reply is sent back to the grader with the list of problems, for up to three attempts (`--attempts`).
 
-The accepted grade is saved in `grades/<grader>/<model>/run<k>/<item>.json`, together with the number of attempts, the tokens used and the length of the grader's reasoning. Since grades are filed by grader first, a second grader can grade the same answers in the same workspace, and `--solvers` limits it to the answers of some models, for example to check one model's results. The grader's reasoning counts towards `--max-tokens`, whose default of 4,000 is too low for long answers, so real runs use 16,000.
+The accepted grade is saved in `grades/<grader>/<model>/run<k>/<item>.json`, together with the number of attempts, the tokens used and the length of the grader's reasoning. Since grades are filed by grader first, a second grader can grade the same answers in the same workspace, and `--solvers` limits it to the answers of some models, for example to check one model's results. The grader's reasoning counts towards `--max-tokens`, whose default of 16,000 leaves room for it on long answers.
 
 ## 7. Report
 
-`report` adds up the points per grader, model under test and run. It writes `report_items.csv`, with one row per graded answer, and `report_summary.csv`, with the total, the percentage and a linear grade from 1 to 6. The linear grade is only a placeholder, since ETH examiners set their own grading scales.
+`report` adds up the points per grader, model under test and run. It writes `report_items.csv`, with one row per graded answer, and `report_summary.csv`, with the total, the percentage and a linear grade from 1 to 6. The linear grade is only a placeholder, since ETH examiners set their own grading scales. When a grader has graded only some of a model's answers, for example as a second grader on a sample, the row is marked as incomplete and has no percentage or grade, because a share of the whole exam would look like a low score.
 
 ## Requests
 
@@ -94,4 +94,4 @@ To use models in Ollama instead of the Swiss AI server, start Ollama with `OLLAM
 
 ## Tests
 
-`tests/test_pipeline.py` contains 52 offline tests that use fake models and need no key or network. They cover the item format and its checks, the question-only view, the grade check and the schema sent with it, grades from two graders in one workspace, loading the `.env` file, the assembly of a streamed reply, the generated images and PDFs with the requests of `probe`, and a run of all steps on the invented exam in `examples/synthetic_exam/`. That exam has three questions worth 8 points, its reviewed `items.txt`, and hand-written answers with planted mistakes whose correct scores are known, so that a real grader can be tested on it as well.
+`tests/test_pipeline.py` contains 53 offline tests that use fake models and need no key or network. They cover the item format and its checks, the question-only view, the grade check and the schema sent with it, grades from two graders in one workspace, loading the `.env` file, the assembly of a streamed reply, the generated images and PDFs with the requests of `probe`, and a run of all steps on the invented exam in `examples/synthetic_exam/`. That exam has three questions worth 8 points, its reviewed `items.txt`, and hand-written answers with planted mistakes whose correct scores are known, so that a real grader can be tested on it as well.
