@@ -3,15 +3,23 @@
 
 Each step is a command that works on an exam workspace in ~/dslab-private:
 
-    models      list the models available on the endpoint
-    extract     exam PDF -> extracted.txt
-    decompose   extracted.txt -> items.draft.txt, drafted by an open model on CSCS
+    extract     exam PDF -> extracted.txt, and pages/ with --images
+    decompose   extracted.txt or pages/ -> items.draft.txt, drafted by an open model on CSCS
     check       items.txt (your reviewed copy of the draft) -> items.json and questions.json
     solve       questions.json -> answers/<model>/run<k>/<item>.json
-    grade       items.json + answers -> grades/<model>/run<k>/<item>.json
+    grade       items.json + answers -> grades/<grader>/<model>/run<k>/<item>.json
     report      grades -> report_items.csv and report_summary.csv
 
-Console output names items, models, counts and points, never exam text, so it can be shared.
+Helper commands:
+
+    models      list the models available on the server
+    drafts      compare the exercise drafts of different models by their structure
+    vision      check which models read images
+    probe       check whether the server accepts the toolkit's requests (Responses interface, PDFs, JSON schemas)
+    view        answers -> view/<model>-run<k>.html, with rendered formulas, for checking answers by hand
+
+Console output never contains exam text. The points printed by grade and report are results and stay private.
+The commands are described in docs/steps.md.
 """
 
 import argparse
@@ -539,6 +547,8 @@ def cmd_grade(args):
             skipped += 1
             continue
         answer = read_json(path)
+        if args.solvers and answer["model"] not in args.solvers:
+            continue
         label = f"{answer['model']} run{answer['run']} {answer['item_id']}"
         item = items.get(answer["item_id"])
         if item is None:
@@ -595,6 +605,77 @@ def cmd_report(args):
               f"points ({row['percent']}%, grade {row['grade_linear']}), {row['items_graded']} items graded, "
               f"{row['flagged']} flagged")
     print("-> report_items.csv and report_summary.csv")
+
+
+VIEW_HEAD = r"""<!doctype html>
+<html><head><meta charset="utf-8"><title>{title}</title>
+<style>
+body {{ font-family: -apple-system, system-ui, sans-serif; max-width: 52rem; margin: 2rem auto; padding: 0 1rem;
+       line-height: 1.5; color: #1d1d1f; background: #fff; }}
+h2 {{ border-top: 1px solid #ccc; padding-top: 1rem; }}
+.text {{ white-space: pre-wrap; }}
+.answer {{ white-space: pre-wrap; border-left: 4px solid #4a7bd0; padding-left: 1rem; }}
+.note {{ color: #a33; }}
+details {{ margin: 0.75rem 0; }} summary {{ cursor: pointer; font-weight: 600; }}
+</style>
+<script>
+window.MathJax = {{tex: {{inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']],
+                          processEscapes: true}}}};
+</script>
+<script async src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js"></script>
+</head><body>
+<h1>{title}</h1>
+<p>{intro}</p>
+"""
+
+
+def cmd_view(args):
+    """Write an HTML page with one model's answers next to the questions, official solutions and rubrics, with
+    the formulas rendered by MathJax in the browser, for checking answers by hand. The page stays in the
+    workspace; the browser only downloads the MathJax script. The graders' points are left out unless --grades
+    is given, so that the answers can be checked blind first."""
+    from html import escape
+
+    workspace = open_workspace(args.workspace, args.fake)
+    items = read_json(workspace / "items.json")["items"]
+    solver = slug(args.solver)
+    folder = workspace / "answers" / solver / f"run{args.run}"
+    graders = sorted(p for p in (workspace / "grades").glob("*") if (p / solver).is_dir()) if args.grades else []
+    title = f"Answers of {args.solver}, run {args.run}"
+    intro = ("The solution, the rubric" + (" and the grades" if graders else "")
+             + " of each item are folded; click to open them.")
+    parts = [VIEW_HEAD.format(title=escape(title), intro=intro)]
+    shown = 0
+    for item in items:
+        path = folder / f"{slug(item['id'])}.json"
+        if not path.exists():
+            continue
+        answer = read_json(path)
+        shown += 1
+        parts.append(f"<h2>Item {escape(item['id'])} ({item['max_points']:g} points)</h2>")
+        if item["context"]:
+            parts.append(f"<div class='text'>{escape(item['context'])}</div>")
+        parts.append(f"<p class='text'><b>Question.</b> {escape(item['question'])}</p>")
+        cut = " <span class='note'>(cut off at the token limit)</span>" if answer.get("finish_reason") == "length" else ""
+        parts.append(f"<p><b>Answer</b>{cut}</p><div class='answer'>{escape(answer['answer'])}</div>")
+        parts.append(f"<details><summary>Official solution</summary><div class='text'>{escape(item['solution'])}</div>"
+                     "</details>")
+        steps = "".join(f"<li>{step['points']:g} | {escape(step['description'])}</li>" for step in item["rubric"])
+        parts.append(f"<details><summary>Rubric</summary><ol>{steps}</ol></details>")
+        for grader in graders:
+            grade_path = grader / solver / f"run{args.run}" / path.name
+            if grade_path.exists():
+                grade = read_json(grade_path)
+                reasons = "".join(f"<li>{step['awarded']:g} | {escape(step['reason'])}</li>"
+                                  for step in grade["grade"]["steps"])
+                parts.append(f"<details><summary>Grade by {escape(grade['grader_model'])}: {grade['points']:g} of "
+                             f"{grade['max_points']:g}</summary><ol>{reasons}</ol></details>")
+    if not shown:
+        sys.exit(f"No answers in {folder}.")
+    out = workspace / "view" / f"{solver}-run{args.run}{'-grades' if graders else ''}.html"
+    out.parent.mkdir(exist_ok=True)
+    out.write_text("\n".join(parts) + "\n</body></html>\n", encoding="utf-8")
+    print(f"{shown} answers -> {out}")
 
 
 def model_list(text):
@@ -676,11 +757,23 @@ def main(argv=None):
     p.add_argument("--max-tokens", type=int, default=4000)
     p.add_argument("--no-schema", action="store_true",
                    help="do not send the JSON schema of the reply (response_format), for servers that do not support it")
+    p.add_argument("--solvers", type=model_list,
+                   help="grade only the answers of these models (comma-separated), for example to let a second "
+                        "grader check one model")
     p.set_defaults(func=cmd_grade)
 
     p = sub.add_parser("report", help="sum up the grades per model and run")
     p.add_argument("workspace")
     p.set_defaults(func=cmd_report)
+
+    p = sub.add_parser("view", help="write an HTML page with one model's answers, the questions, solutions and "
+                                    "rubrics, with rendered formulas, for checking answers by hand")
+    p.add_argument("workspace")
+    p.add_argument("--solver", required=True, help="the model whose answers to show")
+    p.add_argument("--run", type=int, default=1)
+    p.add_argument("--grades", action="store_true",
+                   help="also show the graders' points and reasons (leave it out to check the answers blind)")
+    p.set_defaults(func=cmd_view)
 
     args = parser.parse_args(argv)
     args.func(args)

@@ -531,6 +531,37 @@ class EndToEnd(unittest.TestCase):
             self.assertEqual(sorted((row["grader_model"], row["solver_model"]) for row in summary),
                              [(grader, solver) for grader in ("fake/grader", "fake/other-grader") for solver in solvers])
 
+    def test_a_second_grader_can_check_one_solver(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = self.planted_workspace(tmp)
+            self.run_pipeline("check", str(workspace))
+            output = self.run_pipeline("grade", str(workspace), "--model", "fake/grader",
+                                       "--solvers", "planted-self-correction")
+
+            self.assertIn("1 graded, 0 already there", output)
+            self.assertEqual([p.name for p in (workspace / "grades" / "fake_grader").iterdir()],
+                             ["planted-self-correction"])
+
+    def test_view_shows_answers_and_hides_grades_unless_asked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = self.planted_workspace(tmp)
+            self.run_pipeline("check", str(workspace))
+            self.run_pipeline("grade", str(workspace), "--model", "fake/grader")
+            path = workspace / "answers" / "planted-errors" / "run1" / "1b.json"
+            answer = json.loads(path.read_text(encoding="utf-8"))
+            answer["answer"] += " Note: <b>x</b> < y."
+            path.write_text(json.dumps(answer), encoding="utf-8")
+            self.run_pipeline("view", str(workspace), "--solver", "planted-errors")
+            self.run_pipeline("view", str(workspace), "--solver", "planted-errors", "--grades")
+
+            blind = (workspace / "view" / "planted-errors-run1.html").read_text(encoding="utf-8")
+            graded = (workspace / "view" / "planted-errors-run1-grades.html").read_text(encoding="utf-8")
+            self.assertEqual(re.findall(r"<h2>Item (\S+) ", blind), ["1a", "1b", "2"])
+            self.assertIn("mathjax@3.2.2", blind)
+            self.assertIn("&lt;b&gt;x&lt;/b&gt; &lt; y.", blind)
+            self.assertNotIn("Grade by", blind)
+            self.assertIn("Grade by fake/grader", graded)
+
     def test_workspace_in_documents_is_refused(self):
         with self.assertRaises(SystemExit):
             pipeline.open_workspace(Path.home() / "Documents" / "exam_workspace", fake=False)

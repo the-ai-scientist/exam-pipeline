@@ -19,6 +19,7 @@ Each step is a command that works on an exam workspace, a folder in `~/dslab-pri
   answers/<model>/run<k>/<item>.json           one answer per file (solve)
   grades/<grader>/<model>/run<k>/<item>.json   one grade per file (grade)
   report_items.csv, report_summary.csv         the totals (report)
+  view/<model>-run<k>.html                     one model's answers with rendered formulas (view)
 ```
 
 ## 1. Extract
@@ -57,7 +58,7 @@ When nothing is left to fix, `check` writes `items.json`, with everything, and `
 
 The request also carries the shape of that JSON as a schema (`GRADE_SCHEMA` in `exam_items.py`), and the server then only lets the grader write JSON of that shape; `--no-schema` leaves it out for servers that do not support it. As in the toolkit, the schema fixes only the fields and their types, because the number of steps and the points allowed differ from item to item. `check_grade` checks those: it rejects a reply with the wrong number of steps, with points outside a step's range or not in halves, or with a total that differs from the sum of the steps. A rejected reply is sent back to the grader with the list of problems, for up to three attempts (`--attempts`).
 
-The accepted grade is saved in `grades/<grader>/<model>/run<k>/<item>.json`, together with the number of attempts, the tokens used and the length of the grader's reasoning. Since grades are filed by grader first, a second grader can grade the same answers in the same workspace. The grader's reasoning counts towards `--max-tokens`, whose default of 4,000 is too low for long answers, so real runs use 16,000.
+The accepted grade is saved in `grades/<grader>/<model>/run<k>/<item>.json`, together with the number of attempts, the tokens used and the length of the grader's reasoning. Since grades are filed by grader first, a second grader can grade the same answers in the same workspace, and `--solvers` limits it to the answers of some models, for example to check one model's results. The grader's reasoning counts towards `--max-tokens`, whose default of 4,000 is too low for long answers, so real runs use 16,000.
 
 ## 7. Report
 
@@ -83,6 +84,8 @@ All model calls of the main steps go through `LLM.chat` in [`llm.py`](../llm.py)
 
 `probe --models <names>` checks whether the server accepts what the toolkit's scorer sends. It makes six requests per model about a random number: one through OpenAI's Responses interface, which the toolkit uses, two with a PDF attached in the toolkit's format, the same two PDFs through the chat interface, and one that requires a JSON schema for the reply. One PDF contains the number as text and the other only as an image, like a scanned page, so the output shows whether a server reads the pages or only extracts their text.
 
+`view <workspace> --solver <model>` writes an HTML page into `view/` with all of one model's answers, each after its context and question, and with the official solution and the rubric folded underneath, so that the answers can be checked by hand. The formulas are rendered in the browser by MathJax, which the page loads from a CDN; only the script is downloaded, and the page itself stays in the workspace. The graders' points and reasons are added only with `--grades`, so that the answers can be checked blind first. The page should be opened in a browser, not in an editor that shares open files with an AI assistant.
+
 `python pipeline.py <command> --help` lists the options of each command.
 
 ## Local models
@@ -91,4 +94,4 @@ To use models in Ollama instead of the Swiss AI server, start Ollama with `OLLAM
 
 ## Tests
 
-`tests/test_pipeline.py` contains 50 offline tests that use fake models and need no key or network. They cover the item format and its checks, the question-only view, the grade check and the schema sent with it, grades from two graders in one workspace, loading the `.env` file, the assembly of a streamed reply, the generated images and PDFs with the requests of `probe`, and a run of all steps on the invented exam in `examples/synthetic_exam/`. That exam has three questions worth 8 points, its reviewed `items.txt`, and hand-written answers with planted mistakes whose correct scores are known, so that a real grader can be tested on it as well.
+`tests/test_pipeline.py` contains 52 offline tests that use fake models and need no key or network. They cover the item format and its checks, the question-only view, the grade check and the schema sent with it, grades from two graders in one workspace, loading the `.env` file, the assembly of a streamed reply, the generated images and PDFs with the requests of `probe`, and a run of all steps on the invented exam in `examples/synthetic_exam/`. That exam has three questions worth 8 points, its reviewed `items.txt`, and hand-written answers with planted mistakes whose correct scores are known, so that a real grader can be tested on it as well.

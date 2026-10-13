@@ -53,3 +53,7 @@ Such answers raised a question that the grading prompt did not answer: whether w
 ## Grading the AML exam (13 October)
 
 Both graders started on the 93 answers at the same time. Nemotron 3 Super graded 70 of them in 8 minutes, with about 2,000 characters of reasoning and 630 written tokens per answer. GLM-5.3 graded 2 in 6 minutes, with about 20,600 characters of reasoning and 6,500 tokens per answer, so it would have needed around five hours for all of them, and longer for the long answers of Apertus 70B (2509). On the invented exam the two graders had been equally accurate, so I stopped GLM and made Nemotron the grader. Since Nemotron reasons about ten times less, whether it grades real answers as carefully as GLM still has to be checked, on a sample graded by GLM and by hand.
+
+## Checking for memorization (13 October)
+
+The AML exam is publicly available, so a model may have seen it and its solutions during training. To look for this without reading the answers, a short script removed all formulas from the official solutions and from the answers, and measured for each answer the share of the solution's six-word sequences that reappear in it. For the 18 sub-questions whose solutions contain enough prose, the median share was 0.03 for Gemma 4 31B and 0 for both Apertus models. The highest shares, between 0.3 and 0.6, occurred for all three models on solutions with only a few sentences of prose, where one common phrase is enough. None of the models reproduces the wording of the official solutions, although a model could still know their content.

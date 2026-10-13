@@ -40,7 +40,7 @@ answers/ ───────────────────────�
 
 Each step is a command of `pipeline.py` that reads and writes files in an exam workspace in `~/dslab-private`, so the pipeline can be stopped after any step, a file checked or corrected, and the run continued. `extract` reads the text of the exam PDF and renders each page as an image. `decompose` sends the page images of one exercise at a time to the decomposer, which writes one item per part: the introduction of the problem (context), the question, the official solution, and a rubric with one line per step of the points breakdown. A person compares this draft with the exam and saves the corrected version as `items.txt`, following [docs/review.md](docs/review.md).
 
-`check` validates the items and splits them into two files: `questions.json`, the only file the models under test receive, and `items.json`, which only the grader reads. `solve` sends each question to each model under test in its own request, `grade` asks the grader to award points for every rubric step of each answer, and `report` adds up the points. Each command is described in detail in [docs/steps.md](docs/steps.md).
+`check` validates the items and splits them into two files: `questions.json`, the only file the models under test receive, and `items.json`, which only the grader reads. `solve` sends each question to each model under test in its own request, `grade` asks the grader to award points for every rubric step of each answer, and `report` adds up the points. To check the grader, `view` writes a page with one model's answers, their questions and the official solutions, where the formulas are rendered in the browser, so that a person can grade the answers by hand and then compare with the graders' points. Each command is described in detail in [docs/steps.md](docs/steps.md).
 
 ## Main decisions
 
@@ -109,9 +109,10 @@ python pipeline.py check $A
 python pipeline.py solve $A --course "Advanced Machine Learning" --models CSCS-Inference/swiss-ai/Apertus-70B-Instruct-2509,CSCS-Inference/google/gemma-4-31B-it
 python pipeline.py grade $A --model $G --max-tokens 16000
 python pipeline.py report $A
+python pipeline.py view $A --solver CSCS-Inference/google/gemma-4-31B-it
 ```
 
-Between `decompose` and `check`, `items.txt` is reviewed against the exam as described in [docs/review.md](docs/review.md). The grader's reasoning counts towards `--max-tokens`, which is why `grade` gets a higher limit than its default. The options of each command, the helper commands `models`, `drafts`, `vision` and `probe`, and the use of local models in Ollama are described in [docs/steps.md](docs/steps.md).
+Between `decompose` and `check`, `items.txt` is reviewed against the exam as described in [docs/review.md](docs/review.md). The grader's reasoning counts towards `--max-tokens`, which is why `grade` gets a higher limit than its default. `view` prints the path of the page it writes, which `open` shows in the browser; without `--grades` the page leaves out the graders' points, so that the answers can be checked blind first. The options of each command, the helper commands `models`, `drafts`, `vision`, `probe` and `view`, and the use of local models in Ollama are described in [docs/steps.md](docs/steps.md).
 
 ## Repository structure
 
