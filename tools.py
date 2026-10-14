@@ -9,6 +9,7 @@
 vision and probe send only generated pictures and PDFs of random numbers, never exam content.
 """
 
+import argparse
 import json
 import random
 import re
@@ -21,12 +22,12 @@ from common import items_of_exercise, model_list, open_workspace, read_json, slu
 from llm import LLM
 
 
-def cmd_models(args):
+def cmd_models(args: argparse.Namespace) -> None:
     for name in LLM(args.env, args.fake).list_models():
         print(name)
 
 
-def cmd_drafts(args):
+def cmd_drafts(args: argparse.Namespace) -> None:
     """Compare the exercise drafts of different models by their structure only (numbers, no exam text)."""
     workspace = open_workspace(args.workspace, args.fake)
     files = sorted((workspace / "draft_parts").glob("*/exercise_*.txt"))
@@ -55,8 +56,11 @@ VISION_SYSTEM = "You are a careful assistant who reads text in images."
 ASK_ONE = "Which number is written in this image? Reply with the digits only."
 ASK_SEVERAL = "Each image shows one number. Reply with the numbers in the order of the images, separated by spaces."
 
+# One request of `vision --detailed`: (name, system message or None, image URLs, question, numbers shown, images first)
+VisionRequest = tuple[str, str | None, list[str], str, list[int], bool]
 
-def vision_variants():
+
+def vision_variants() -> list[VisionRequest]:
     """The requests of `vision --detailed`: the original check (question before the image), then the same
     with the image first, as decompose sends it, and three variants that each add one thing decompose
     has: a system message, several images, or a page-sized image. Numbers are random, so they cannot be guessed."""
@@ -72,9 +76,10 @@ def vision_variants():
     ]
 
 
-def ask_vision(llm, model, system, urls, question, numbers, images_first=False):
+def ask_vision(llm: LLM, model: str, system: str | None, urls: list[str], question: str, numbers: list[int],
+               images_first: bool = False) -> tuple[str, bool]:
     """One vision request. Returns a short verdict and whether every number was read."""
-    messages = [{"role": "system", "content": system}] if system else []
+    messages: list[dict] = [{"role": "system", "content": system}] if system else []
     pictures = [{"type": "image_url", "image_url": {"url": url}} for url in urls]
     text = [{"type": "text", "text": question}]
     messages.append({"role": "user", "content": pictures + text if images_first else text + pictures})
@@ -92,7 +97,7 @@ def ask_vision(llm, model, system, urls, question, numbers, images_first=False):
     return f"accepted the request but did not read {expected}; it replied {answer[:80]!r}", False
 
 
-def cmd_vision(args):
+def cmd_vision(args: argparse.Namespace) -> None:
     """Check which models can read images, using generated pictures of random numbers (no exam content)."""
     llm = LLM(args.env, args.fake)
     available = llm.list_models()
@@ -112,8 +117,11 @@ PROBE_SCHEMA = {"type": "json_schema", "json_schema": {"name": "probe", "strict"
     "type": "object", "properties": {"number": {"type": "integer"}}, "required": ["number"],
     "additionalProperties": False}}}
 
+# One request of `probe`: (name, interface "responses" or "chat", the parts of the message, response_format or None)
+ProbeRequest = tuple[str, str, list[dict], dict | None]
 
-def probe_requests(number):
+
+def probe_requests(number: int) -> list[ProbeRequest]:
     """The requests of `probe`, all about one random number (no exam content). The first three use the
     Responses interface with the parts the toolkit's scorer sends (input_file with the PDF inline); the
     next two send the same PDFs through the chat interface. One PDF has the number as text, the other only
@@ -123,7 +131,8 @@ def probe_requests(number):
     ask = "Which number is written in this PDF? Reply with the digits only."
     pdfs = [("PDF with text", images.data_url(images.number_pdf(number), "application/pdf")),
             ("PDF with the number as an image", images.data_url(images.number_pdf(number, True), "application/pdf"))]
-    requests = [("Responses interface, text only", "responses", [{"type": "input_text", "text": say}], None)]
+    requests: list[ProbeRequest] = [
+        ("Responses interface, text only", "responses", [{"type": "input_text", "text": say}], None)]
     for name, url in pdfs:
         requests.append((f"Responses interface, {name}", "responses",
                          [{"type": "input_file", "filename": "probe.pdf", "file_data": url},
@@ -136,7 +145,7 @@ def probe_requests(number):
     return requests
 
 
-def probe_verdict(reply, number, schema):
+def probe_verdict(reply: str, number: int, schema: bool) -> str:
     """A short verdict on one probe reply."""
     answer = strip_thinking(reply)
     if schema:
@@ -152,7 +161,7 @@ def probe_verdict(reply, number, schema):
     return f"accepted the request but did not answer {number}; it replied {answer[:80]!r}"
 
 
-def cmd_probe(args):
+def cmd_probe(args: argparse.Namespace) -> None:
     """Check whether the server accepts what the toolkit's scorer sends, with generated requests (no exam content)."""
     llm = LLM(args.env, args.fake)
     available = llm.list_models()
@@ -192,13 +201,13 @@ window.MathJax = {{tex: {{inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath:
 """
 
 
-def cmd_view(args):
+def cmd_view(args: argparse.Namespace) -> None:
     """Write an HTML page with one model's answers next to the questions, official solutions and rubrics, with
     the formulas rendered by MathJax in the browser, for checking answers by hand. The page stays in the
     workspace; the browser only downloads the MathJax script. The graders' points are left out unless --grades
     is given, so that the answers can be checked blind first."""
     workspace = open_workspace(args.workspace, args.fake)
-    items = read_json(workspace / "items.json")["items"]
+    items: list[exam_items.Item] = read_json(workspace / "items.json")["items"]
     solver = slug(args.solver)
     folder = workspace / "answers" / solver / f"run{args.run}"
     graders = sorted(p for p in (workspace / "grades").glob("*") if (p / solver).is_dir()) if args.grades else []
@@ -211,7 +220,7 @@ def cmd_view(args):
         path = folder / f"{slug(item['id'])}.json"
         if not path.exists():
             continue
-        answer = read_json(path)
+        answer: exam_items.AnswerFile = read_json(path)
         shown += 1
         parts.append(f"<h2>Item {escape(item['id'])} ({item['max_points']:g} points)</h2>")
         if item["context"]:
@@ -226,7 +235,7 @@ def cmd_view(args):
         for grader in graders:
             grade_path = grader / solver / f"run{args.run}" / path.name
             if grade_path.exists():
-                grade = read_json(grade_path)
+                grade: exam_items.GradeFile = read_json(grade_path)
                 reasons = "".join(f"<li>{step['awarded']:g} | {escape(step['reason'])}</li>"
                                   for step in grade["grade"]["steps"])
                 parts.append(f"<details><summary>Grade by {escape(grade['grader_model'])}: {grade['points']:g} of "
@@ -239,7 +248,7 @@ def cmd_view(args):
     print(f"{shown} answers -> {out}")
 
 
-def add_parsers(sub):
+def add_parsers(sub: argparse._SubParsersAction) -> None:
     """Register the helper commands and their options on the subparsers of pipeline.main."""
     sub.add_parser("models", help="list the models on the endpoint").set_defaults(func=cmd_models)
 

@@ -11,6 +11,7 @@ import re
 import sys
 import time
 from pathlib import Path
+from typing import Any, TypedDict
 from urllib.parse import urlparse
 
 DEFAULT_ENV = Path.home() / "dslab-private" / ".env"
@@ -22,9 +23,21 @@ RENAMED = {  # names used until 11 October 2026
 }
 LOCAL_HOSTS = ("localhost", "127.0.0.1")
 
+# A chat message such as {"role": "user", "content": "..."}, whose content may also be a list of parts (text and
+# images). Typed Any: the openai library describes each kind of message with its own TypedDict, and plain dicts
+# with the same keys work at run time but would not satisfy the type checker.
+Message = Any
+
+
+class ReplyInfo(TypedDict):
+    """What LLM.chat returns next to the reply text."""
+    usage: dict  # token counts as the server reports them; empty for the fake backend
+    finish_reason: str | None  # "stop" when the model ended by itself, "length" when it hit max_tokens
+    reasoning_chars: int  # length of the reasoning that some servers send separately from the reply
+
 
 class LLM:
-    def __init__(self, env_path=DEFAULT_ENV, fake=False):
+    def __init__(self, env_path: str | Path = DEFAULT_ENV, fake: bool = False) -> None:
         self.fake = fake
         if fake:
             return
@@ -49,13 +62,14 @@ class LLM:
         timeout = float(env.get("API_TIMEOUT_SECONDS") or 600)  # local models may need much longer
         self.client = OpenAI(base_url=base_url, api_key=key, timeout=timeout)
 
-    def list_models(self):
+    def list_models(self) -> list[str]:
         if self.fake:
             return ["fake/decomposer", "fake/grader", "fake/solver-a", "fake/solver-b"]
         return sorted(model.id for model in self.client.models.list())
 
-    def chat(self, model, messages, task, meta=None, temperature=None, max_tokens=4096, thinking=True,
-             response_format=None):
+    def chat(self, model: str, messages: list[Message], task: str, meta: dict | None = None,
+             temperature: float | None = None, max_tokens: int = 4096, thinking: bool = True,
+             response_format: dict | None = None) -> tuple[str, ReplyInfo]:
         """Send one chat request and stream the reply, showing a progress line on the terminal.
 
         Returns the reply text and a dict with usage, finish reason and the length of any separate
@@ -68,7 +82,7 @@ class LLM:
         """
         if self.fake:
             return _fake_reply(model, task, meta or {}), {"usage": {}, "finish_reason": "stop", "reasoning_chars": 0}
-        options = {} if temperature is None else {"temperature": temperature}
+        options: dict = {} if temperature is None else {"temperature": temperature}
         if not thinking:
             options["extra_body"] = {"chat_template_kwargs": {"enable_thinking": False}}
         if response_format:
@@ -94,17 +108,18 @@ class LLM:
             progress.clear()
         return "".join(parts), {"usage": usage, "finish_reason": finish_reason, "reasoning_chars": reasoning_chars}
 
-    def probe(self, model, interface, content, meta=None, response_format=None, max_tokens=2000):
+    def probe(self, model: str, interface: str, content: list[dict], meta: dict | None = None,
+              response_format: dict | None = None, max_tokens: int = 2000) -> str:
         """One short request of the probe command, not streamed. interface "responses" uses the Responses
         interface (POST /responses), as the toolkit's scorer does; "chat" uses the chat interface, with
         reasoning switched off where the server supports it and an optional response_format (JSON schema).
         `content` is the list of parts of one user message. Returns the reply text; server errors are raised."""
         if self.fake:
             return _fake_reply(model, "probe", meta or {})
-        message = [{"role": "user", "content": content}]
+        message: list[Message] = [{"role": "user", "content": content}]
         if interface == "responses":
             return self.client.responses.create(model=model, input=message, max_output_tokens=max_tokens).output_text
-        options = {"extra_body": {"chat_template_kwargs": {"enable_thinking": False}}}
+        options: dict = {"extra_body": {"chat_template_kwargs": {"enable_thinking": False}}}
         if response_format:
             options["response_format"] = response_format
         reply = self.client.chat.completions.create(model=model, messages=message, max_tokens=max_tokens, **options)
@@ -114,11 +129,11 @@ class LLM:
 class _Progress:
     """One self-overwriting terminal line with counts only, so long requests visibly make progress."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.enabled = sys.stderr.isatty()
         self.start = self.last = time.monotonic()
 
-    def show(self, reasoning_chars, answer_chars):
+    def show(self, reasoning_chars: int, answer_chars: int) -> None:
         now = time.monotonic()
         if self.enabled and now - self.last >= 1:
             self.last = now
@@ -126,13 +141,13 @@ class _Progress:
                              f"{answer_chars} of answer received ")
             sys.stderr.flush()
 
-    def clear(self):
+    def clear(self) -> None:
         if self.enabled:
             sys.stderr.write("\r\033[K")  # back to the line start and erase it
             sys.stderr.flush()
 
 
-def _fake_reply(model, task, meta):
+def _fake_reply(model: str, task: str, meta: dict) -> str:
     if task == "decompose":
         # The requested exercise's items, after notes and in a code fence, as real models often write them,
         # to exercise the cleanup.

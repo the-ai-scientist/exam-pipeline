@@ -1,5 +1,9 @@
 """Offline tests on the synthetic exam. They need no key, no network and no real exam data."""
 
+# The tests replace the server client with stand-ins and read generated PDFs through pypdf's loose types, which
+# the type checker would flag; these two checks are switched off for this file only.
+# pyright: reportAttributeAccessIssue=false, reportIndexIssue=false
+
 import csv
 import importlib.util
 import json
@@ -12,6 +16,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
+from typing import cast
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -54,7 +59,7 @@ class ItemsFormat(unittest.TestCase):
         self.assertIn(r"\frac{1}{n}", data["items"][0]["solution"])  # LaTeX backslashes survive
 
     def test_question_view_has_no_solution_or_rubric(self):
-        view = exam_items.question_view(parsed_fixture())
+        view = exam_items.question_view(cast(exam_items.ExamItems, parsed_fixture()))  # the fixture passes check_items
         for item in view["items"]:
             self.assertEqual(set(item), set(exam_items.QUESTION_FIELDS))
 
@@ -436,7 +441,7 @@ class EndToEnd(unittest.TestCase):
 
         def chat(self_, model, messages, task, meta=None, **kwargs):
             sent.append(messages)
-            return llm._fake_reply(model, task, meta), {"usage": {}, "finish_reason": "stop", "reasoning_chars": 0}
+            return llm._fake_reply(model, task, meta or {}), {"usage": {}, "finish_reason": "stop", "reasoning_chars": 0}
 
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", chat):
             workspace = Path(tmp)  # no extracted.txt: image mode only needs the page images
@@ -504,7 +509,7 @@ class EndToEnd(unittest.TestCase):
             sent.append(kwargs.get("response_format"))
             limits.add(kwargs.get("max_tokens"))
             info = {"usage": {"completion_tokens": 7}, "finish_reason": "stop", "reasoning_chars": 42}
-            return llm._fake_reply(model, task, meta), info
+            return llm._fake_reply(model, task, meta or {}), info
 
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", chat):
             workspace = self.planted_workspace(tmp)

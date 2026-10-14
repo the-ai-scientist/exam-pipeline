@@ -21,6 +21,7 @@ import re
 import sys
 import time
 from pathlib import Path
+from typing import cast
 
 import exam_items
 import images
@@ -28,14 +29,14 @@ import prompts
 import tools
 from common import (ITEM_START_RE, items_of_exercise, model_list, now, open_workspace, parse_json, read_json, slug,
                     strip_fence, strip_thinking, write_csv, write_json)
-from llm import DEFAULT_ENV, LLM
+from llm import DEFAULT_ENV, LLM, ReplyInfo
 
 PAGE_RE = re.compile(r"^===== page (\d+) =====$", re.MULTILINE)  # page markers written by extract
 TEMPERATURE_HELP = ("sampling temperature; by default none is sent, so the model's recommended settings apply "
                     "(greedy decoding at 0 can make reasoning models loop)")
 
 
-def cmd_extract(args):
+def cmd_extract(args: argparse.Namespace) -> None:
     from pypdf import PdfReader
 
     workspace = open_workspace(args.workspace, args.fake)
@@ -65,13 +66,13 @@ def cmd_extract(args):
         print(f"{count} page images at {args.dpi} dpi, {size / 1e6:.1f} MB -> pages/")
 
 
-def split_pages(text):
+def split_pages(text: str) -> dict[int, str]:
     """Return {page number: page text} for the text written by extract."""
     pieces = PAGE_RE.split(text)
     return {int(number): body for number, body in zip(pieces[1::2], pieces[2::2])}
 
 
-def exercise_part(spec):
+def exercise_part(spec: str) -> tuple[str, int, int]:
     """Parse a --part value such as '2=5-9' (exercise 2 on pages 5 to 9) or '3=10'."""
     label, sep, pages = (piece.strip() for piece in spec.partition("="))
     first, _, last = pages.partition("-")
@@ -84,7 +85,7 @@ def exercise_part(spec):
     return label, first, last
 
 
-def drop_notes(draft):
+def drop_notes(draft: str) -> tuple[str, int]:
     """Remove notes a model wrote before the draft itself. Keeps everything from the first item line
     and rebuilds the two header lines from their last occurrence before it, since a model sometimes
     glues them to the end of its notes. Returns the cleaned draft and the number of characters removed."""
@@ -99,7 +100,8 @@ def drop_notes(draft):
     return header + "\n" + body, max(removed, 0)
 
 
-def ask_decomposer(llm, args, user, label):
+def ask_decomposer(llm: LLM, args: argparse.Namespace, user: str | list[dict],
+                   label: str) -> tuple[str, str, str, str | None]:
     """One decompose request. `user` is the message: one exercise as text or as page images. Returns the
     cleaned draft, a one-line summary (counts only), the raw reply and the finish reason ("stop" when the
     model ended by itself, "length" when it hit --max-tokens)."""
@@ -117,12 +119,12 @@ def ask_decomposer(llm, args, user, label):
     return draft, summary, reply, info["finish_reason"]
 
 
-def decompose_by_exercise(llm, args, workspace):
+def decompose_by_exercise(llm: LLM, args: argparse.Namespace, workspace: Path) -> str:
     """Decompose one exercise per request, from its page images or from its pages in extracted.txt. Each
     exercise's items are kept in draft_parts/<model>/, so a rerun only requests the exercises still missing,
     and two models' drafts can be compared. A reply without items is kept as exercise_<n>.failed.txt for
     diagnosis. Returns the combined draft, or exits."""
-    pages = {}
+    pages: dict[int, str] = {}
     if not args.images:
         extracted = workspace / "extracted.txt"
         if not extracted.exists():
@@ -182,7 +184,7 @@ def decompose_by_exercise(llm, args, workspace):
     return f"exam: {workspace.name}\n{total}\n\n" + "\n".join(drafts)
 
 
-def cmd_decompose(args):
+def cmd_decompose(args: argparse.Namespace) -> None:
     workspace = open_workspace(args.workspace, args.fake)
     out = workspace / "items.draft.txt"
     if out.exists() and not args.force:
@@ -201,7 +203,7 @@ def cmd_decompose(args):
     print("Compare the draft with the exam PDF, save the corrected version as items.txt, then run check.")
 
 
-def cmd_check(args):
+def cmd_check(args: argparse.Namespace) -> None:
     workspace = open_workspace(args.workspace, args.fake)
     source = workspace / "items.txt"
     if not source.exists():
@@ -211,15 +213,16 @@ def cmd_check(args):
     if problems:
         print("\n".join(problems))
         sys.exit(f"{len(problems)} problem(s) in items.txt; nothing written.")
-    write_json(workspace / "items.json", data)
-    write_json(workspace / "questions.json", exam_items.question_view(data))
-    total = sum(item["max_points"] for item in data["items"])
+    checked = cast(exam_items.ExamItems, data)  # check_items found no problems, so data has this shape
+    write_json(workspace / "items.json", checked)
+    write_json(workspace / "questions.json", exam_items.question_view(checked))
+    total = sum(item["max_points"] for item in checked["items"])
     print(f"{len(data['items'])} items, {total:g} points -> items.json (everything) and questions.json (questions only)")
 
 
-def cmd_solve(args):
+def cmd_solve(args: argparse.Namespace) -> None:
     workspace = open_workspace(args.workspace, args.fake)
-    questions = read_json(workspace / "questions.json")["items"]
+    questions: list[exam_items.Question] = read_json(workspace / "questions.json")["items"]
     extra = sorted({key for question in questions for key in question} - set(exam_items.QUESTION_FIELDS))
     if extra:
         sys.exit(f"questions.json has fields {extra} that models under test must not see. Run check again.")
@@ -248,20 +251,22 @@ def cmd_solve(args):
                     continue
                 seconds = time.monotonic() - start
                 answer = strip_thinking(reply)
-                write_json(out, {
+                record: exam_items.AnswerFile = {
                     "item_id": question["id"], "model": model, "run": run, "course": args.course,
                     "temperature": args.temperature, "max_tokens": args.max_tokens,
                     "prompt_version": prompts.PROMPT_VERSION, "created": now(), "seconds": round(seconds, 1),
                     "finish_reason": info["finish_reason"], "usage": info["usage"],
                     "answer": answer, "raw_reply": reply,
-                })
+                }
+                write_json(out, record)
                 done += 1
                 cut = ", cut off at max_tokens" if info["finish_reason"] == "length" else ""
                 print(f"{label}: {len(answer)} characters in {seconds:.0f}s{cut}")
     print(f"{done} answered, {skipped} already there, {failed} failed")
 
 
-def ask_grader(llm, args, item, answer):
+def ask_grader(llm: LLM, args: argparse.Namespace, item: exam_items.Item,
+               answer: str) -> tuple[exam_items.Grade | None, list[str], int, ReplyInfo]:
     """Ask the grader until its reply passes check_grade. Unless --no-schema is given, the request carries
     GRADE_SCHEMA, so the server only lets the grader write JSON of the right shape; check_grade still checks
     the points. Returns (grade, problems, attempts, info), where info describes the last request."""
@@ -271,7 +276,8 @@ def ask_grader(llm, args, item, answer):
     ]
     meta = {"step_points": [step["points"] for step in item["rubric"]]}
     schema = None if args.no_schema else exam_items.GRADE_SCHEMA
-    problems, info = [], {}
+    problems: list[str] = []
+    info: ReplyInfo = {"usage": {}, "finish_reason": None, "reasoning_chars": 0}  # until a request succeeds
     for attempt in range(1, args.attempts + 1):
         try:
             reply, info = llm.chat(args.model, messages, "grade", meta, temperature=args.temperature,
@@ -286,8 +292,8 @@ def ask_grader(llm, args, item, answer):
             problems = [f"reply is not valid JSON ({error})"]
         except (KeyError, TypeError, AttributeError) as error:
             problems = [f"reply does not have the expected structure ({type(error).__name__})"]
-        if not problems:
-            return grade, [], attempt, info
+        if not problems:  # check_grade accepted the reply, so it has the shape of Grade
+            return cast(exam_items.Grade, grade), [], attempt, info
         # Show the grader its own reply and what was wrong with it, so the next try can differ.
         messages = messages + [
             {"role": "assistant", "content": reply},
@@ -297,9 +303,9 @@ def ask_grader(llm, args, item, answer):
     return None, problems, args.attempts, info
 
 
-def cmd_grade(args):
+def cmd_grade(args: argparse.Namespace) -> None:
     workspace = open_workspace(args.workspace, args.fake)
-    items = {item["id"]: item for item in read_json(workspace / "items.json")["items"]}
+    items: dict[str, exam_items.Item] = {item["id"]: item for item in read_json(workspace / "items.json")["items"]}
     llm = LLM(args.env, args.fake)
     done = skipped = failed = 0
     for path in sorted((workspace / "answers").glob("*/run*/*.json")):
@@ -308,7 +314,7 @@ def cmd_grade(args):
         if out.exists():
             skipped += 1
             continue
-        answer = read_json(path)
+        answer: exam_items.AnswerFile = read_json(path)
         if args.solvers and answer["model"] not in args.solvers:
             continue
         label = f"{answer['model']} run{answer['run']} {answer['item_id']}"
@@ -324,26 +330,27 @@ def cmd_grade(args):
             print(f"{label}: no valid grade after {attempts} attempts: {'; '.join(problems)}")
             continue
         points = sum(step["awarded"] for step in grade["steps"])
-        write_json(out, {
+        record: exam_items.GradeFile = {
             "item_id": answer["item_id"], "solver_model": answer["model"], "run": answer["run"],
             "grader_model": args.model, "grader_temperature": args.temperature, "schema": not args.no_schema,
             "prompt_version": prompts.PROMPT_VERSION, "created": now(),
-            "attempts": attempts, "usage": info.get("usage", {}), "reasoning_chars": info.get("reasoning_chars", 0),
+            "attempts": attempts, "usage": info["usage"], "reasoning_chars": info["reasoning_chars"],
             "points": points, "max_points": item["max_points"],
             "flag_for_review": bool(grade.get("flag_for_review")), "grade": grade,
-        })
+        }
+        write_json(out, record)
         done += 1
         flag = ", flagged for review" if grade.get("flag_for_review") else ""
         print(f"{label}: {points:g}/{item['max_points']:g} points{flag}")
     print(f"{done} graded, {skipped} already there, {failed} failed")
 
 
-def cmd_report(args):
+def cmd_report(args: argparse.Namespace) -> None:
     """Sum the points per grader, model and run. grade_linear maps the share of points linearly onto 1-6;
     ETH examiners set their own scale, so treat it as a placeholder. A grader that has not graded every item
     of a model's run gets no percentage or grade, since a share of the whole exam would look like a low score."""
     workspace = open_workspace(args.workspace, args.fake)
-    items = read_json(workspace / "items.json")["items"]
+    items: list[exam_items.Item] = read_json(workspace / "items.json")["items"]
     exam_total = sum(item["max_points"] for item in items)
     fields = ("grader_model", "solver_model", "run", "item_id", "points", "max_points", "flag_for_review")
     rows = [{field: read_json(path)[field] for field in fields}
@@ -373,7 +380,7 @@ def cmd_report(args):
     print("-> report_items.csv and report_summary.csv")
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Pilot pipeline: decompose an exam, solve it with models, grade the answers.")
     parser.add_argument("--env", default=str(DEFAULT_ENV),
                         help="file with API_BASE_URL and SWISSAI_RESEARCH_API_KEY (default: %(default)s)")

@@ -7,6 +7,7 @@ import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 import exam_items
 
@@ -14,7 +15,7 @@ SYNCED_FOLDERS = [Path.home() / "Documents", Path.home() / "Desktop"]
 ITEM_START_RE = re.compile(r"^=== item ", re.MULTILINE | re.IGNORECASE)
 
 
-def open_workspace(path, fake):
+def open_workspace(path: str | Path, fake: bool) -> Path:
     """Resolve the workspace and refuse folders that sync to iCloud, unless running on synthetic data."""
     workspace = Path(path).expanduser().resolve()
     if not fake and any(workspace.is_relative_to(folder.resolve()) for folder in SYNCED_FOLDERS):
@@ -23,11 +24,12 @@ def open_workspace(path, fake):
     return workspace
 
 
-def read_json(path):
+def read_json(path: Path) -> Any:
+    """The content of a JSON file, typed Any until the caller labels it: answer: AnswerFile = read_json(path)."""
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def write_json(path, data):
+def write_json(path: Path, data: object) -> None:
     """Write through a temporary file, so an interrupted run never leaves half a file behind."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
@@ -35,31 +37,31 @@ def write_json(path, data):
     tmp.replace(path)
 
 
-def write_csv(path, rows):
+def write_csv(path: Path, rows: list[dict]) -> None:
     with path.open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
 
 
-def now():
+def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def slug(name):
+def slug(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", name)
 
 
-def model_list(text):
+def model_list(text: str) -> list[str]:
     return [name.strip() for name in text.split(",") if name.strip()]
 
 
-def strip_thinking(text):
+def strip_thinking(text: str) -> str:
     """Remove the <think>...</think> block that some reasoning models put before their answer."""
     return re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
 
 
-def strip_fence(text):
+def strip_fence(text: str) -> str:
     lines = text.strip().splitlines()
     if lines and lines[0].startswith("```"):
         lines = lines[1:]
@@ -68,7 +70,7 @@ def strip_fence(text):
     return "\n".join(lines)
 
 
-def parse_json(text):
+def parse_json(text: str) -> dict:
     """Return the JSON object in a model reply, ignoring a code fence or text around it."""
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end < start:
@@ -76,7 +78,7 @@ def parse_json(text):
     return json.loads(text[start:end + 1])
 
 
-def items_of_exercise(draft, label):
+def items_of_exercise(draft: str, label: str) -> tuple[str, list[str]]:
     """Keep the items whose ID belongs to the exercise: the label itself, or the label followed by
     anything but a digit (exercise 1 keeps 1, 1a and 1.b, not 2a or 10). Returns the kept items as
     text and the IDs that were left out."""

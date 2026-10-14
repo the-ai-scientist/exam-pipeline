@@ -22,6 +22,8 @@ Each step is a command that works on an exam workspace, a folder in `~/dslab-pri
   view/<model>-run<k>.html                     one model's answers with rendered formulas (view)
 ```
 
+The fields of `items.json`, `questions.json` and of each answer and grade file are defined as TypedDicts in [`exam_items.py`](../exam_items.py) (`ExamItems`, `QuestionView`, `AnswerFile` and `GradeFile`). The code is type-annotated and passes Pylance's basic type checking, which VS Code can show while editing.
+
 ## 1. Extract
 
 `extract` reads the text of each page of the exam PDF with pypdf and writes it to `extracted.txt`, with a marker line before each page. It also writes `source.json` with the path and checksum of the PDF. Pages with almost no text are reported, because they are either blank sheets or scanned images, which text extraction cannot read. With `--images`, it also renders each page as a PNG file into `pages/` with pypdfium2, the PDF engine of Chrome, at 150 dpi unless `--dpi` says otherwise.

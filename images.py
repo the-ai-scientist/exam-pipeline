@@ -9,6 +9,11 @@ of a PDF with pypdfium2 (the PDF engine of Chrome), which is only needed for `ex
 import base64
 import struct
 import zlib
+from collections.abc import Callable, Iterator
+from pathlib import Path
+
+# The colour of each pixel of an image: pixel(x, y) returns (r, g, b), each from 0 to 255.
+Pixel = Callable[[int, int], tuple[int, int, int]]
 
 DIGITS = {
     "0": [" ### ", "#   #", "#  ##", "# # #", "##  #", "#   #", " ### "],
@@ -24,10 +29,10 @@ DIGITS = {
 }
 
 
-def _encode_png(width, height, scanlines):
+def _encode_png(width: int, height: int, scanlines: bytes) -> bytes:
     """Encode RGB scanlines (each a filter byte 0 followed by width * 3 bytes) as a PNG file."""
 
-    def chunk(tag, data):
+    def chunk(tag: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
 
     header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)  # 8 bits per channel, RGB
@@ -35,23 +40,23 @@ def _encode_png(width, height, scanlines):
             + chunk(b"IEND", b""))
 
 
-def _scanlines(width, height, pixel):
+def _scanlines(width: int, height: int, pixel: Pixel) -> bytes:
     """RGB rows, each a filter byte 0 followed by width * 3 bytes; pixel(x, y) returns an (r, g, b) tuple."""
     return b"".join(b"\x00" + bytes(c for x in range(width) for c in pixel(x, y)) for y in range(height))
 
 
-def png(width, height, pixel):
+def png(width: int, height: int, pixel: Pixel) -> bytes:
     """Encode an RGB image as PNG; pixel(x, y) returns an (r, g, b) tuple."""
     return _encode_png(width, height, _scanlines(width, height, pixel))
 
 
-def _number_drawing(number, scale, margin):
+def _number_drawing(number: int, scale: int, margin: int) -> tuple[int, int, Pixel]:
     """Width, height and pixel function of a number in black on white, each font pixel a scale x scale square."""
     text = str(number)
     columns = len(text) * 6 - 1 + 2 * margin  # 5 columns per digit and 1 of spacing
     lines = 7 + 2 * margin
 
-    def pixel(x, y):
+    def pixel(x: int, y: int) -> tuple[int, int, int]:
         column, line = x // scale - margin, y // scale - margin
         digit, offset = divmod(column, 6)
         if 0 <= line < 7 and 0 <= column and offset < 5 and digit < len(text):
@@ -62,12 +67,12 @@ def _number_drawing(number, scale, margin):
     return columns * scale, lines * scale, pixel
 
 
-def number_png(number, scale=8, margin=2):
+def number_png(number: int, scale: int = 8, margin: int = 2) -> bytes:
     """Draw a number in black on white, each font pixel as a scale x scale square."""
     return png(*_number_drawing(number, scale, margin))
 
 
-def number_pdf(number, as_image=False):
+def number_pdf(number: int, as_image: bool = False) -> bytes:
     """A one-page PDF (A6) that shows the number. By default the number is text in Helvetica, so a server
     can also extract it as text; with as_image=True it is only a picture without a text layer, like a scan.
 
@@ -108,7 +113,7 @@ def number_pdf(number, as_image=False):
     return bytes(pdf)
 
 
-def number_page_png(number, width=1241, height=1754, scale=3, margin=120):
+def number_page_png(number: int, width: int = 1241, height: int = 1754, scale: int = 3, margin: int = 120) -> bytes:
     """A white image of the size of an A4 page at 150 dpi, with the number drawn small near the top
     left, about as large as a line of 10-point text."""
     text = str(number)
@@ -127,14 +132,16 @@ def number_page_png(number, width=1241, height=1754, scale=3, margin=120):
     return _encode_png(width, height, b"".join(scanlines))
 
 
-def render_pages(pdf_path, dpi=150):
+def render_pages(pdf_path: Path, dpi: int = 150) -> Iterator[tuple[int, bytes]]:
     """Render every page of a PDF; yields (page number, PNG bytes). Needs pypdfium2."""
     import pypdfium2 as pdfium
 
     pdf = pdfium.PdfDocument(str(pdf_path))
     try:
         for index in range(len(pdf)):
-            bitmap = pdf[index].render(scale=dpi / 72, rev_byteorder=True)  # RGB byte order, white background
+            # RGB byte order, white background. pypdfium2 gives scale no type, so the type checker takes int from its
+            # default of 1, although any number works.
+            bitmap = pdf[index].render(scale=dpi / 72, rev_byteorder=True)  # pyright: ignore[reportArgumentType]
             if bitmap.n_channels != 3:
                 raise ValueError(f"page {index + 1}: expected an RGB bitmap, got {bitmap.n_channels} channels")
             buffer, row = memoryview(bitmap.buffer).cast("B"), bitmap.width * 3
@@ -145,6 +152,6 @@ def render_pages(pdf_path, dpi=150):
         pdf.close()
 
 
-def data_url(data, media_type="image/png"):
+def data_url(data: bytes, media_type: str = "image/png") -> str:
     """The form in which an OpenAI-compatible server receives an image or a file inside a message."""
     return f"data:{media_type};base64," + base64.b64encode(data).decode("ascii")

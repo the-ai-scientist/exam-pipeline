@@ -1,11 +1,14 @@
 """Exam items: the reviewable text format, its checks, the question view, and the grader's reply format and its check.
 
-Every message names item IDs, line numbers and points only, never text from the exam or an
-answer, so console output stays safe to share.
+The TypedDicts describe the data that the steps pass on: ExamItems and Item for items.json, QuestionView and
+Question for questions.json, Grade for a grader's reply, and AnswerFile and GradeFile for the files in answers/
+and grades/. Every message names item IDs, line numbers and points only, never text from the exam or an answer,
+so console output stays safe to share.
 """
 
 import re
 import unicodedata
+from typing import TypedDict, TypeGuard, cast
 
 # Writing systems that do not occur in ETH exams; a character from them inside an item is almost
 # always a generation glitch, such as an Arabic letter in the middle of an English word.
@@ -19,11 +22,52 @@ ITEM_RE = re.compile(r"^=== item (\S+) ===\s*$", re.IGNORECASE)
 SECTION_RE = re.compile(r"^--- (context|question|solution|rubric) ---\s*$", re.IGNORECASE)
 
 
-def is_number(value):
+class RubricStep(TypedDict):
+    points: float
+    description: str  # what an answer must contain to earn these points
+
+
+class Item(TypedDict):
+    """One part of the exam that has its own points: one entry of items.json."""
+    id: str  # such as "1a"
+    max_points: float
+    type: str  # "derivation" or "explanation"
+    needs_review: bool
+    context: str  # "" if the part has no separate introduction
+    question: str
+    solution: str
+    rubric: list[RubricStep]
+
+
+class ExamItems(TypedDict):
+    """The whole exam once check_items has accepted it, as items.json contains it."""
+    exam_id: str
+    total_points: float  # the total on the cover page
+    items: list[Item]
+
+
+class Question(TypedDict):
+    """The part of an item that a model under test may see (QUESTION_FIELDS)."""
+    id: str
+    context: str
+    question: str
+    max_points: float
+
+
+class QuestionView(TypedDict):
+    """The questions of the whole exam, as question_view returns them and questions.json contains them."""
+    exam_id: str
+    items: list[Question]
+
+
+def is_number(value: object) -> TypeGuard[float]:
+    """True for an int or a float, but not for True or False. TypeGuard tells the type checker that after
+    `if is_number(x)`, x is a number and not None."""
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def _number(text):
+def _number(text: str) -> float | None:
+    """The number in the text, as an int if it is whole (so that it prints as 3, not 3.0), or None."""
     try:
         value = float(text)
     except (TypeError, ValueError):
@@ -31,8 +75,9 @@ def _number(text):
     return int(value) if value.is_integer() else value
 
 
-def parse_items_text(text):
-    """Parse the format of examples/synthetic_exam/items.txt. Returns (data, problems)."""
+def parse_items_text(text: str) -> tuple[dict, list[str]]:
+    """Parse the format of examples/synthetic_exam/items.txt. Returns (data, problems). data has the keys of
+    ExamItems, but fields can be missing or wrong until check_items finds no problems in it."""
     data = {"exam_id": "", "total_points": None, "items": []}
     problems = []
     item = section = None
@@ -89,7 +134,7 @@ def parse_items_text(text):
     return data, problems
 
 
-def check_items(data):
+def check_items(data: dict) -> list[str]:
     """Check parsed items. Returns a list of problems; an empty list means the items are usable."""
     items = data["items"]
     if not items:
@@ -138,7 +183,7 @@ def check_items(data):
     return problems
 
 
-def foreign_scripts(text):
+def foreign_scripts(text: str) -> set[str]:
     """Names of the writing systems in FOREIGN_SCRIPTS that occur in the text."""
     found = set()
     for character in set(text):
@@ -149,12 +194,26 @@ def foreign_scripts(text):
     return found
 
 
-def question_view(data):
+def question_view(data: ExamItems) -> QuestionView:
     """Return the items with only the fields a model under test may see."""
     return {
         "exam_id": data["exam_id"],
-        "items": [{field: item[field] for field in QUESTION_FIELDS} for item in data["items"]],
+        "items": [cast(Question, {field: item[field] for field in QUESTION_FIELDS}) for item in data["items"]],
     }
+
+
+class GradeStep(TypedDict):
+    index: int  # 1 for the first step of the rubric
+    awarded: float
+    reason: str
+
+
+class Grade(TypedDict):
+    """A grader's reply, once check_grade has accepted it. GRADE_SCHEMA gives the server the same shape."""
+    steps: list[GradeStep]  # one per rubric step, in the same order
+    total: float
+    flag_for_review: bool
+    comment: str
 
 
 # The shape of a grader reply, sent as response_format so that the server only lets the grader write JSON of
@@ -174,10 +233,10 @@ GRADE_SCHEMA = {"type": "json_schema", "json_schema": {"name": "grade", "strict"
     "required": ["steps", "total", "flag_for_review", "comment"], "additionalProperties": False}}}
 
 
-def check_grade(grade, item):
+def check_grade(grade: dict, item: Item) -> list[str]:
     """Return a list of problems with a grader reply; an empty list accepts it.
 
-    `grade` is the JSON object parsed from the grader's reply, which should look like
+    `grade` is the JSON object parsed from the grader's reply, which should have the shape of Grade:
         {"steps": [{"index": 1, "awarded": 1.0, "reason": "..."}, ...],
          "total": 2.5, "flag_for_review": false, "comment": "..."}
     `item` is the item from items.json; item["rubric"][k]["points"] is the maximum of step k + 1.
@@ -212,3 +271,39 @@ def check_grade(grade, item):
     if not isinstance(grade.get("flag_for_review"), bool):
         problems.append("flag_for_review must be true or false")
     return problems
+
+
+class AnswerFile(TypedDict):
+    """One answer of a model under test, as solve writes it to answers/<model>/run<k>/<item>.json."""
+    item_id: str
+    model: str
+    run: int
+    course: str
+    temperature: float | None  # None: no temperature was sent, so the model's recommended setting applied
+    max_tokens: int
+    prompt_version: str
+    created: str  # UTC time in ISO format
+    seconds: float
+    finish_reason: str | None  # "stop" when the model ended by itself, "length" when it was cut off at max_tokens
+    usage: dict  # token counts as the server reports them
+    answer: str  # the reply without its <think> block, which is what the grader sees
+    raw_reply: str
+
+
+class GradeFile(TypedDict):
+    """One grade, as grade writes it to grades/<grader>/<model>/run<k>/<item>.json."""
+    item_id: str
+    solver_model: str
+    run: int
+    grader_model: str
+    grader_temperature: float | None
+    schema: bool  # whether the request carried GRADE_SCHEMA
+    prompt_version: str
+    created: str
+    attempts: int
+    usage: dict
+    reasoning_chars: int  # length of the reasoning the server sent separately from the reply
+    points: float  # the sum of the points awarded in grade["steps"]
+    max_points: float
+    flag_for_review: bool
+    grade: Grade  # the grader's reply, as check_grade accepted it

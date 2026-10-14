@@ -122,7 +122,8 @@ Between `decompose` and `check`, `items.txt` is reviewed against the exam as des
 pipeline.py               the main steps, one cmd_<command> function each, and the command line
 tools.py                  the helper commands models, drafts, vision, probe and view
 common.py                 helpers shared by both: workspace, JSON and CSV files, cleaning up model replies
-exam_items.py             item format and its checks, the question-only view, the grade schema and its check
+exam_items.py             item format and its checks, the question-only view, the grade schema and its check,
+                          and the shape of each data file as a TypedDict
 prompts.py                instructions for the decomposer, the models under test and the grader
 llm.py                    connection to the server, and fake models for the tests
 images.py                 page rendering, and the generated pictures and PDFs for vision and probe

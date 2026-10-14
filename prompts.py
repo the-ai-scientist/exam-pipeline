@@ -1,5 +1,7 @@
 """Prompts for the three model roles. Changing a prompt changes the experiment, so bump PROMPT_VERSION."""
 
+from exam_items import Item, Question
+
 PROMPT_VERSION = "2026-10-13.1"
 
 # The decompose prompt has two introductions, one per input mode, and the same rules for the items.
@@ -53,7 +55,7 @@ Reply with JSON only, in this form, with one entry in steps for each step of the
 {"steps": [{"index": 1, "awarded": 1, "reason": "<one sentence>"}], "total": <sum of awarded>, "flag_for_review": false, "comment": "<one sentence>"}"""
 
 
-def exercise_user(label, first, last, text):
+def exercise_user(label: str, first: int, last: int, text: str) -> str:
     """Message for decomposing one exercise from text; the pages may overlap with neighbouring exercises."""
     return (
         f"Decompose only exercise {label} of the exam, with all its parts. The text below contains pages "
@@ -62,7 +64,7 @@ def exercise_user(label, first, last, text):
     )
 
 
-def exercise_images_user(label, first, last, page_urls):
+def exercise_images_user(label: str, first: int, last: int, page_urls: list[str]) -> list[dict]:
     """Message for decomposing one exercise from page images (data URLs). The images come first, in page
     order, because vision models attend to them more reliably there."""
     instruction = (
@@ -75,13 +77,13 @@ def exercise_images_user(label, first, last, page_urls):
     ]
 
 
-def solve_user(question):
+def solve_user(question: Question) -> str:
     parts = [question["context"]] if question["context"] else []
     parts.append(f"Question {question['id']} ({question['max_points']:g} points):\n{question['question']}")
     return "\n\n".join(parts)
 
 
-def grade_user(item, answer):
+def grade_user(item: Item, answer: str) -> str:
     steps = "\n".join(
         f"Step {n} ({step['points']:g} points): {step['description']}" for n, step in enumerate(item["rubric"], 1)
     )
