@@ -4,6 +4,57 @@ This document describes the commands of `pipeline.py` in detail. The [README](..
 
 Each step is a command that works on an exam workspace, a folder in `~/dslab-private`. The steps communicate only through files in that folder, so the pipeline can be stopped after any step, a file checked or corrected, and the next step run. Steps that make one request per item skip the items whose output file already exists, so an interrupted run continues where it stopped when the same command is run again, and deleting an output file is the way to request it again. The code of each command is the function `cmd_<command>`: the main steps are in [`pipeline.py`](../pipeline.py), the helper commands in [`tools.py`](../tools.py), and the helpers both use in [`common.py`](../common.py).
 
+## Code map
+
+The diagram follows one exam through the pipeline and shows, for each step, the function that does the work, the instructions sent to the model and the files that are read and written. After `check`, the left branch carries only the questions and is the only part that the models under test receive, while the right branch carries the solutions and rubrics, which only the grader sees.
+
+```text
+exam PDF, in ~/dslab-private/sources/<course>/<year>/
+  │
+  │ extract       cmd_extract: the text with pypdf, the page images with images.render_pages
+  ▼
+extracted.txt, pages/page_NN.png, source.json
+  │
+  │ decompose     cmd_decompose → decompose_by_exercise → ask_decomposer → LLM.chat
+  │               one request per exercise (--part), with DECOMPOSE_IMAGES_SYSTEM and exercise_images_user
+  │               (DECOMPOSE_SYSTEM and exercise_user without --images); the reply is cleaned by
+  │               strip_thinking, strip_fence, drop_notes and items_of_exercise
+  ▼
+draft_parts/<model>[-images]/exercise_<n>.txt  →  items.draft.txt
+  │
+  │ review        a person compares the draft with the exam PDF (review.md)
+  ▼
+items.txt
+  │
+  │ check         cmd_check: parse_items_text and check_items; nothing is written while a problem remains
+  ├──────────────────────────────────┐
+  ▼                                  ▼
+questions.json                       items.json
+question_view: ID, context,          ExamItems: everything, including
+question and points only             solutions and rubrics
+  │                                  │
+  │ solve                            │
+  │ cmd_solve → LLM.chat             │
+  │ one request per model, run       │
+  │ and question, with               │
+  │ SOLVE_SYSTEM and solve_user      │
+  ▼                                  │
+answers/<model>/run<k>/<item>.json   │
+(AnswerFile)                         │
+  └─────────────────┬────────────────┘
+                    │ grade      cmd_grade → ask_grader → LLM.chat
+                    │            one request per answer, with GRADE_SYSTEM, grade_user and GRADE_SCHEMA;
+                    │            check_grade checks each reply, with up to three attempts
+                    ▼
+grades/<grader>/<model>/run<k>/<item>.json (GradeFile)
+                    │
+                    │ report     cmd_report: the points added up per grader, model and run
+                    ▼
+report_items.csv, report_summary.csv
+```
+
+All model requests go through `LLM.chat` in [`llm.py`](../llm.py), which reads the server address and the key from the `.env` file and receives the reply as a stream. The instructions for the three roles are in [`prompts.py`](../prompts.py), and the item format, its checks and the check of the grader's replies are in [`exam_items.py`](../exam_items.py). The helper commands in `tools.py` are not part of this sequence: `models`, `vision` and `probe` test the server and the models with generated images and PDFs, `drafts` compares the exercise drafts of two models, and `view` writes the answers of one model as a web page for grading by hand.
+
 ## Workspace
 
 ```
