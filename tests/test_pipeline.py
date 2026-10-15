@@ -191,6 +191,45 @@ class GradeCheck(unittest.TestCase):
         self.assertEqual(set(schema["properties"]["steps"]["items"]["required"]), set(reply["steps"][0]))
 
 
+class Helpers(unittest.TestCase):
+    """The helpers in common.py that clean up model replies, turn names into file names and write JSON files."""
+
+    def test_thinking_blocks_are_removed(self):
+        reply = "<think>first idea\nsecond idea</think>\nThe answer is 4.<think>check</think>"
+        self.assertEqual(common.strip_thinking(reply), "The answer is 4.")
+
+    def test_code_fence_is_removed(self):
+        self.assertEqual(common.strip_fence("```text\n=== item 1\nquestion:\n```"), "=== item 1\nquestion:")
+        self.assertEqual(common.strip_fence("=== item 1\nquestion:"), "=== item 1\nquestion:")
+
+    def test_grade_is_found_after_thinking_and_inside_a_fence(self):
+        # the braces in the thinking would come first if it were not removed before parsing
+        reply = '<think>the {first} step</think>The grade:\n```json\n{"total": 1, "steps": [{"index": 1}]}\n```\nDone.'
+        self.assertEqual(common.parse_json(common.strip_thinking(reply)), {"total": 1, "steps": [{"index": 1}]})
+
+    def test_reply_without_a_json_object_raises_value_error(self):
+        # grade in pipeline.py catches ValueError and asks again, so every failure must be one
+        for reply in ["no grade here", "} before {", '{"total": 1,}']:
+            with self.subTest(reply=reply), self.assertRaises(ValueError):
+                common.parse_json(reply)
+
+    def test_model_names_become_one_folder_name(self):
+        self.assertEqual(common.slug("CSCS-Inference/moonshotai/Kimi-K2.7-Code"),
+                         "CSCS-Inference_moonshotai_Kimi-K2.7-Code")
+        self.assertEqual(common.slug("1 (a)"), "1_a_")
+
+    def test_model_list_ignores_spaces_and_empty_names(self):
+        self.assertEqual(common.model_list(" a/b , c,, d ,"), ["a/b", "c", "d"])
+
+    def test_write_json_creates_folders_and_leaves_no_temporary_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "grades" / "run1" / "1a.json"
+            common.write_json(path, {"comment": "Lösung über die Ableitung"})
+            self.assertEqual(common.read_json(path), {"comment": "Lösung über die Ableitung"})
+            self.assertIn("ö", path.read_text(encoding="utf-8"))
+            self.assertEqual([p.name for p in path.parent.iterdir()], ["1a.json"])
+
+
 class Images(unittest.TestCase):
     def test_number_png_is_a_valid_image_of_the_digits(self):
         import struct
