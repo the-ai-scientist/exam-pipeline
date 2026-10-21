@@ -69,7 +69,7 @@ I wrote the pipeline with [Claude Code](https://claude.com/claude-code), which c
 
 **Decomposition.** After decomposition by Kimi and review, the AML exam consists of 31 items whose points add up to the total on the cover page. Kimi marked 27 of them for review, so its flag did not show which items were doubtful, while the differences from Gemma's draft did.
 
-**Exercises.** On the AML exam, `outline` found the ten exercises with the page ranges I had chosen by hand and points that add up to the cover total. On the multiple-choice Lineare Algebra exam of 2023, it found the exam's five exercises, where I had listed its 20 questions as separate exercises.
+**Exercises.** On the AML exam, `outline` found the ten exercises with the page ranges I had chosen by hand and points that add up to the cover total. On the multiple-choice Lineare Algebra exam of 2023, it found the exam's five exercises, where I had split it by hand into 20 separate exercises.
 
 **Grading.** On the invented exam, GLM-5.3 gave the answers with planted mistakes the expected 5 of 8 points. It first gave full marks to an answer by Apertus 70B that reached the correct result through a wrong derivative; after a rule against results that do not follow from the answer's own work, that answer received 1.5 of 3 points. With the JSON schema, both GLM-5.3 and Nemotron 3 Super still reasoned before replying, gave the planted mistakes 5 of 8, and gave full marks to an answer that corrects its own mistake. On a planted answer with a wrong derivative, they differed by half a point, because the rubric line did not say whether the derivative had to be correct. On the real answers, Nemotron needed about a tenth of GLM's tokens.
 

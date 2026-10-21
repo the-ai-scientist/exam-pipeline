@@ -316,6 +316,12 @@ class Images(unittest.TestCase):
             pipeline.main(["--fake", "vision", "--models", "fake/reader"])
         self.assertIn("fake/reader: reads images", out.getvalue())
 
+    def test_vision_check_tells_a_cut_reply_from_a_model_without_images(self):
+        with redirect_stdout(StringIO()) as out, \
+                mock.patch.object(tools.LLM, "chat", side_effect=llm.IncompleteReply("no finish reason")):
+            pipeline.main(["--fake", "vision", "--models", "fake/reader"])
+        self.assertIn("fake/reader: reply stopped early (no finish reason)", out.getvalue())
+
     def test_detailed_vision_check_runs_five_variants(self):
         with redirect_stdout(StringIO()) as out:
             pipeline.main(["--fake", "vision", "--models", "fake/reader", "--detailed"])
@@ -461,6 +467,30 @@ class Streaming(unittest.TestCase):
         self.assertNotIn("extra_body", create.call_args.kwargs)
         self.assertNotIn("response_format", create.call_args.kwargs)
 
+    def test_stream_that_stops_without_a_finish_reason_is_not_a_reply(self):
+        chunks = [self.chunk(reasoning="let me think"), self.chunk(content="=== item 1f ===\nSECRET")]  # no finish
+        client = llm.LLM(ROOT / "ollama.env")
+        create = mock.Mock(return_value=iter(chunks))
+        client.client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+
+        with self.assertRaises(llm.IncompleteReply) as caught:
+            client.chat("some-model", [], "decompose")
+        self.assertIn("12 characters of reasoning and 22 of answer, no finish reason and no token count",
+                      str(caught.exception))
+        self.assertNotIn("SECRET", str(caught.exception))
+
+    def test_reply_stopped_by_the_server_is_not_a_reply(self):
+        usage = {"prompt_tokens": 10, "completion_tokens": 5}
+        chunks = [self.chunk(content="partial", finish="abort"),
+                  SimpleNamespace(choices=[], usage=SimpleNamespace(model_dump=lambda: usage))]
+        client = llm.LLM(ROOT / "ollama.env")
+        create = mock.Mock(return_value=iter(chunks))
+        client.client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+
+        with self.assertRaises(llm.IncompleteReply) as caught:
+            client.chat("some-model", [], "solve")
+        self.assertIn("finish reason 'abort' and 5 tokens counted by the server", str(caught.exception))
+
     def test_response_format_reaches_the_server(self):
         client = llm.LLM(ROOT / "ollama.env")
         create = mock.Mock(return_value=iter([self.chunk(content="{}", finish="stop")]))
@@ -497,8 +527,10 @@ class EndToEnd(unittest.TestCase):
             with redirect_stdout(out), self.assertRaises(SystemExit) as caught:
                 pipeline.main(["--fake", "decompose", str(workspace), "--model", "fake/decomposer", "--part", "1=1"])
             self.assertIn("used all 16000 tokens before answering", out.getvalue())
+            self.assertNotIn("no complete reply", out.getvalue())  # complete, just empty: kept for diagnosis
             self.assertIn("No items for exercise(s) 1", str(caught.exception.code))
             self.assertFalse((workspace / "items.draft.txt").exists())
+            self.assertTrue((workspace / "draft_parts" / "fake_decomposer" / "exercise_1.failed.txt").exists())
 
     def test_part_values_are_parsed(self):
         self.assertEqual(pipeline.exercise_part("2=5-9"),
@@ -748,6 +780,41 @@ class EndToEnd(unittest.TestCase):
             self.assertEqual(chat.call_count, 2)
             self.assertIn("asking again", output)
             self.assertTrue((workspace / "draft_parts" / "fake_reader" / "exercise_1.txt").exists())
+
+    def test_incomplete_reply_is_asked_again_and_never_saved(self):
+        complete = (llm._fake_reply("fake/reader", "decompose", {"exercise": "1"}),
+                    {"usage": {}, "finish_reason": "stop", "reasoning_chars": 0})
+        replies = iter([llm.IncompleteReply("the reply stopped after 300s"), complete])
+
+        def chat(*args, **kwargs):
+            reply = next(replies)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", side_effect=chat):
+            workspace = self.extracted_workspace(tmp)
+            output = self.run_pipeline("decompose", str(workspace), "--model", "fake/reader", "--part", "1=1")
+            self.assertIn("request failed (IncompleteReply: the reply stopped after 300s)", output)
+            self.assertIn("exercise 1: asking again", output)
+            draft = (workspace / "draft_parts" / "fake_reader" / "exercise_1.txt").read_text(encoding="utf-8")
+            self.assertEqual(re.findall(r"=== item (\S+)", draft), ["1a", "1b"])
+            self.assertFalse((workspace / "draft_parts" / "fake_reader" / "exercise_1.failed.txt").exists())
+
+    def test_exercise_with_only_incomplete_replies_saves_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(pipeline.LLM, "chat", side_effect=llm.IncompleteReply("stopped")) as chat:
+            workspace = self.extracted_workspace(tmp)
+            stale = workspace / "draft_parts" / "fake_reader" / "exercise_1.failed.txt"
+            stale.parent.mkdir(parents=True)
+            stale.write_text("a reply from an earlier run", encoding="utf-8")  # must not pass for this run's
+            out = StringIO()
+            with redirect_stdout(out), self.assertRaises(SystemExit) as caught:
+                pipeline.main(["--fake", "decompose", str(workspace), "--model", "fake/reader", "--part", "1=1"])
+            self.assertEqual(chat.call_count, 2)
+            self.assertIn("exercise 1: no complete reply, nothing saved", out.getvalue())
+            self.assertIn("No items for exercise(s) 1", str(caught.exception.code))
+            self.assertEqual(list((workspace / "draft_parts" / "fake_reader").iterdir()), [])
 
     def test_exercises_come_from_part_or_outline(self):
         with tempfile.TemporaryDirectory() as tmp, redirect_stdout(StringIO()):

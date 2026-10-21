@@ -19,7 +19,7 @@ from html import escape
 import exam_items
 import images
 from common import items_of_exercise, model_list, open_workspace, read_json, slug, strip_thinking
-from llm import LLM
+from llm import LLM, IncompleteReply
 
 
 def cmd_models(args: argparse.Namespace) -> None:
@@ -85,6 +85,8 @@ def ask_vision(llm: LLM, model: str, system: str | None, urls: list[str], questi
     messages.append({"role": "user", "content": pictures + text if images_first else text + pictures})
     try:
         reply, info = llm.chat(model, messages, "vision", {"numbers": numbers}, max_tokens=2000, thinking=False)
+    except IncompleteReply as error:  # the model may read images; its reply just did not arrive whole
+        return f"reply stopped early ({error})", False
     except Exception as error:
         return f"no images ({type(error).__name__}: {str(error)[:150]})", False
     answer = strip_thinking(reply)

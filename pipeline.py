@@ -301,8 +301,16 @@ def decompose_by_exercise(llm: LLM, args: argparse.Namespace, workspace: Path, p
             part_text = "".join(f"\n===== page {n} =====\n{pages[n]}" for n in numbers)
             user = prompts.exercise_user(label, first, last, part_text)
         folder.mkdir(parents=True, exist_ok=True)
+        items_text, reply, answered = "", "", False
         for attempt in range(1, args.attempts + 1):
-            draft, summary, reply, finish = ask_decomposer(llm, args, user, label)
+            try:
+                draft, summary, reply, finish = ask_decomposer(llm, args, user, label)
+            except Exception as error:  # such as IncompleteReply: a fragment is never saved as a draft
+                print(f"exercise {label} (pages {first}-{last}): request failed ({type(error).__name__}: {error})")
+                if attempt < args.attempts:
+                    print(f"exercise {label}: asking again")
+                continue
+            answered = True  # a complete reply, possibly without items, which is kept for diagnosis below
             print(f"exercise {label} (pages {first}-{last}): {summary}")
             items_text, ignored = items_of_exercise(draft, label)
             if ignored:
@@ -314,6 +322,10 @@ def decompose_by_exercise(llm: LLM, args: argparse.Namespace, workspace: Path, p
             print(f"exercise {label}: no items in the reply, asking again")
         if not items_text:
             missing.append(label)
+            if not answered:
+                failed_file.unlink(missing_ok=True)  # from an earlier run; it would look like this run's reply
+                print(f"exercise {label}: no complete reply, nothing saved")
+                continue
             failed_file.write_text(reply, encoding="utf-8")
             lines = [line.strip() for line in reply.splitlines() if line.strip()]
             print(f"exercise {label}: no items in the reply, nothing saved. The reply has {len(lines)} non-empty "
@@ -576,8 +588,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--no-thinking", action="store_true",
                    help="ask the server to switch off the model's reasoning; reasoning counts towards --max-tokens")
     p.add_argument("--attempts", type=int, default=2,
-                   help="requests per exercise when a reply ends without items (default: %(default)s); "
-                        "replies cut off at --max-tokens are not repeated")
+                   help="requests per exercise when a reply ends without items or stops before the model is done "
+                        "(default: %(default)s); replies cut off at --max-tokens are not repeated")
     p.add_argument("--force", action="store_true", help="replace an existing items.draft.txt")
     p.set_defaults(func=cmd_decompose)
 
