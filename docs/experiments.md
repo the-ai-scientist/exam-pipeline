@@ -1,6 +1,6 @@
 # Experiments and results
 
-This document records the tests that shaped the pipeline between 11 and 13 October 2026, in the order in which they were run. The scores of the models under test on the AML exam are not included, because they are results and stay private.
+This document records the tests that shaped the pipeline between 11 and 21 October 2026, in the order in which they were run. The scores of the models under test on the AML exam are not included, because they are results and stay private.
 
 ## Invented exam (11 October)
 
@@ -61,3 +61,11 @@ The AML exam is publicly available, so a model may have seen it and its solution
 ## A second grader on one model's answers (13 October)
 
 GLM-5.3 graded all 31 of Gemma 4 31B's answers a second time, with `--solvers`. The two graders agreed within half a point on 30 of them. On the remaining one, a single question whose official solution gives its points in four steps, GLM was stricter. A first, informal look at answers and grades by hand also found the grading accurate. Agreement is easier on answers that are fully correct or fully wrong than on partly correct ones, so the comparison is worth repeating on the answers of the other two models.
+
+## Finding the exercises automatically (21 October)
+
+Until then, the page range of each exercise was read off the PDF by hand and given to `decompose` with `--part`. The new `outline` step gives the extracted text of the whole exam to a model and asks for the exercises, their pages and points, and the exam's total.
+
+On the AML exam, Kimi K2.7 Code found the ten exercises with exactly the page ranges I had chosen by hand, with points that add up to the 100 on the cover page. It needed one attempt, about 1,350 written tokens and 3,800 characters of reasoning, and the server accepted the JSON schema of the reply, which allows `null` for points that an exam does not state. In a copy of the workspace, `decompose` then took the exercises from the outline, reused the pilot's drafts and arrived at the same 31 items and 100 points.
+
+The Lineare Algebra exam of spring 2023 is a multiple-choice exam whose questions are numbered 1.1, 1.2 and so on within five exercises. When I gave its page ranges by hand, I treated each of its 20 questions as an exercise of its own. Kimi listed the five exercises instead, with points that add up to the total of 80, again at the first attempt and with about 1,400 written tokens. Its division follows the exam's own structure, so that the questions of an exercise are drafted together with their shared introduction, in five requests instead of twenty, while each question still becomes its own item.

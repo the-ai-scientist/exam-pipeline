@@ -33,7 +33,7 @@ def cmd_drafts(args: argparse.Namespace) -> None:
     files = sorted((workspace / "draft_parts").glob("*/exercise_*.txt"))
     files = [f for f in files if not f.name.endswith(".failed.txt")]
     if not files:
-        sys.exit("No exercise drafts yet. Run decompose with --part first.")
+        sys.exit("No exercise drafts yet. Run decompose first.")
     for file in files:
         label = file.stem.removeprefix("exercise_")
         kept, ignored = items_of_exercise(file.read_text(encoding="utf-8"), label)

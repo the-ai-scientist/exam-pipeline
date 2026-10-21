@@ -148,6 +148,12 @@ class _Progress:
 
 
 def _fake_reply(model: str, task: str, meta: dict) -> str:
+    if task == "outline":
+        # The invented exam has problem 1 on page 1 and problem 2 on page 2. After reasoning and in a code fence,
+        # as real models often write it, to exercise the cleanup.
+        outline = {"total_points": 8, "exercises": [{"label": "1", "first_page": 1, "last_page": 1, "points": 5},
+                                                    {"label": "2", "first_page": 2, "last_page": 2, "points": 3}]}
+        return f"<think>The cover page states 8 points.</think>```json\n{json.dumps(outline)}\n```"
     if task == "decompose":
         # The requested exercise's items, after notes and in a code fence, as real models often write them,
         # to exercise the cleanup.

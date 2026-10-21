@@ -1,11 +1,13 @@
-"""Exam items: the reviewable text format, its checks, the question view, and the grader's reply format and its check.
+"""Exam items: the reviewable text formats of the outline and the items, their checks, the question view, and the
+grader's reply format and its check.
 
-The TypedDicts describe the data that the steps pass on: ExamItems and Item for items.json, QuestionView and
-Question for questions.json, Grade for a grader's reply, and AnswerFile and GradeFile for the files in answers/
-and grades/. Every message names item IDs, line numbers and points only, never text from the exam or an answer,
-so console output stays safe to share.
+The TypedDicts describe the data that the steps pass on: Outline and Part for outline.txt, ExamItems and Item for
+items.json, QuestionView and Question for questions.json, Grade for a grader's reply, and AnswerFile and GradeFile
+for the files in answers/ and grades/. Every message names exercise labels, item IDs, line numbers, pages and
+points only, never text from the exam or an answer, so console output stays safe to share.
 """
 
+import math
 import re
 import unicodedata
 from typing import TypedDict, TypeGuard, cast
@@ -20,6 +22,11 @@ HEADER_KEYS = ("max_points", "type", "needs_review")
 
 ITEM_RE = re.compile(r"^=== item (\S+) ===\s*$", re.IGNORECASE)
 SECTION_RE = re.compile(r"^--- (context|question|solution|rubric) ---\s*$", re.IGNORECASE)
+# An exercise and its pages, with its points if known: "3=8-9:10", "3=8-9" or "3=8".
+PART_RE = re.compile(r"^(\S+?)\s*=\s*(\d+)\s*(?:-\s*(\d+))?\s*(?::\s*(\d+(?:\.\d+)?))?$")
+# An exercise label as printed in the exam, such as 3, A1 or IV. It is short, so that a model cannot put exam
+# text into the console output through a label, and it starts the IDs of the exercise's items.
+LABEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.]{0,5}")
 
 
 class RubricStep(TypedDict):
@@ -200,6 +207,156 @@ def question_view(data: ExamItems) -> QuestionView:
         "exam_id": data["exam_id"],
         "items": [cast(Question, {field: item[field] for field in QUESTION_FIELDS}) for item in data["items"]],
     }
+
+
+class Part(TypedDict):
+    """One exercise of the outline: one request of decompose."""
+    label: str  # as printed in the exam, such as "3" or "A1"; the IDs of its items start with it
+    first_page: int  # page numbers of the PDF, as in the marker lines of extracted.txt
+    last_page: int
+    points: float | None  # None if the exam does not state them
+
+
+class Outline(TypedDict):
+    """The exercises of an exam, as outline.txt contains them and as the outline model replies with them."""
+    total_points: float | None
+    exercises: list[Part]
+
+
+def parse_part(spec: str) -> Part | None:
+    """Parse '3=8-9:10' (exercise 3 on pages 8 to 9, worth 10 points), '3=8-9' or '3=8'. None if malformed."""
+    match = PART_RE.match(spec.strip())
+    if not match:
+        return None
+    label, first, last, points = match.groups()
+    return {"label": label, "first_page": int(first), "last_page": int(last or first),
+            "points": _number(points) if points else None}
+
+
+def parse_outline_text(text: str) -> tuple[dict, list[str]]:
+    """Parse outline.txt: an optional total_points line and one line per exercise, such as '3=8-9:10'.
+    Lines starting with # are comments. Returns (outline, problems); like parse_items_text, the outline is a
+    plain dict until check_outline has found no problems in it."""
+    outline: dict = {"total_points": None, "exercises": []}
+    problems = []
+    for lineno, line in enumerate(text.splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        key, sep, value = (part.strip() for part in line.partition(":"))
+        if key == "total_points" and sep:
+            outline["total_points"] = _number(value)
+            if outline["total_points"] is None:
+                problems.append(f"line {lineno}: total_points must be a number")
+            continue
+        part = parse_part(line)
+        if part is None:
+            problems.append(f"line {lineno}: expected a line such as '3=8-9:10' (exercise 3 on pages 8 to 9, "
+                            "10 points) or '3=8-9' when the exam gives no points")
+        else:
+            outline["exercises"].append(part)
+    return outline, problems
+
+
+def is_label(value: object) -> bool:
+    """True for a string that LABEL_RE accepts as a whole."""
+    return isinstance(value, str) and LABEL_RE.fullmatch(value) is not None
+
+
+def _positive(value: object) -> bool:
+    """True for a finite number above 0; NaN and infinity, which JSON replies can contain, are not points."""
+    return is_number(value) and math.isfinite(value) and value > 0
+
+
+def has_exercises(outline: object) -> bool:
+    """True if the outline has a non-empty list of exercises, each an object: enough to write outline.txt."""
+    exercises = outline.get("exercises") if isinstance(outline, dict) else None
+    return isinstance(exercises, list) and bool(exercises) and all(isinstance(part, dict) for part in exercises)
+
+
+def check_outline(outline: dict, pages: int | None) -> list[str]:
+    """Check an outline, read from outline.txt, built from --part values or taken from the outline model's JSON
+    reply. `pages` is the number of pages of the exam, or None if unknown. Returns a list of problems; an empty
+    list means the outline is usable."""
+    if not has_exercises(outline):
+        return ["the outline lists no exercises"]
+    exercises = outline["exercises"]
+    problems = []
+    seen = set()
+    previous_first = 0
+    for n, part in enumerate(exercises, 1):
+        label = part.get("label")
+        where = f"exercise {label}" if is_label(label) else f"exercise number {n}"
+        if not is_label(label):
+            problems.append(f"{where}: the label must be the exercise's number as printed, such as 3, A1 or IV, "
+                            "with at most 6 letters, digits or dots")
+        elif label in seen:
+            problems.append(f"{where}: the label occurs twice")
+        else:
+            seen.add(label)
+        first, last = part.get("first_page"), part.get("last_page")
+        if not all(isinstance(page, int) and not isinstance(page, bool) for page in (first, last)):
+            problems.append(f"{where}: first_page and last_page must be whole numbers")
+        elif not 1 <= first <= last or (pages is not None and last > pages):
+            problems.append(f"{where}: pages {first} to {last} are not a range within the exam's "
+                            + (f"{pages} pages" if pages is not None else "pages"))
+        else:
+            if first < previous_first:
+                problems.append(f"{where}: starts on page {first}, before the exercise listed above it")
+            previous_first = first
+        points = part.get("points")
+        if points is not None and not _positive(points):
+            problems.append(f"{where}: points must be a positive number, or left out if the exam gives none")
+    total = outline.get("total_points")
+    if total is not None and not _positive(total):
+        problems.append("total_points must be a positive number, or left out if the exam gives none")
+    elif total is not None and all(_positive(part.get("points")) for part in exercises):
+        point_sum = sum(part["points"] for part in exercises)
+        if abs(point_sum - total) > 1e-9:
+            problems.append(f"the exercises add up to {point_sum:g} points, not total_points {total:g}")
+    return problems
+
+
+def _points_text(value: float) -> str:
+    """A number as outline.txt writes it: 12 rather than 12.0, and otherwise every digit, so that reading the file
+    back gives the same value and a sum that matched still matches."""
+    return str(int(value)) if math.isfinite(value) and value == int(value) else repr(float(value))
+
+
+def format_outline(outline: dict, hide: bool = False) -> str:
+    """The outline in the format of outline.txt, which parse_outline_text reads. Writes whatever the outline
+    contains, so that a person can correct what check_outline still reports. With hide=True, for the console,
+    a label that is_label rejects is shown as #<n> and pages that are not whole numbers as ?, so that text a
+    model wrote into them never reaches the screen."""
+    total = outline.get("total_points")
+    lines = [f"total_points: {_points_text(total)}" if is_number(total)
+             else "# total_points: <the exam's total from its cover page>"]
+    exercises = outline.get("exercises")
+    for n, part in enumerate(exercises if isinstance(exercises, list) else [], 1):
+        if not isinstance(part, dict):
+            continue
+        label, first, last, points = (part.get(key) for key in ("label", "first_page", "last_page", "points"))
+        if hide:
+            label = label if is_label(label) else f"#{n}"
+            first, last = (page if isinstance(page, int) and not isinstance(page, bool) else "?"
+                           for page in (first, last))
+        pages = f"{first}" if first == last else f"{first}-{last}"
+        lines.append(f"{label}={pages}" + (f":{_points_text(points)}" if is_number(points) else ""))
+    return "\n".join(lines) + "\n"
+
+
+# The shape of the outline model's reply. Points and the total may be null, because not every exam states them.
+OUTLINE_SCHEMA = {"type": "json_schema", "json_schema": {"name": "outline", "strict": True, "schema": {
+    "type": "object",
+    "properties": {
+        "total_points": {"type": ["number", "null"]},
+        "exercises": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"label": {"type": "string"}, "first_page": {"type": "integer"},
+                           "last_page": {"type": "integer"}, "points": {"type": ["number", "null"]}},
+            "required": ["label", "first_page", "last_page", "points"], "additionalProperties": False}},
+    },
+    "required": ["total_points", "exercises"], "additionalProperties": False}}}
 
 
 class GradeStep(TypedDict):
