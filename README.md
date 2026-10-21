@@ -122,13 +122,19 @@ python pipeline.py report $A
 python pipeline.py view $A --solver CSCS-Inference/google/gemma-4-31B-it
 ```
 
+To compare models on `outline` and `decompose`, `bench` runs them in parallel on copies of several exams and ranks them, as described in [docs/steps.md](docs/steps.md#comparing-models). `vision --detailed` shows which models read several images per request and can therefore decompose from page images. `caffeinate -is` keeps the Mac awake during a long run, as long as it is plugged in and its lid stays open, and running the same command again continues where it stopped.
+
+```bash
+caffeinate -is python pipeline.py bench ~/dslab-private/bench --exams ~/dslab-private/aml_2024 ~/dslab-private/linalg_2023fs --models $D
+```
+
 Between `outline` and `decompose`, the page ranges in `outline.txt` are compared with the exam, and between `decompose` and `check`, `items.txt` is reviewed against the exam as described in [docs/review.md](docs/review.md). The grader's reasoning counts towards `--max-tokens`, whose default of 16,000 leaves room for it. `view` prints the path of the page it writes, which `open` shows in the browser; without `--grades` the page leaves out the graders' points, so that the answers can be checked blind first. The options of each command, the helper commands `models`, `drafts`, `vision`, `probe` and `view`, and the use of local models in Ollama are described in [docs/steps.md](docs/steps.md).
 
 ## Repository structure
 
 ```
 pipeline.py               the main steps, one cmd_<command> function each, and the command line
-tools.py                  the helper commands models, drafts, vision, probe and view
+tools.py                  the helper commands models, drafts, vision, probe, view, bench and bench-report
 common.py                 helpers shared by both: workspace, JSON and CSV files, cleaning up model replies
 exam_items.py             outline and item formats and their checks, the question-only view, the grade schema
                           and its check, the outline schema,

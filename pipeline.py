@@ -28,11 +28,10 @@ import exam_items
 import images
 import prompts
 import tools
-from common import (ITEM_START_RE, items_of_exercise, model_list, now, open_workspace, parse_json, read_json, slug,
-                    strip_fence, strip_thinking, write_csv, write_json)
+from common import (ITEM_START_RE, items_of_exercise, model_list, now, open_workspace, page_count, parse_json,
+                    read_json, slug, split_pages, strip_fence, strip_thinking, write_csv, write_json)
 from llm import DEFAULT_ENV, LLM, ReplyInfo
 
-PAGE_RE = re.compile(r"^===== page (\d+) =====$", re.MULTILINE)  # page markers written by extract
 TEMPERATURE_HELP = ("sampling temperature; by default none is sent, so the model's recommended settings apply "
                     "(greedy decoding at 0 can make reasoning models loop)")
 
@@ -67,10 +66,15 @@ def cmd_extract(args: argparse.Namespace) -> None:
         print(f"{count} page images at {args.dpi} dpi, {size / 1e6:.1f} MB -> pages/")
 
 
-def split_pages(text: str) -> dict[int, str]:
-    """Return {page number: page text} for the text written by extract."""
-    pieces = PAGE_RE.split(text)
-    return {int(number): body for number, body in zip(pieces[1::2], pieces[2::2])}
+def add_cost(path: Path, record: dict) -> None:
+    """Add one run's cost to a cost record (exercise_<n>.json or outline.json), so that failed runs and later
+    passes count as well: requests, seconds, tokens and reasoning are summed over the runs, and the other fields
+    describe the latest one."""
+    old = read_json(path) if path.exists() else {}
+    for key in ("requests", "seconds", "completion_tokens", "reasoning_chars"):
+        record[key] = round((old.get(key) or 0) + record[key], 1)
+    record["runs"] = (old.get("runs") or 0) + 1
+    write_json(path, record)
 
 
 def exercise_part(spec: str) -> exam_items.Part:
@@ -83,20 +87,13 @@ def exercise_part(spec: str) -> exam_items.Part:
     return part
 
 
-def page_count(workspace: Path) -> int | None:
-    """The number of pages of the exam, from source.json or extracted.txt (both written by extract), or None."""
-    if (workspace / "source.json").exists():
-        return read_json(workspace / "source.json")["pages"]
-    if (workspace / "extracted.txt").exists():
-        return len(split_pages((workspace / "extracted.txt").read_text(encoding="utf-8")))
-    return None
-
-
-def ask_outline(llm: LLM, args: argparse.Namespace, text: str, pages: int) -> tuple[dict | None, list[str], str]:
+def ask_outline(llm: LLM, args: argparse.Namespace, text: str,
+                pages: int) -> tuple[dict | None, list[str], str, dict]:
     """Ask for the exercises of the exam until the reply passes check_outline. Unless --no-schema is given, the
-    request carries OUTLINE_SCHEMA. Returns (outline, problems, last reply): the outline from the last reply that
-    listed exercises, with the problems check_outline still finds in it, or None if no reply did. A later reply
-    without exercises never replaces an earlier outline that a person could correct."""
+    request carries OUTLINE_SCHEMA. Returns (outline, problems, last reply, cost): the outline from the last reply
+    that listed exercises, with the problems check_outline still finds in it, or None if no reply did. A later
+    reply without exercises never replaces an earlier outline that a person could correct. cost counts the
+    requests and the tokens and reasoning of the replies that arrived whole."""
     messages = [
         {"role": "system", "content": prompts.OUTLINE_SYSTEM},
         {"role": "user", "content": prompts.outline_user(text)},
@@ -106,7 +103,9 @@ def ask_outline(llm: LLM, args: argparse.Namespace, text: str, pages: int) -> tu
     outline_problems: list[str] = []
     problems: list[str] = []
     reply = ""
+    cost = {"requests": 0, "completion_tokens": 0, "reasoning_chars": 0}
     for attempt in range(1, args.attempts + 1):
+        cost["requests"] = attempt
         try:
             reply, info = llm.chat(args.model, messages, "outline", temperature=args.temperature,
                                    max_tokens=args.max_tokens, response_format=schema)
@@ -114,6 +113,8 @@ def ask_outline(llm: LLM, args: argparse.Namespace, text: str, pages: int) -> tu
             problems = [f"request failed ({type(error).__name__}: {error})"]
             print(f"attempt {attempt}: {problems[0]}")
             continue
+        cost["completion_tokens"] += info["usage"].get("completion_tokens") or 0
+        cost["reasoning_chars"] += info["reasoning_chars"]
         cut = f"; cut off at {args.max_tokens} tokens" if info["finish_reason"] == "length" else ""
         print(f"attempt {attempt}: {info['usage'].get('completion_tokens', '?')} tokens written, "
               f"{info['reasoning_chars']} characters of separate reasoning{cut}")
@@ -133,7 +134,7 @@ def ask_outline(llm: LLM, args: argparse.Namespace, text: str, pages: int) -> tu
             {"role": "user", "content": "Your reply had these problems: " + "; ".join(problems)
              + ". Reply again with corrected JSON only."},
         ]
-    return outline, (outline_problems if outline is not None else problems), reply
+    return outline, (outline_problems if outline is not None else problems), reply, cost
 
 
 def cmd_outline(args: argparse.Namespace) -> None:
@@ -151,7 +152,13 @@ def cmd_outline(args: argparse.Namespace) -> None:
     if len(sparse) > len(pages) / 2:
         sys.exit(f"Only {len(pages) - len(sparse)} of {len(pages)} pages have text, so the exam is probably scanned, "
                  "and outline reads only the text. Give the exercises to decompose with --part.")
-    outline, problems, reply = ask_outline(LLM(args.env, args.fake), args, text, len(pages))
+    start = time.monotonic()
+    outline, problems, reply, cost = ask_outline(LLM(args.env, args.fake), args, text, len(pages))
+    # What the outline cost and whether it succeeded, for comparing models (bench); names and numbers only.
+    add_cost(workspace / "outline.json", {
+        "model": args.model, "written": outline is not None, "problems": len(problems), **cost,
+        "seconds": time.monotonic() - start, "prompt_version": prompts.PROMPT_VERSION, "created": now(),
+    })
     failed = workspace / "outline.failed.txt"
     if outline is None:
         if not reply:
@@ -206,10 +213,10 @@ def drop_notes(draft: str) -> tuple[str, int]:
 
 
 def ask_decomposer(llm: LLM, args: argparse.Namespace, user: str | list[dict],
-                   label: str) -> tuple[str, str, str, str | None]:
+                   label: str) -> tuple[str, str, str, ReplyInfo]:
     """One decompose request. `user` is the message: one exercise as text or as page images. Returns the
-    cleaned draft, a one-line summary (counts only), the raw reply and the finish reason ("stop" when the
-    model ended by itself, "length" when it hit --max-tokens)."""
+    cleaned draft, a one-line summary (counts only), the raw reply and the ReplyInfo, whose finish reason is
+    "stop" when the model ended by itself and "length" when it hit --max-tokens."""
     system = prompts.DECOMPOSE_IMAGES_SYSTEM if args.images else prompts.DECOMPOSE_SYSTEM
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     reply, info = llm.chat(args.model, messages, "decompose", {"exercise": label},
@@ -221,7 +228,7 @@ def ask_decomposer(llm: LLM, args: argparse.Namespace, user: str | list[dict],
         summary += f"; cut off at {args.max_tokens} tokens"
     if not draft.strip() and info["finish_reason"] == "length":
         summary += f" (it used all {args.max_tokens} tokens before answering)"
-    return draft, summary, reply, info["finish_reason"]
+    return draft, summary, reply, info
 
 
 def exercise_parts(args: argparse.Namespace, workspace: Path) -> tuple[list[exam_items.Part], float | None]:
@@ -279,6 +286,15 @@ def decompose_by_exercise(llm: LLM, args: argparse.Namespace, workspace: Path, p
         label, first, last = part["label"], part["first_page"], part["last_page"]
         part_file = folder / f"exercise_{slug(label)}.txt"
         failed_file = folder / f"exercise_{slug(label)}.failed.txt"
+        cost_file = part_file.with_suffix(".json")
+        made = read_json(cost_file) if cost_file.exists() else {}
+        if made and (made.get("first_page"), made.get("last_page")) != (first, last):
+            # The pages were corrected since: a draft of the old pages, and its cost, no longer belong to this exercise.
+            if part_file.exists():
+                print(f"exercise {label}: the saved draft was made from pages {made.get('first_page')}-"
+                      f"{made.get('last_page')}, not {first}-{last}; requesting it again")
+            part_file.unlink(missing_ok=True)
+            cost_file.unlink()
         if part_file.exists():
             print(f"exercise {label}: reusing {part_file.relative_to(workspace)} (delete it to request it again)")
             items_text, ignored = items_of_exercise(part_file.read_text(encoding="utf-8"), label)
@@ -302,14 +318,20 @@ def decompose_by_exercise(llm: LLM, args: argparse.Namespace, workspace: Path, p
             user = prompts.exercise_user(label, first, last, part_text)
         folder.mkdir(parents=True, exist_ok=True)
         items_text, reply, answered = "", "", False
+        start, requests, tokens, reasoning = time.monotonic(), 0, 0, 0
+        info: ReplyInfo = {"usage": {}, "finish_reason": None, "reasoning_chars": 0}
         for attempt in range(1, args.attempts + 1):
+            requests = attempt
             try:
-                draft, summary, reply, finish = ask_decomposer(llm, args, user, label)
+                draft, summary, reply, info = ask_decomposer(llm, args, user, label)
             except Exception as error:  # such as IncompleteReply: a fragment is never saved as a draft
                 print(f"exercise {label} (pages {first}-{last}): request failed ({type(error).__name__}: {error})")
                 if attempt < args.attempts:
                     print(f"exercise {label}: asking again")
                 continue
+            finish = info["finish_reason"]
+            tokens += info["usage"].get("completion_tokens") or 0
+            reasoning += info["reasoning_chars"]
             answered = True  # a complete reply, possibly without items, which is kept for diagnosis below
             print(f"exercise {label} (pages {first}-{last}): {summary}")
             items_text, ignored = items_of_exercise(draft, label)
@@ -320,6 +342,15 @@ def decompose_by_exercise(llm: LLM, args: argparse.Namespace, workspace: Path, p
             if items_text or finish == "length" or attempt == args.attempts:
                 break
             print(f"exercise {label}: no items in the reply, asking again")
+        # What this exercise cost in this run, for comparing models (bench): every request, also when none gave
+        # a draft, so that a model that often fails does not look cheap.
+        add_cost(cost_file, {
+            "model": args.model, "images": args.images, "first_page": first, "last_page": last,
+            "saved": bool(items_text), "requests": requests, "seconds": time.monotonic() - start,
+            "completion_tokens": tokens, "reasoning_chars": reasoning,
+            "finish_reason": info["finish_reason"] if answered else None,
+            "prompt_version": prompts.PROMPT_VERSION, "created": now(),
+        })
         if not items_text:
             missing.append(label)
             if not answered:
@@ -345,10 +376,13 @@ def decompose_by_exercise(llm: LLM, args: argparse.Namespace, workspace: Path, p
 def cmd_decompose(args: argparse.Namespace) -> None:
     workspace = open_workspace(args.workspace, args.fake)
     out = workspace / "items.draft.txt"
-    if out.exists() and not args.force:
+    if out.exists() and not args.force and not args.parts_only:
         sys.exit(f"{out.name} already exists. Use --force to replace it.")
     parts, total_points = exercise_parts(args, workspace)
     draft = decompose_by_exercise(LLM(args.env, args.fake), args, workspace, parts, total_points)
+    if args.parts_only:
+        print(f"{len(parts)} exercise drafts in draft_parts/; items.draft.txt not written (--parts-only)")
+        return
     settings = (f"prompt {prompts.PROMPT_VERSION}" + (", thinking off" if args.no_thinking else "")
                 + (", page images" if args.images else ""))
     content = f"# Drafted by {args.model} on {now()} ({settings}). Review it before use.\n{draft}\n"
@@ -591,6 +625,9 @@ def main(argv: list[str] | None = None) -> None:
                    help="requests per exercise when a reply ends without items or stops before the model is done "
                         "(default: %(default)s); replies cut off at --max-tokens are not repeated")
     p.add_argument("--force", action="store_true", help="replace an existing items.draft.txt")
+    p.add_argument("--parts-only", action="store_true",
+                   help="keep each exercise's draft in draft_parts/ but do not combine them into items.draft.txt, so "
+                        "that several models can draft the same exam side by side (used by bench)")
     p.set_defaults(func=cmd_decompose)
 
     p = sub.add_parser("check", help="validate items.txt and write items.json and questions.json")
