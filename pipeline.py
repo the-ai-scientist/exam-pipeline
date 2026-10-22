@@ -154,7 +154,7 @@ def cmd_outline(args: argparse.Namespace) -> None:
                  "and outline reads only the text. Give the exercises to decompose with --part.")
     start = time.monotonic()
     outline, problems, reply, cost = ask_outline(LLM(args.env, args.fake), args, text, len(pages))
-    # What the outline cost and whether it succeeded, for comparing models (bench); names and numbers only.
+    # What the outline cost and whether it succeeded, for comparing decomposers; names and numbers only.
     add_cost(workspace / "outline.json", {
         "model": args.model, "written": outline is not None, "problems": len(problems), **cost,
         "seconds": time.monotonic() - start, "prompt_version": prompts.PROMPT_VERSION, "created": now(),
@@ -342,7 +342,7 @@ def decompose_by_exercise(llm: LLM, args: argparse.Namespace, workspace: Path, p
             if items_text or finish == "length" or attempt == args.attempts:
                 break
             print(f"exercise {label}: no items in the reply, asking again")
-        # What this exercise cost in this run, for comparing models (bench): every request, also when none gave
+        # What this exercise cost in this run, for comparing decomposers: every request, also when none gave
         # a draft, so that a model that often fails does not look cheap.
         add_cost(cost_file, {
             "model": args.model, "images": args.images, "first_page": first, "last_page": last,
@@ -627,7 +627,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--force", action="store_true", help="replace an existing items.draft.txt")
     p.add_argument("--parts-only", action="store_true",
                    help="keep each exercise's draft in draft_parts/ but do not combine them into items.draft.txt, so "
-                        "that several models can draft the same exam side by side (used by bench)")
+                        "that several models can draft the same exam side by side (used by decomposer-bench)")
     p.set_defaults(func=cmd_decompose)
 
     p = sub.add_parser("check", help="validate items.txt and write items.json and questions.json")

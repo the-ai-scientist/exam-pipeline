@@ -872,11 +872,11 @@ class EndToEnd(unittest.TestCase):
         self.run_pipeline("outline", str(exam), "--model", "fake/decomposer")
         return exam
 
-    def test_bench_compares_models_and_continues_where_it_stopped(self):
+    def test_decomposer_bench_compares_models_and_continues_where_it_stopped(self):
         with tempfile.TemporaryDirectory() as tmp:
-            exam, bench = self.bench_exam(tmp), Path(tmp) / "bench"
+            exam, bench = self.bench_exam(tmp), Path(tmp) / "decomposer-bench"
             models = ["--models", "fake/reader", "--text-models", "fake/texter"]
-            output = self.run_pipeline("bench", str(bench), "--exams", str(exam), *models)
+            output = self.run_pipeline("decomposer-bench", str(bench), "--exams", str(exam), *models)
             self.assertIn("fake/reader: complete", output)
             self.assertIn("fake/texter: complete", output)
             copy = bench / "synthetic"
@@ -886,7 +886,7 @@ class EndToEnd(unittest.TestCase):
                              ["fake_reader-images", "fake_texter"])
             with (bench / "results" / "outline.csv").open(encoding="utf-8") as f:
                 self.assertEqual({row["usable"] for row in csv.DictReader(f)}, {"1.0"})
-            for chart in ("decompose.svg", "cost.svg", "outline.svg"):
+            for chart in ("decompose.svg", "decompose_cost.svg", "outline.svg"):
                 svg = (bench / "results" / chart).read_text(encoding="utf-8")
                 ElementTree.fromstring(svg)  # well-formed, so that browsers and GitHub show it
                 self.assertIn("reader", svg)
@@ -897,7 +897,7 @@ class EndToEnd(unittest.TestCase):
             draft = copy / "draft_parts" / "fake_texter" / "exercise_1.txt"
             text = draft.read_text(encoding="utf-8").replace("max_points: 3", "max_points: 2", 1)
             draft.write_text(text.replace("1 | Writes down the log-likelihood\n", "", 1), encoding="utf-8")
-            report = self.run_pipeline("bench-report", str(bench))
+            report = self.run_pipeline("decomposer-report", str(bench))
             self.assertNotIn("likelihood", report)  # names and numbers only
             with (bench / "results" / "decompose_exercises.csv").open(encoding="utf-8") as f:
                 rows = {(row["model"], row["exercise"]): row for row in csv.DictReader(f)}
@@ -912,7 +912,7 @@ class EndToEnd(unittest.TestCase):
             cost_file = copy / "draft_parts" / "fake_reader-images" / "exercise_2.json"
             cost = json.loads(cost_file.read_text(encoding="utf-8"))
             cost_file.write_text(json.dumps(cost | {"finish_reason": "length"}), encoding="utf-8")
-            self.run_pipeline("bench-report", str(bench))
+            self.run_pipeline("decomposer-report", str(bench))
             with (bench / "results" / "decompose.csv").open(encoding="utf-8") as f:
                 reader = {row["model"]: row for row in csv.DictReader(f)}["fake_reader"]
             self.assertEqual((reader["usable"], reader["cut_off"]), ("1", "1"))
@@ -920,7 +920,7 @@ class EndToEnd(unittest.TestCase):
             # The pages link is made again when the exam's workspace has moved, instead of failing.
             (copy / "pages").unlink()
             (copy / "pages").symlink_to(Path(tmp) / "gone", target_is_directory=True)
-            self.run_pipeline("bench", str(bench), "--exams", str(exam), *models)  # nothing left to request
+            self.run_pipeline("decomposer-bench", str(bench), "--exams", str(exam), *models)  # nothing left to request
             self.assertEqual((copy / "pages").readlink(), (exam / "pages").resolve())  # /tmp is a link on macOS
             log = (bench / "logs" / "fake_reader.log").read_text(encoding="utf-8")
             self.assertEqual(log.count("outline of synthetic"), 1)
@@ -928,12 +928,12 @@ class EndToEnd(unittest.TestCase):
 
     def test_a_model_that_never_ran_counts_as_missing(self):
         with tempfile.TemporaryDirectory() as tmp:
-            exam, bench = self.bench_exam(tmp), Path(tmp) / "bench"
-            self.run_pipeline("bench", str(bench), "--exams", str(exam), "--models", "fake/reader")
+            exam, bench = self.bench_exam(tmp), Path(tmp) / "decomposer-bench"
+            self.run_pipeline("decomposer-bench", str(bench), "--exams", str(exam), "--models", "fake/reader")
             plan = json.loads((bench / "bench.json").read_text(encoding="utf-8"))
             plan["models"]["fake/stopped"] = ["images"]  # as if its thread had stopped before this exam
             (bench / "bench.json").write_text(json.dumps(plan), encoding="utf-8")
-            self.run_pipeline("bench-report", str(bench))
+            self.run_pipeline("decomposer-report", str(bench))
             with (bench / "results" / "decompose.csv").open(encoding="utf-8") as f:
                 rows = {row["model"]: row for row in csv.DictReader(f)}
             self.assertEqual((rows["fake_stopped"]["drafted"], rows["fake_stopped"]["exercises"]), ("0", "2"))
@@ -943,8 +943,8 @@ class EndToEnd(unittest.TestCase):
 
     def test_outline_models_only_outline(self):
         with tempfile.TemporaryDirectory() as tmp:
-            exam, bench = self.bench_exam(tmp), Path(tmp) / "bench"
-            output = self.run_pipeline("bench", str(bench), "--exams", str(exam), "--models", "fake/reader",
+            exam, bench = self.bench_exam(tmp), Path(tmp) / "decomposer-bench"
+            output = self.run_pipeline("decomposer-bench", str(bench), "--exams", str(exam), "--models", "fake/reader",
                                        "--outline-models", "fake/outliner")
             self.assertIn("fake/outliner: complete", output)
             self.assertTrue((bench / "synthetic" / "outlines" / "fake_outliner" / "outline.txt").exists())
@@ -963,33 +963,33 @@ class EndToEnd(unittest.TestCase):
                          {"I": ["I", "Ia"], "II": ["IIa"], "III": ["IIIb"], "IV": ["IV"], "1": ["1b"], "10": ["10a"]})
         self.assertEqual(unmatched, 1)  # Q2; exercise 7 has no reviewed items and is left out
 
-    def test_bench_refuses_models_not_run_by_cscs(self):
+    def test_decomposer_bench_refuses_models_not_run_by_cscs(self):
         with tempfile.TemporaryDirectory() as tmp:
-            exam, bench = self.bench_exam(tmp), Path(tmp) / "bench"
+            exam, bench = self.bench_exam(tmp), Path(tmp) / "decomposer-bench"
             for option in ("--models", "--text-models", "--outline-models"):
                 with redirect_stdout(StringIO()), self.assertRaises(SystemExit) as caught:
-                    pipeline.main(["bench", str(bench), "--exams", str(exam), option, "RCP-AIaaS/some-model"])
+                    pipeline.main(["decomposer-bench", str(bench), "--exams", str(exam), option, "RCP-AIaaS/some-model"])
                 self.assertIn("RCP-AIaaS/some-model refused", str(caught.exception.code))
             self.assertFalse((bench / "logs").exists())
 
-    def test_bench_refuses_exams_with_the_same_name(self):
+    def test_decomposer_bench_refuses_exams_with_the_same_name(self):
         with tempfile.TemporaryDirectory() as tmp:
             first = self.bench_exam(tmp)
             second = Path(tmp) / "other" / "synthetic"
             shutil.copytree(first, second)
             with redirect_stdout(StringIO()), self.assertRaises(SystemExit) as caught:
-                pipeline.main(["--fake", "bench", str(Path(tmp) / "bench"), "--exams", str(first), str(second),
+                pipeline.main(["--fake", "decomposer-bench", str(Path(tmp) / "decomposer-bench"), "--exams", str(first), str(second),
                                "--models", "fake/reader"])
             self.assertIn("the names must differ", str(caught.exception.code))
 
-    def test_bench_refuses_an_exam_without_a_checked_outline(self):
+    def test_decomposer_bench_refuses_an_exam_without_a_checked_outline(self):
         with tempfile.TemporaryDirectory() as tmp:
-            exam, bench = self.extracted_workspace(tmp), Path(tmp) / "bench"
+            exam, bench = self.extracted_workspace(tmp), Path(tmp) / "decomposer-bench"
             for outline, expected in ((None, "no outline.txt"), ("1=1:5\n2=9:3\n", "outline.txt has 1 problem(s)")):
                 if outline:
                     (exam / "outline.txt").write_text(outline, encoding="utf-8")
                 with redirect_stdout(StringIO()), self.assertRaises(SystemExit) as caught:
-                    pipeline.main(["--fake", "bench", str(bench), "--exams", str(exam), "--text-models", "fake/x"])
+                    pipeline.main(["--fake", "decomposer-bench", str(bench), "--exams", str(exam), "--text-models", "fake/x"])
                 self.assertIn(expected, str(caught.exception.code))
             self.assertFalse((bench / "logs").exists())
 

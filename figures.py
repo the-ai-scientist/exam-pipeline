@@ -1,4 +1,5 @@
-"""Charts of a benchmark for bench-report, written as SVG text so that no plotting library is needed.
+"""Charts of the comparison of decomposers (decomposer-report), written as SVG text so that no plotting library is
+needed. They show how well models outline and decompose the exams, not how well they answer them.
 
 Each chart is one self-contained .svg file that a browser, GitHub or VS Code's Markdown preview displays, with a
 light and a dark version chosen by the viewer's colour scheme. The colours come from a validated reference palette
@@ -148,7 +149,8 @@ def _short(model: str) -> str:
 
 
 def write_bench_figures(folder: Path, decomposes: list[dict], outlines: list[dict]) -> list[Path]:
-    """Write decompose.svg, cost.svg and outline.svg into folder from the rows of bench-report, and return their
+    """Write decompose.svg, decompose_cost.svg and outline.svg into folder from the rows of decomposer-report, and
+    return their
     paths. Models are ordered by their share over all exams, best first."""
     written = []
     if decomposes:
@@ -173,7 +175,7 @@ def write_bench_figures(folder: Path, decomposes: list[dict], outlines: list[dic
         written.append(path)
         points = [(name, totals[name][2] / totals[name][1] / 1000, totals[name][0] / totals[name][1])
                   for name in names if totals[name][1]]
-        path = folder / "cost.svg"
+        path = folder / "decompose_cost.svg"
         path.write_text(scatter("Decompose: usable exercises against tokens", "all exams; tokens include retries",
                                 points, "thousand tokens written per exercise", "usable exercises"),
                         encoding="utf-8")

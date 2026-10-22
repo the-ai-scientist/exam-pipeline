@@ -5,11 +5,12 @@
     vision      check which models read images
     probe       check whether the server accepts the toolkit's requests (Responses interface, PDFs, JSON schemas)
     view        answers -> view/<model>-run<k>.html, with rendered formulas, for checking answers by hand
-    bench       compare models on outline and decompose: copies of several exams, one thread per model
-    bench-report  score and rank the models of a bench folder -> results/*.csv
+    decomposer-bench   compare models as decomposer (outline and decompose) on copies of several exams, in parallel
+    decomposer-report  score and rank them -> results/*.csv and charts
 
-vision and probe send only generated pictures and PDFs of random numbers, never exam content. bench runs outline and
-decompose, which send the exam with its solutions, so it accepts only models run by CSCS.
+vision and probe send only generated pictures and PDFs of random numbers, never exam content. decomposer-bench runs
+outline and decompose, which send the exam with its solutions, so it accepts only models run by CSCS. It compares how
+well models prepare an exam, not how well they answer it, which is what the benchmark itself measures.
 """
 
 import argparse
@@ -264,8 +265,9 @@ def cmd_view(args: argparse.Namespace) -> None:
     print(f"{shown} answers -> {out}")
 
 
-BENCH_CAVEAT = ("Note: the reference outlines and the reviewed AML items were made by correcting Kimi K2.7 Code's own "
-                "output, so text similarity, and to a lesser extent the outline measures, favour that model. Points "
+BENCH_CAVEAT = ("Comparison of decomposers: how well models outline and decompose the exams, not how well they answer "
+                "them.\nNote: the reference outlines and the reviewed AML items were made by correcting Kimi K2.7 Code's "
+                "own output, so text similarity, and to a lesser extent the outline measures, favour that model. Points "
                 "and pages come from the exam and do not.")
 
 
@@ -351,10 +353,11 @@ def run_bench_model(args: argparse.Namespace, bench: Path, exams: list[str], mod
     return f"{model}: {state} -> logs/{log.name}"
 
 
-def cmd_bench(args: argparse.Namespace) -> None:
-    """Compare models on outline and decompose: copy the exams into one folder, run each model in its own thread
-    (outline from the text; decompose from page images for --models, from the text for --text-models, always with
-    the exam's own checked outline), then score them with bench-report. Running it again continues where it stopped."""
+def cmd_decomposer_bench(args: argparse.Namespace) -> None:
+    """Compare models as decomposer, on outline and decompose: copy the exams into one folder, run each model in its
+    own thread (outline from the text; decompose from page images for --models, from the text for --text-models,
+    always with the exam's own checked outline), then score them with decomposer-report. Running it again continues
+    where it stopped."""
     bench = open_workspace(args.bench, args.fake)
     modes: dict[str, list[bool]] = {}
     for model in args.models:
@@ -382,7 +385,7 @@ def cmd_bench(args: argparse.Namespace) -> None:
         if unknown:
             sys.exit(f"Not on the server: {', '.join(unknown)}. The models command lists the names.")
     exams = [prepare_bench_exam(bench, source, bool(args.models)) for source in sources]
-    # The exams and models of every run, so that bench-report counts what a model never finished as missing.
+    # The exams and models of every run, so that decomposer-report counts what a model never finished as missing.
     plan_file = bench / "bench.json"
     plan = read_json(plan_file) if plan_file.exists() else {"exams": [], "models": {}}
     plan["exams"] += [exam for exam in exams if exam not in plan["exams"]]
@@ -614,7 +617,7 @@ def report_bench(bench: Path) -> None:
     better than one that finished."""
     exams = [folder for folder in bench_folders(bench) if (folder / "outline.txt").exists()]
     if not exams:
-        sys.exit("No exams in this folder. Run bench first.")
+        sys.exit("No exams in this folder. Run decomposer-bench first.")
     plan = read_json(bench / "bench.json") if (bench / "bench.json").exists() else {"exams": [], "models": {}}
     outlines, decomposes, exercises = [], [], []
     unmatched: dict[str, int] = {}
@@ -634,7 +637,7 @@ def report_bench(bench: Path) -> None:
         else:
             (results / f"{name}.csv").unlink(missing_ok=True)  # from an earlier report, it would look current
     charts = figures.write_bench_figures(results, decomposes, outlines)
-    for name in ("decompose.svg", "cost.svg", "outline.svg"):
+    for name in ("decompose.svg", "decompose_cost.svg", "outline.svg"):
         if results / name not in charts:
             (results / name).unlink(missing_ok=True)
     print(BENCH_CAVEAT)
@@ -695,7 +698,7 @@ def report_bench(bench: Path) -> None:
           f"{', '.join(chart.name for chart in charts)}")
 
 
-def cmd_bench_report(args: argparse.Namespace) -> None:
+def cmd_decomposer_report(args: argparse.Namespace) -> None:
     report_bench(open_workspace(args.bench, args.fake))
 
 
@@ -727,9 +730,10 @@ def add_parsers(sub: argparse._SubParsersAction) -> None:
                    help="also show the graders' points and reasons (leave it out to check the answers blind)")
     p.set_defaults(func=cmd_view)
 
-    p = sub.add_parser("bench", help="compare models on outline and decompose: copies of several exams in one "
-                                     "folder, one thread per model, then bench-report (only CSCS-Inference models)")
-    p.add_argument("bench", help="the benchmark folder, in ~/dslab-private")
+    p = sub.add_parser("decomposer-bench", help="compare models as decomposer, on outline and decompose (not on "
+                                                "answering exams): copies of several exams in one folder, one thread "
+                                                "per model, then decomposer-report (only CSCS-Inference models)")
+    p.add_argument("bench", metavar="FOLDER", help="the folder for the comparison, in ~/dslab-private")
     p.add_argument("--exams", nargs="+", required=True, metavar="WORKSPACE",
                    help="exam workspaces, each with extracted.txt and a checked outline.txt, which is the reference; "
                         "an exam's reviewed items.txt, if any, is the reference for its items")
@@ -746,9 +750,10 @@ def add_parsers(sub: argparse._SubParsersAction) -> None:
                    help="rounds over all exams; later rounds request only what is still missing (default: %(default)s)")
     p.add_argument("--no-schema", action="store_true",
                    help="let outline send no JSON schema (response_format), for models that do not accept one")
-    p.set_defaults(func=cmd_bench)
+    p.set_defaults(func=cmd_decomposer_bench)
 
-    p = sub.add_parser("bench-report", help="score and rank the models of a bench folder (numbers only) and write "
+    p = sub.add_parser("decomposer-report", help="score and rank the models of a decomposer-bench folder (numbers "
+                                                 "only) and write "
                                             "results/outline.csv, decompose.csv and decompose_exercises.csv")
-    p.add_argument("bench")
-    p.set_defaults(func=cmd_bench_report)
+    p.add_argument("bench", metavar="FOLDER")
+    p.set_defaults(func=cmd_decomposer_report)
