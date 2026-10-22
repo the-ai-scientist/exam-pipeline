@@ -11,8 +11,8 @@ Each step is a command that works on an exam workspace in ~/dslab-private:
     grade       items.json + answers -> grades/<grader>/<model>/run<k>/<item>.json
     report      grades -> report_items.csv and report_summary.csv
 
-The helper commands models, drafts, vision, probe and view are in tools.py, and the helpers shared by both
-files in common.py. Console output never contains exam text. The points printed by grade and report are
+The helper commands models, drafts, vision, probe and view are in tools.py, the comparison of decomposers
+(decomposer-bench, decomposer-report) in bench.py, and the helpers shared by them in common.py. Console output never contains exam text. The points printed by grade and report are
 results and stay private. The commands are described in docs/steps.md.
 """
 
@@ -24,14 +24,17 @@ import time
 from pathlib import Path
 from typing import cast
 
+import bench
 import exam_items
 import images
 import prompts
 import tools
-from common import (ITEM_START_RE, items_of_exercise, model_list, now, open_workspace, page_count, parse_json,
-                    read_json, require_file, slug, split_pages, strip_fence, strip_thinking, write_csv, write_json)
-from llm import DEFAULT_ENV, LLM, ReplyInfo
+from common import (ITEM_START_RE, draft_folder, is_almost_empty, items_of_exercise, join_pages, model_list, now,
+                    open_workspace, page_count, page_image, parse_json, read_json, require_file, slug, split_pages,
+                    strip_fence, strip_thinking, write_csv, write_json)
+from llm import DEFAULT_ENV, LLM, Message, ReplyInfo
 
+NO_SCHEMA_HELP = "do not send the JSON schema of the reply (response_format), for servers that do not support it"
 TEMPERATURE_HELP = ("sampling temperature; by default none is sent, so the model's recommended settings apply "
                     "(greedy decoding at 0 can make reasoning models loop)")
 
@@ -42,14 +45,14 @@ def cmd_extract(args: argparse.Namespace) -> None:
     workspace = open_workspace(args.workspace, args.fake)
     pdf = Path(args.pdf).expanduser().resolve()
     pages = [page.extract_text() or "" for page in PdfReader(pdf).pages]
-    text = "".join(f"\n===== page {n} =====\n{page}" for n, page in enumerate(pages, 1))
+    text = join_pages(enumerate(pages, 1))
     (workspace / "extracted.txt").write_text(text, encoding="utf-8")
     write_json(workspace / "source.json", {
         "pdf": str(pdf), "sha256": hashlib.sha256(pdf.read_bytes()).hexdigest(),
         "pages": len(pages), "extracted": now(),
     })
     print(f"{len(pages)} pages, {sum(len(page.strip()) for page in pages)} characters -> extracted.txt")
-    sparse = [n for n, page in enumerate(pages, 1) if len(page.strip()) < 50]
+    sparse = [n for n, page in enumerate(pages, 1) if is_almost_empty(page)]
     if sparse:
         print(f"Warning: pages {sparse} have almost no text. Check them in the PDF: blank sheets for extra working "
               "are fine, but scanned images or pictures of text cannot be read by this step.")
@@ -59,7 +62,7 @@ def cmd_extract(args: argparse.Namespace) -> None:
         count = size = 0
         try:
             for number, png_bytes in images.render_pages(pdf, dpi=args.dpi):
-                (folder / f"page_{number:02d}.png").write_bytes(png_bytes)
+                page_image(workspace, number).write_bytes(png_bytes)
                 count, size = count + 1, size + len(png_bytes)
         except ImportError:
             sys.exit("Rendering pages needs pypdfium2. Install it with: python -m pip install pypdfium2")
@@ -85,6 +88,16 @@ def exercise_part(spec: str) -> exam_items.Part:
         raise argparse.ArgumentTypeError(f"expected EXERCISE=FIRST-LAST, for example 2=5-9, or with the exercise's "
                                          f"points 2=5-9:12, not {spec!r}")
     return part
+
+
+def retry_messages(messages: list[Message], reply: str, problems: list[str]) -> list[Message]:
+    """The conversation for another try: the model's own reply and what was wrong with it, so that the next reply can
+    differ (outline and grade)."""
+    return messages + [
+        {"role": "assistant", "content": reply},
+        {"role": "user", "content": "Your reply had these problems: " + "; ".join(problems)
+         + ". Reply again with corrected JSON only."},
+    ]
 
 
 def ask_outline(llm: LLM, args: argparse.Namespace, text: str,
@@ -128,12 +141,7 @@ def ask_outline(llm: LLM, args: argparse.Namespace, text: str,
                 outline, outline_problems = candidate, problems
         if not problems:
             break
-        # As with the grader: show the model its own reply and what was wrong with it, so the next try can differ.
-        messages = messages + [
-            {"role": "assistant", "content": reply},
-            {"role": "user", "content": "Your reply had these problems: " + "; ".join(problems)
-             + ". Reply again with corrected JSON only."},
-        ]
+        messages = retry_messages(messages, reply, problems)
     return outline, (outline_problems if outline is not None else problems), reply, cost
 
 
@@ -149,16 +157,16 @@ def cmd_outline(args: argparse.Namespace) -> None:
     text = extracted.read_text(encoding="utf-8")
     pages = split_pages(text)
     # Pages with almost no text: blank sheets, pages that hold only a figure, or scanned pages.
-    sparse = {n for n, body in pages.items() if len(body.strip()) < 50}
+    sparse = {n for n, body in pages.items() if is_almost_empty(body)}
     if len(sparse) > len(pages) / 2:
         sys.exit(f"Only {len(pages) - len(sparse)} of {len(pages)} pages have text, so the exam is probably scanned, "
                  "and outline reads only the text. Give the exercises to decompose with --part.")
-    start = time.monotonic()
+    started = time.monotonic()
     outline, problems, reply, cost = ask_outline(llm, args, text, len(pages))
     # What the outline cost and whether it succeeded, for comparing decomposers; names and numbers only.
     add_cost(workspace / "outline.json", {
         "model": args.model, "written": outline is not None, "problems": len(problems), **cost,
-        "seconds": time.monotonic() - start, "prompt_version": prompts.PREPARE_PROMPT_VERSION, "created": now(),
+        "seconds": time.monotonic() - started, "prompt_version": prompts.PREPARE_PROMPT_VERSION, "created": now(),
     })
     failed = workspace / "outline.failed.txt"
     if outline is None:
@@ -176,26 +184,31 @@ def cmd_outline(args: argparse.Namespace) -> None:
     for problem in problems:
         print(f"  to fix: {problem}")
     if not problems:
-        exercises = cast(exam_items.Outline, outline)["exercises"]
-        covered = {n for part in exercises for n in range(part["first_page"], part["last_page"] + 1)}
-        start = min(part["first_page"] for part in exercises)
-        end = max(part["last_page"] for part in exercises)
-        # Pages with text before the first exercise, other than the cover: instructions, or a missed exercise.
-        before = [n for n in pages if 1 < n < start and n not in sparse]
-        if before:
-            print(f"Pages {before} have text but come before the first exercise. Check that they hold only "
-                  "instructions and that no exercise is missing.")
-        # Pages with text after the first exercise that no exercise covers: formula sheets, or a missed exercise.
-        loose = [n for n in pages if n > start and n not in covered and n not in sparse]
-        if loose:
-            print(f"Pages {loose} have text but belong to no exercise. Check that no exercise is missing "
-                  "(formula sheets and appendices belong to none).")
-        # The model cannot see what is on a page without text. Decompose reads the page images, so a figure on
-        # such a page is only lost if the page lies outside every exercise's range.
-        silent = [n for n in sorted(sparse) if start < n <= end + 1 and n not in covered]
-        if silent:
-            print(f"Pages {silent} have almost no text and belong to no exercise. If one of them holds a figure or "
-                  "part of an exercise, extend that exercise's range in outline.txt; blank pages can stay out.")
+        report_uncovered_pages(cast(exam_items.Outline, outline)["exercises"], pages, sparse)
+
+
+def report_uncovered_pages(exercises: list[exam_items.Part], pages: dict[int, str], sparse: set[int]) -> None:
+    """Print the pages that a checked outline leaves out and that a person should look at; sparse are the pages
+    with almost no text."""
+    covered = {n for part in exercises for n in range(part["first_page"], part["last_page"] + 1)}
+    start = min(part["first_page"] for part in exercises)
+    end = max(part["last_page"] for part in exercises)
+    # Pages with text before the first exercise, other than the cover: instructions, or a missed exercise.
+    before = [n for n in pages if 1 < n < start and n not in sparse]
+    if before:
+        print(f"Pages {before} have text but come before the first exercise. Check that they hold only "
+              "instructions and that no exercise is missing.")
+    # Pages with text after the first exercise that no exercise covers: formula sheets, or a missed exercise.
+    loose = [n for n in pages if n > start and n not in covered and n not in sparse]
+    if loose:
+        print(f"Pages {loose} have text but belong to no exercise. Check that no exercise is missing "
+              "(formula sheets and appendices belong to none).")
+    # The model cannot see what is on a page without text. Decompose reads the page images, so a figure on
+    # such a page is only lost if the page lies outside every exercise's range.
+    silent = [n for n in sorted(sparse) if start < n <= end + 1 and n not in covered]
+    if silent:
+        print(f"Pages {silent} have almost no text and belong to no exercise. If one of them holds a figure or "
+              "part of an exercise, extend that exercise's range in outline.txt; blank pages can stay out.")
 
 
 def drop_notes(draft: str) -> tuple[str, int]:
@@ -264,9 +277,60 @@ def report_exercise_points(label: str, items_text: str, points: float | None) ->
     if points is None:
         return
     data, _ = exam_items.parse_items_text(items_text)
-    found = sum(item["max_points"] for item in data["items"] if exam_items.is_number(item["max_points"]))
+    found = exam_items.points_of(data["items"])
     if abs(found - points) > 1e-9:
         print(f"exercise {label}: the items add up to {found:g} points, not the exercise's {points:g}")
+
+
+def exercise_message(args: argparse.Namespace, workspace: Path, pages: dict[int, str], label: str, first: int,
+                     last: int) -> str | list[dict]:
+    """The message of one decompose request: the exercise's page images, or its pages of extracted.txt (pages).
+    Exits if a page is missing."""
+    numbers = range(first, last + 1)
+    if args.images:
+        files = [page_image(workspace, n) for n in numbers]
+        absent = [n for n, file in zip(numbers, files) if not file.exists()]
+        if absent:
+            sys.exit(f"exercise {label}: no page images for pages {absent}. Run extract with --images first.")
+        return prompts.exercise_images_user(label, first, last, [images.data_url(f.read_bytes()) for f in files])
+    absent = [n for n in numbers if n not in pages]
+    if absent:
+        sys.exit(f"exercise {label}: pages {absent} are not in extracted.txt")
+    return prompts.exercise_user(label, first, last, join_pages((n, pages[n]) for n in numbers))
+
+
+def request_exercise(llm: LLM, args: argparse.Namespace, user: str | list[dict], label: str, first: int,
+                     last: int) -> tuple[str, str, bool, dict]:
+    """Ask for one exercise's draft until a reply contains its items, for up to --attempts requests. Returns the
+    items as text (empty if none came), the last complete reply, whether any reply arrived complete, and what all
+    requests cost. A reply that ended by itself without items is cheap to ask again; one cut off at the token
+    limit is not, since a second one would cost as much for probably the same result. A reply that stopped early,
+    such as an IncompleteReply, is never kept."""
+    items_text, reply, answered = "", "", False
+    started = time.monotonic()
+    cost: dict = {"requests": 0, "completion_tokens": 0, "reasoning_chars": 0, "finish_reason": None}
+    for attempt in range(1, args.attempts + 1):
+        cost["requests"] = attempt
+        try:
+            draft, summary, reply, info = ask_decomposer(llm, args, user, label)
+        except Exception as error:
+            print(f"exercise {label} (pages {first}-{last}): request failed ({type(error).__name__}: {error})")
+            if attempt < args.attempts:
+                print(f"exercise {label}: asking again")
+            continue
+        answered = True
+        cost["completion_tokens"] += info["usage"].get("completion_tokens") or 0
+        cost["reasoning_chars"] += info["reasoning_chars"]
+        cost["finish_reason"] = info["finish_reason"]
+        print(f"exercise {label} (pages {first}-{last}): {summary}")
+        items_text, ignored = items_of_exercise(draft, label)
+        if ignored:
+            print(f"exercise {label}: left out items {', '.join(ignored)}, which belong to other exercises")
+        if items_text or info["finish_reason"] == "length" or attempt == args.attempts:
+            break
+        print(f"exercise {label}: no items in the reply, asking again")
+    cost["seconds"] = time.monotonic() - started
+    return items_text, reply, answered, cost
 
 
 def decompose_by_exercise(llm: LLM, args: argparse.Namespace, workspace: Path, parts: list[exam_items.Part],
@@ -280,7 +344,7 @@ def decompose_by_exercise(llm: LLM, args: argparse.Namespace, workspace: Path, p
         extracted = workspace / "extracted.txt"
         require_file(extracted, "Run extract first.")
         pages = split_pages(extracted.read_text(encoding="utf-8"))
-    folder = workspace / "draft_parts" / (slug(args.model) + ("-images" if args.images else ""))
+    folder = draft_folder(workspace, args.model, args.images)
     drafts, missing = [], []
     for part in parts:
         label, first, last = part["label"], part["first_page"], part["last_page"]
@@ -303,54 +367,14 @@ def decompose_by_exercise(llm: LLM, args: argparse.Namespace, workspace: Path, p
             drafts.append(items_text)
             report_exercise_points(label, items_text, part["points"])
             continue
-        numbers = range(first, last + 1)
-        if args.images:
-            files = [workspace / "pages" / f"page_{n:02d}.png" for n in numbers]
-            absent = [n for n, file in zip(numbers, files) if not file.exists()]
-            if absent:
-                sys.exit(f"exercise {label}: no page images for pages {absent}. Run extract with --images first.")
-            user = prompts.exercise_images_user(label, first, last, [images.data_url(f.read_bytes()) for f in files])
-        else:
-            absent = [n for n in numbers if n not in pages]
-            if absent:
-                sys.exit(f"exercise {label}: pages {absent} are not in extracted.txt")
-            part_text = "".join(f"\n===== page {n} =====\n{pages[n]}" for n in numbers)
-            user = prompts.exercise_user(label, first, last, part_text)
+        user = exercise_message(args, workspace, pages, label, first, last)
         folder.mkdir(parents=True, exist_ok=True)
-        items_text, reply, answered = "", "", False
-        start, requests, tokens, reasoning = time.monotonic(), 0, 0, 0
-        info: ReplyInfo = {"usage": {}, "finish_reason": None, "reasoning_chars": 0}
-        for attempt in range(1, args.attempts + 1):
-            requests = attempt
-            try:
-                draft, summary, reply, info = ask_decomposer(llm, args, user, label)
-            except Exception as error:  # such as IncompleteReply: a fragment is never saved as a draft
-                print(f"exercise {label} (pages {first}-{last}): request failed ({type(error).__name__}: {error})")
-                if attempt < args.attempts:
-                    print(f"exercise {label}: asking again")
-                continue
-            finish = info["finish_reason"]
-            tokens += info["usage"].get("completion_tokens") or 0
-            reasoning += info["reasoning_chars"]
-            answered = True  # a complete reply, possibly without items, which is kept for diagnosis below
-            print(f"exercise {label} (pages {first}-{last}): {summary}")
-            items_text, ignored = items_of_exercise(draft, label)
-            if ignored:
-                print(f"exercise {label}: left out items {', '.join(ignored)}, which belong to other exercises")
-            # A reply that ended by itself without items is cheap to ask again; one cut off at the token
-            # limit would cost as much again for probably the same result.
-            if items_text or finish == "length" or attempt == args.attempts:
-                break
-            print(f"exercise {label}: no items in the reply, asking again")
+        items_text, reply, answered, cost = request_exercise(llm, args, user, label, first, last)
         # What this exercise cost in this run, for comparing decomposers: every request, also when none gave
         # a draft, so that a model that often fails does not look cheap.
-        add_cost(cost_file, {
-            "model": args.model, "images": args.images, "first_page": first, "last_page": last,
-            "saved": bool(items_text), "requests": requests, "seconds": time.monotonic() - start,
-            "completion_tokens": tokens, "reasoning_chars": reasoning,
-            "finish_reason": info["finish_reason"] if answered else None,
-            "prompt_version": prompts.PREPARE_PROMPT_VERSION, "created": now(),
-        })
+        add_cost(cost_file, {"model": args.model, "images": args.images, "first_page": first, "last_page": last,
+                             "saved": bool(items_text), **cost, "prompt_version": prompts.PREPARE_PROMPT_VERSION,
+                             "created": now()})
         if not items_text:
             missing.append(label)
             if not answered:
@@ -391,7 +415,7 @@ def cmd_decompose(args: argparse.Namespace) -> None:
     out.write_text(content, encoding="utf-8")
     data, problems = exam_items.parse_items_text(content)  # same text as the file, so line numbers match check
     problems += exam_items.check_items(data)
-    total = sum(item["max_points"] for item in data["items"] if exam_items.is_number(item["max_points"]))
+    total = exam_items.points_of(data["items"])
     print(f"{len(data['items'])} items, {total:g} points -> {out.name}")
     for problem in problems:
         print(f"  to fix: {problem}")
@@ -489,12 +513,7 @@ def ask_grader(llm: LLM, args: argparse.Namespace, item: exam_items.Item,
             problems = [f"reply does not have the expected structure ({type(error).__name__})"]
         if not problems:  # check_grade accepted the reply, so it has the shape of Grade
             return cast(exam_items.Grade, grade), [], attempt, info
-        # Show the grader its own reply and what was wrong with it, so the next try can differ.
-        messages = messages + [
-            {"role": "assistant", "content": reply},
-            {"role": "user", "content": "Your reply had these problems: " + "; ".join(problems)
-             + ". Reply again with corrected JSON only."},
-        ]
+        messages = retry_messages(messages, reply, problems)
     return None, problems, args.attempts, info
 
 
@@ -604,7 +623,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--attempts", type=int, default=3,
                    help="requests until the outline passes its checks (default: %(default)s)")
     p.add_argument("--no-schema", action="store_true",
-                   help="do not send the JSON schema of the reply (response_format), for servers that do not support it")
+                   help=NO_SCHEMA_HELP)
     p.add_argument("--force", action="store_true", help="replace an existing outline.txt")
     p.set_defaults(func=cmd_outline)
 
@@ -656,7 +675,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--max-tokens", type=int, default=16000,
                    help="token limit per request, including the grader's reasoning (default: %(default)s)")
     p.add_argument("--no-schema", action="store_true",
-                   help="do not send the JSON schema of the reply (response_format), for servers that do not support it")
+                   help=NO_SCHEMA_HELP)
     p.add_argument("--solvers", type=model_list,
                    help="grade only the answers of these models (comma-separated), for example to let a second "
                         "grader check one model")
@@ -667,6 +686,7 @@ def main(argv: list[str] | None = None) -> None:
     p.set_defaults(func=cmd_report)
 
     tools.add_parsers(sub)
+    bench.add_parsers(sub)
 
     args = parser.parse_args(argv)
     args.func(args)

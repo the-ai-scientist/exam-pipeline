@@ -73,6 +73,11 @@ def is_number(value: object) -> TypeGuard[float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+def points_of(items: list[Item]) -> float:
+    """The points of the items together, leaving out a max_points that is not a number yet."""
+    return sum(item["max_points"] for item in items if is_number(item["max_points"]))
+
+
 def _number(text: str) -> float | None:
     """The number in the text, as an int if it is whole (so that it prints as 3, not 3.0), or None."""
     try:
@@ -181,7 +186,7 @@ def check_items(data: dict) -> list[str]:
                 problems.append(f"{where}: characters from another writing system ({', '.join(scripts)}) in the "
                                 f"{name}, probably a generation glitch")
     total = data["total_points"]
-    item_sum = sum(item["max_points"] for item in items if is_number(item["max_points"]))
+    item_sum = points_of(items)
     if total is None:
         problems.append("total_points is missing: add the exam's total from its cover page, so that a missing "
                         "item or rubric step shows up as a difference")

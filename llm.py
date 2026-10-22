@@ -18,9 +18,6 @@ DEFAULT_ENV = Path.home() / "dslab-private" / ".env"
 FIXTURES = Path(__file__).resolve().parent / "examples" / "synthetic_exam"
 BASE_URL_VAR = "API_BASE_URL"
 KEY_VAR = "SWISSAI_RESEARCH_API_KEY"
-RENAMED = {  # names used until 11 October 2026
-    "OPENAI_BASE_URL": BASE_URL_VAR, "OPENAI_API_KEY": KEY_VAR, "OPENAI_TIMEOUT_SECONDS": "API_TIMEOUT_SECONDS",
-}
 LOCAL_HOSTS = ("localhost", "127.0.0.1")
 CSCS_PREFIX = "CSCS-Inference/"  # models run by CSCS itself, the only ones that may receive official solutions
 
@@ -55,9 +52,6 @@ class LLM:
         if not env_path.is_file():
             raise SystemExit(f"No .env file at {env_path}. Create it from env.example.")
         env = dotenv_values(env_path)
-        old = [f"{name} to {new}" for name, new in RENAMED.items() if name in env]
-        if old:
-            raise SystemExit(f"{env_path} uses old variable names. Rename {' and '.join(old)} (see env.example).")
         base_url = env.get(BASE_URL_VAR)
         if not base_url:
             raise SystemExit(f"{BASE_URL_VAR} missing in {env_path}.")

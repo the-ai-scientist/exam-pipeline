@@ -148,53 +148,48 @@ def _short(model: str) -> str:
     return model.split("_", 1)[-1]
 
 
-def write_bench_figures(folder: Path, decomposes: list[dict], outlines: list[dict]) -> list[Path]:
-    """Write decompose.svg, decompose_cost.svg and outline.svg into folder from the rows of decomposer-report, and
-    return their
-    paths. Models are ordered by their share over all exams, best first."""
+def _row_name(entry: dict) -> str:
+    return f"{_short(entry['model'])} ({entry['mode']})"
+
+
+def write_bench_figures(folder: Path, decomposes: list[dict], decomposers: list[dict], outlines: list[dict],
+                        outliners: list[dict]) -> list[Path]:
+    """Write decompose.svg, decompose_cost.svg and outline.svg into folder and return their paths. decomposes and
+    outlines are decomposer-report's rows per exam, decomposers and outliners its rankings, which give the order of
+    the models and their mean share per exam."""
     written = []
     if decomposes:
         exams = sorted({row["exam"] for row in decomposes})
-        totals: dict[str, list[float]] = {}
-        cells: dict[tuple[str, str], tuple[float | None, str]] = {}
-        for row in decomposes:
-            name = f"{_short(row['model'])} ({row['mode']})"
-            total = totals.setdefault(name, [0, 0, 0])
-            total[0] += row["usable"]
-            total[1] += row["exercises"]
-            total[2] += row["tokens"]
-            cells[name, row["exam"]] = (row["usable"] / row["exercises"] if row["exercises"] else None,
-                                        f"{row['usable']}/{row['exercises']}")
-        names = sorted(totals, key=lambda n: -(totals[n][0] / totals[n][1] if totals[n][1] else 0))
-        for name in names:
-            usable, exercises, _ = totals[name]
-            cells[name, "all exams"] = (usable / exercises if exercises else None, f"{usable:g}/{exercises:g}")
+        cells: dict[tuple[str, str], tuple[float | None, str]] = {
+            (_row_name(row), row["exam"]): (row["usable"] / row["exercises"] if row["exercises"] else None,
+                                            f"{row['usable']}/{row['exercises']}") for row in decomposes}
+        for entry in decomposers:
+            cells[_row_name(entry), "mean"] = (entry["mean_share"], f"{entry['mean_share']:.0%}")
+        names = [_row_name(entry) for entry in decomposers]
         path = folder / "decompose.svg"
         path.write_text(heatmap("Decompose: usable exercises", "drafted, not cut off, points as in the outline, "
-                                "no format problems", names, exams + ["all exams"], cells), encoding="utf-8")
+                                "no format problems; mean of the exams' shares", names, exams + ["mean"], cells),
+                        encoding="utf-8")
         written.append(path)
-        points = [(name, totals[name][2] / totals[name][1] / 1000, totals[name][0] / totals[name][1])
-                  for name in names if totals[name][1]]
+        points = [(_row_name(entry), entry["tokens"] / entry["exercises"] / 1000, entry["mean_share"])
+                  for entry in decomposers if entry["exercises"]]
         path = folder / "decompose_cost.svg"
         path.write_text(scatter("Decompose: usable exercises against tokens", "all exams; tokens include retries",
-                                points, "thousand tokens written per exercise", "usable exercises"),
+                                points, "thousand tokens written per exercise", "usable exercises, mean per exam"),
                         encoding="utf-8")
         written.append(path)
     if outlines:
         exams = sorted({row["exam"] for row in outlines})
-        shares: dict[str, list[float]] = {}
         cells = {}
         for row in outlines:
-            name = _short(row["model"])
             share = row["usable"] if row["usable"] != "" else 0.0
-            shares.setdefault(name, []).append(share)
-            cells[name, row["exam"]] = ((share, f"{share:.0%}") if row["written"] == "yes" else (None, "none"))
-        names = sorted(shares, key=lambda n: -sum(shares[n]) / len(shares[n]))
-        for name in names:
-            mean = sum(shares[name]) / len(shares[name])
-            cells[name, "mean"] = (mean, f"{mean:.0%}")
+            cells[_short(row["model"]), row["exam"]] = ((share, f"{share:.0%}") if row["written"] == "yes"
+                                                        else (None, "none"))
+        for entry in outliners:
+            cells[_short(entry["model"]), "mean"] = (entry["mean_share"], f"{entry['mean_share']:.0%}")
         path = folder / "outline.svg"
         path.write_text(heatmap("Outline: usable lines", "share of the reference's exercises found with covering "
-                                "pages and the same points", names, exams + ["mean"], cells), encoding="utf-8")
+                                "pages and the same points", [_short(entry["model"]) for entry in outliners],
+                                exams + ["mean"], cells), encoding="utf-8")
         written.append(path)
     return written

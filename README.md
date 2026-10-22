@@ -137,12 +137,12 @@ Between `outline` and `decompose`, the page ranges in `outline.txt` are compared
 
 ```
 pipeline.py               the main steps, one cmd_<command> function each, and the command line
-tools.py                  the helper commands models, drafts, vision, probe, view, decomposer-bench and
-                          decomposer-report
-common.py                 helpers shared by both: workspace, JSON and CSV files, cleaning up model replies
-exam_items.py             outline and item formats and their checks, the question-only view, the grade schema
-                          and its check, the outline schema,
-                          and the shape of each data file as a TypedDict
+tools.py                  the helper commands models, drafts, vision, probe and view
+bench.py                  the comparison of decomposers: decomposer-bench and decomposer-report
+common.py                 helpers shared by these: workspace, file names, JSON and CSV files, cleaning up
+                          model replies
+exam_items.py             outline and item formats and their checks, the question-only view, the outline and
+                          grade schemas and the check of a grade, and the shape of each data file as a TypedDict
 prompts.py                instructions for the decomposer, the models under test and the grader
 llm.py                    connection to the server, and fake models for the tests
 images.py                 page rendering, and the generated pictures and PDFs for vision and probe

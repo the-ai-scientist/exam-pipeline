@@ -2,7 +2,7 @@
 
 This document describes the commands of `pipeline.py` in detail. The [README](../README.md) gives the overview and the reasons behind the main choices.
 
-Each step is a command that works on an exam workspace, a folder in `~/dslab-private`. The steps communicate only through files in that folder, so the pipeline can be stopped after any step, a file checked or corrected, and the next step run. Steps that make one request per item skip the items whose output file already exists, so an interrupted run continues where it stopped when the same command is run again, and deleting an output file is the way to request it again. The code of each command is the function `cmd_<command>`: the main steps are in [`pipeline.py`](../pipeline.py), the helper commands in [`tools.py`](../tools.py), and the helpers both use in [`common.py`](../common.py).
+Each step is a command that works on an exam workspace, a folder in `~/dslab-private`. The steps communicate only through files in that folder, so the pipeline can be stopped after any step, a file checked or corrected, and the next step run. Steps that make one request per item skip the items whose output file already exists, so an interrupted run continues where it stopped when the same command is run again, and deleting an output file is the way to request it again. The code of each command is the function `cmd_<command>`: the main steps are in [`pipeline.py`](../pipeline.py), the helper commands in [`tools.py`](../tools.py), the comparison of decomposers in [`bench.py`](../bench.py), and the helpers they share in [`common.py`](../common.py).
 
 ## Code map
 
@@ -59,7 +59,7 @@ grades/<grader>/<model>/run<k>/<item>.json (GradeFile)
 report_items.csv, report_summary.csv
 ```
 
-All model requests go through `LLM.chat` in [`llm.py`](../llm.py), which reads the server address and the key from the `.env` file and receives the reply as a stream. The instructions for the three roles are in [`prompts.py`](../prompts.py), and the item format, its checks and the check of the grader's replies are in [`exam_items.py`](../exam_items.py). The helper commands in `tools.py` are not part of this sequence: `models`, `vision` and `probe` test the server and the models with generated images and PDFs, `drafts` compares the exercise drafts of two models, `view` writes the answers of one model as a web page for grading by hand, and `decomposer-bench` and `decomposer-report` compare models in the decomposer's role, on `outline` and `decompose` (see [Comparing decomposers](#comparing-decomposers)).
+All model requests go through `LLM.chat` in [`llm.py`](../llm.py), which reads the server address and the key from the `.env` file and receives the reply as a stream. The instructions for the three roles are in [`prompts.py`](../prompts.py), and the item format, its checks and the check of the grader's replies are in [`exam_items.py`](../exam_items.py). The helper commands in `tools.py` and `bench.py` are not part of this sequence: `models`, `vision` and `probe` test the server and the models with generated images and PDFs, `drafts` compares the exercise drafts of two models, `view` writes the answers of one model as a web page for grading by hand, and `decomposer-bench` and `decomposer-report` compare models in the decomposer's role, on `outline` and `decompose` (see [Comparing decomposers](#comparing-decomposers)).
 
 ## Workspace
 

@@ -7,13 +7,34 @@ import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 import exam_items
 
 SYNCED_FOLDERS = [Path.home() / "Documents", Path.home() / "Desktop"]
 ITEM_START_RE = re.compile(r"^=== item ", re.MULTILINE | re.IGNORECASE)
 PAGE_RE = re.compile(r"^===== page (\d+) =====$", re.MULTILINE)  # page markers written by extract
+IMAGES_SUFFIX = "-images"  # ends the draft folder of a model that decomposed from page images
+ALMOST_EMPTY = 50  # a page with fewer characters of text is blank, holds only a picture, or is scanned
+
+
+def join_pages(pages: Iterable[tuple[int, str]]) -> str:
+    """The text of the (number, text) pages, each after a marker line, as extract writes it and split_pages reads it."""
+    return "".join(f"\n===== page {number} =====\n{text}" for number, text in pages)
+
+
+def is_almost_empty(page_text: str) -> bool:
+    return len(page_text.strip()) < ALMOST_EMPTY
+
+
+def page_image(workspace: Path, number: int) -> Path:
+    """The image of a page, as extract --images renders it."""
+    return workspace / "pages" / f"page_{number:02d}.png"
+
+
+def draft_folder(workspace: Path, model: str, images: bool) -> Path:
+    """Where decompose keeps one model's exercise drafts: draft_parts/<model>, or <model>-images from page images."""
+    return workspace / "draft_parts" / (slug(model) + (IMAGES_SUFFIX if images else ""))
 
 
 def split_pages(text: str) -> dict[int, str]:
