@@ -12,8 +12,9 @@ Each step is a command that works on an exam workspace in ~/dslab-private:
     report      grades -> report_items.csv and report_summary.csv
 
 The helper commands models, drafts, vision, probe and view are in tools.py, the comparison of decomposers
-(decomposer-bench, decomposer-report) in bench.py, and the helpers shared by them in common.py. Console output never contains exam text. The points printed by grade and report are
-results and stay private. The commands are described in docs/steps.md.
+(decomposer-bench, decomposer-report) in bench.py, and the helpers shared by them in common.py. Console output
+never contains exam text. The points printed by grade and report are results and stay private. The commands are
+described in docs/steps.md.
 """
 
 import argparse
@@ -282,6 +283,14 @@ def report_exercise_points(label: str, items_text: str, points: float | None) ->
         print(f"exercise {label}: the items add up to {found:g} points, not the exercise's {points:g}")
 
 
+def exercise_items(draft: str, label: str) -> str:
+    """The items of the exercise in a draft, as text, reporting the IDs of other exercises' items that it leaves out."""
+    items_text, ignored = items_of_exercise(draft, label)
+    if ignored:
+        print(f"exercise {label}: left out items {', '.join(ignored)}, which belong to other exercises")
+    return items_text
+
+
 def exercise_message(args: argparse.Namespace, workspace: Path, pages: dict[int, str], label: str, first: int,
                      last: int) -> str | list[dict]:
     """The message of one decompose request: the exercise's page images, or its pages of extracted.txt (pages).
@@ -323,9 +332,7 @@ def request_exercise(llm: LLM, args: argparse.Namespace, user: str | list[dict],
         cost["reasoning_chars"] += info["reasoning_chars"]
         cost["finish_reason"] = info["finish_reason"]
         print(f"exercise {label} (pages {first}-{last}): {summary}")
-        items_text, ignored = items_of_exercise(draft, label)
-        if ignored:
-            print(f"exercise {label}: left out items {', '.join(ignored)}, which belong to other exercises")
+        items_text = exercise_items(draft, label)
         if items_text or info["finish_reason"] == "length" or attempt == args.attempts:
             break
         print(f"exercise {label}: no items in the reply, asking again")
@@ -361,9 +368,7 @@ def decompose_by_exercise(llm: LLM, args: argparse.Namespace, workspace: Path, p
             cost_file.unlink()
         if part_file.exists():
             print(f"exercise {label}: reusing {part_file.relative_to(workspace)} (delete it to request it again)")
-            items_text, ignored = items_of_exercise(part_file.read_text(encoding="utf-8"), label)
-            if ignored:
-                print(f"exercise {label}: left out items {', '.join(ignored)}, which belong to other exercises")
+            items_text = exercise_items(part_file.read_text(encoding="utf-8"), label)
             drafts.append(items_text)
             report_exercise_points(label, items_text, part["points"])
             continue
@@ -524,15 +529,18 @@ def cmd_grade(args: argparse.Namespace) -> None:
     llm = LLM(args.env, args.fake)
     llm.require_cscs(args.model)
     done = skipped = failed = 0
+    solvers = {slug(model) for model in args.solvers or []}
     for path in sorted((workspace / "answers").glob("*/run*/*.json")):
-        answer: exam_items.AnswerFile = read_json(path)
-        if args.solvers and answer["model"] not in args.solvers:
-            continue  # before counting existing grades, so that other models' grades are not counted
+        # By the answer's folder, which solve names after the model, before existing grades are counted, so that
+        # other models' grades are not counted and their answers not even read.
+        if solvers and path.relative_to(workspace / "answers").parts[0] not in solvers:
+            continue
         # Filed by grader first, so that a second grader's grades of the same answers can sit next to them.
         out = workspace / "grades" / slug(args.model) / path.relative_to(workspace / "answers")
         if out.exists():
             skipped += 1
             continue
+        answer: exam_items.AnswerFile = read_json(path)
         label = f"{answer['model']} run{answer['run']} {answer['item_id']}"
         item = items.get(answer["item_id"])
         if item is None:

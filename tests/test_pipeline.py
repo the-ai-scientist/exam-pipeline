@@ -899,6 +899,20 @@ class DecomposeSteps(WorkspaceTest):
             cost = json.loads((workspace / "draft_parts" / "fake_reader" / "exercise_1.json").read_text())
             self.assertEqual((cost["requests"], cost["runs"]), (4, 2))
 
+    def test_cost_record_adds_up_the_attempts_of_one_run(self):
+        first = ("no items here", {"usage": {"completion_tokens": 5}, "finish_reason": "stop", "reasoning_chars": 7})
+        second = (llm._fake_reply("fake/reader", "decompose", {"exercise": "1"}),
+                  {"usage": {"completion_tokens": 11}, "finish_reason": "stop", "reasoning_chars": 3})
+        replies = iter([first, second])
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(pipeline.LLM, "chat", side_effect=lambda *a, **k: next(replies)):
+            workspace = self.extracted_workspace(tmp)
+            self.run_pipeline("decompose", str(workspace), "--model", "fake/reader", "--parts-only", "--part", "1=1")
+            cost = json.loads((workspace / "draft_parts" / "fake_reader" / "exercise_1.json").read_text())
+            self.assertEqual((cost["requests"], cost["completion_tokens"], cost["reasoning_chars"], cost["saved"]),
+                             (2, 16, 10, True))
+            self.assertEqual(cost["prompt_version"], prompts.PREPARE_PROMPT_VERSION)
+
     def test_draft_from_other_pages_is_requested_again(self):
         with tempfile.TemporaryDirectory() as tmp:
             workspace = self.extracted_workspace(tmp)
@@ -1173,6 +1187,17 @@ class DecomposerBench(WorkspaceTest):
             (bench / "bench.json").write_text(json.dumps({"exams": ["synthetic"], "models": {"fake/one": ["images"]}}))
             self.assertEqual(decomposer_bench.read_bench_plan(bench), {"synthetic": {"fake/one": ["images"]}})
 
+    def test_ranking_counts_each_exam_once(self):
+        # Model a: all of a one-exercise exam and none of a ten-exercise one; b: half of each. Pooled over all
+        # exercises b would lead (5/12 against 1/11), but per exam a does (mean 0.5 against 0.45).
+        rows = [{"exam": exam, "model": model, "mode": "images", "exercises": n, "usable": usable, "drafted": n,
+                 "tokens": 0, "minutes": 0.0}
+                for model, exam, n, usable in (("a", "small", 1, 1), ("a", "large", 10, 0),
+                                               ("b", "small", 2, 1), ("b", "large", 10, 4))]
+        ranking = decomposer_bench.rank_decomposers(rows)
+        self.assertEqual([(entry["model"], entry["mean_share"]) for entry in ranking], [("a", 0.5), ("b", 0.45)])
+        self.assertEqual(decomposer_bench.rank_decomposers([]), [])
+
     def test_reference_items_go_to_the_longest_matching_exercise(self):
         block = ("=== item {} ===\nmax_points: 1\ntype: explanation\nneeds_review: no\n--- question ---\nq\n"
                  "--- solution ---\ns\n--- rubric ---\n1 | r\n")
@@ -1197,7 +1222,8 @@ class DecomposerBench(WorkspaceTest):
             second = Path(tmp) / "other" / "synthetic"
             shutil.copytree(first, second)
             with redirect_stdout(StringIO()), self.assertRaises(SystemExit) as caught:
-                pipeline.main(["--fake", "decomposer-bench", str(Path(tmp) / "decomposer-bench"), "--exams", str(first), str(second),
+                pipeline.main(["--fake", "decomposer-bench", str(Path(tmp) / "decomposer-bench"),
+                               "--exams", str(first), str(second),
                                "--models", "fake/reader"])
             self.assertIn("the names must differ", str(caught.exception.code))
 
@@ -1208,7 +1234,8 @@ class DecomposerBench(WorkspaceTest):
                 if outline:
                     (exam / "outline.txt").write_text(outline, encoding="utf-8")
                 with redirect_stdout(StringIO()), self.assertRaises(SystemExit) as caught:
-                    pipeline.main(["--fake", "decomposer-bench", str(bench), "--exams", str(exam), "--text-models", "fake/x"])
+                    pipeline.main(["--fake", "decomposer-bench", str(bench), "--exams", str(exam),
+                                   "--text-models", "fake/x"])
                 self.assertIn(expected, str(caught.exception.code))
             self.assertFalse((bench / "logs").exists())
 

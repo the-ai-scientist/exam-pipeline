@@ -22,17 +22,17 @@ from pathlib import Path
 
 import exam_items
 import figures
-from common import (IMAGES_SUFFIX, draft_folder, model_list, now, open_workspace, page_count, page_image, read_json, slug, write_csv,
-                    write_json)
-from llm import CSCS_PREFIX, LLM
+from common import (IMAGES_SUFFIX, draft_folder, model_list, now, open_workspace, page_count, page_image, read_json,
+                    slug, write_csv, write_json)
+from llm import CSCS_PREFIX, LLM, is_cscs
 
 PIPELINE = Path(__file__).resolve().parent / "pipeline.py"
 
 
 BENCH_CAVEAT = ("Comparison of decomposers: how well models outline and decompose the exams, not how well they answer "
-                "them.\nNote: the reference outlines and the reviewed AML items were made by correcting Kimi K2.7 Code's "
-                "own output, so text similarity, and to a lesser extent the outline measures, favour that model. Points "
-                "and pages come from the exam and do not.")
+                "them.\nNote: labels, points, totals, usable exercises and agreement come from the exam. Page ranges "
+                "where exercises share a page, rubric steps, item IDs and wording follow the references, which were "
+                "made by correcting Kimi K2.7 Code's output, so they favour that model (see docs/steps.md).")
 
 
 def prepare_bench_exam(bench: Path, source: Path, needs_pages: bool) -> str:
@@ -133,7 +133,7 @@ def cmd_decomposer_bench(args: argparse.Namespace) -> None:
     if not modes:
         sys.exit("Give the models to compare with --models (page images), --text-models (extracted text) and/or "
                  "--outline-models (outline only).")
-    others = [model for model in modes if not model.startswith(CSCS_PREFIX)]
+    others = [model for model in modes if not is_cscs(model)]  # stricter than the steps: no local models either
     if others and not args.fake:
         sys.exit(f"outline and decompose send the official solutions, which only models run by CSCS may receive: "
                  f"{', '.join(others)} refused")
@@ -293,8 +293,8 @@ def bench_decompose_rows(exam_dir: Path, planned: list[str]) -> tuple[list[dict]
     if (exam_dir / "reference.txt").exists():
         ref_items, unmatched = reference_by_exercise((exam_dir / "reference.txt").read_text(encoding="utf-8"),
                                                      [part["label"] for part in parts])
-    folders = sorted(set(bench_folders(exam_dir / "draft_parts")) | {exam_dir / "draft_parts" / name for name in planned},
-                     key=lambda path: path.name)
+    folders = set(bench_folders(exam_dir / "draft_parts")) | {exam_dir / "draft_parts" / name for name in planned}
+    folders = sorted(folders, key=lambda path: path.name)
     drafts: dict[Path, dict[str, tuple[list[exam_items.Item], int] | None]] = {}
     for folder in folders:
         drafts[folder] = {}
@@ -475,8 +475,9 @@ def report_bench(bench: Path) -> None:
         print_table(rows, columns + [("tokens", "tokens"), ("minutes", "min"), ("extra_requests", "retries")])
 
     print("\nDecompose, all exams, ranked by the mean share of usable exercises per exam:")
-    print_table(decomposers, [("model", "model"), ("mode", "mode"), ("mean_share", "per exam"), ("usable", "usable"),
-                              ("exercises", "of"), ("drafted", "drafted"), ("tokens", "tokens"), ("minutes", "min")])
+    print_table(decomposers, [("model", "model"), ("mode", "mode"), ("mean_share", "per exam"), ("exams", "exams"),
+                              ("usable", "usable"), ("exercises", "of"), ("drafted", "drafted"), ("tokens", "tokens"),
+                              ("minutes", "min")])
     print("\nOutline, all exams, ranked by the mean share of usable lines per exam (right exercise, pages covering, "
           "points):")
     print_table(outliners, [("model", "model"), ("mean_share", "usable"), ("written", "written"), ("exams", "of exams"),
@@ -505,7 +506,8 @@ def add_parsers(sub: argparse._SubParsersAction) -> None:
     p.add_argument("--outline-models", type=model_list, default=[],
                    help="comma-separated models that only outline the exams (one request per exam), for models too "
                         "slow to decompose them all")
-    p.add_argument("--attempts", type=int, default=3, help="requests per outline and per exercise (default: %(default)s)")
+    p.add_argument("--attempts", type=int, default=3,
+                   help="requests per outline and per exercise (default: %(default)s)")
     p.add_argument("--max-tokens", type=int, default=16000, help="token limit per exercise (default: %(default)s)")
     p.add_argument("--passes", type=int, default=2,
                    help="rounds over all exams; later rounds request only what is still missing (default: %(default)s)")

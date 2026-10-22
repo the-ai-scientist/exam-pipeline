@@ -20,7 +20,7 @@ from html import escape
 import exam_items
 import images
 from common import items_of_exercise, model_list, open_workspace, read_json, require_file, slug, strip_thinking
-from llm import CSCS_PREFIX, LLM, IncompleteReply
+from llm import LLM, IncompleteReply, is_cscs
 
 
 def cmd_models(args: argparse.Namespace) -> None:
@@ -104,7 +104,7 @@ def cmd_vision(args: argparse.Namespace) -> None:
     """Check which models can read images, using generated pictures of random numbers (no exam content)."""
     llm = LLM(args.env, args.fake)
     available = llm.list_models()
-    models = args.models or [m for m in available if m.startswith(CSCS_PREFIX)] or available
+    models = args.models or [m for m in available if is_cscs(m)] or available
     for model in models:
         if not args.detailed:
             number = random.randint(1000, 9999)
@@ -168,7 +168,7 @@ def cmd_probe(args: argparse.Namespace) -> None:
     """Check whether the server accepts what the toolkit's scorer sends, with generated requests (no exam content)."""
     llm = LLM(args.env, args.fake)
     available = llm.list_models()
-    models = args.models or [m for m in available if m.startswith(CSCS_PREFIX)] or available
+    models = args.models or [m for m in available if is_cscs(m)] or available
     for model in models:
         number = random.randint(1000, 9999)
         for name, interface, content, response_format in probe_requests(number):

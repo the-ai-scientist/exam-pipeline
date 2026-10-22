@@ -27,6 +27,11 @@ CSCS_PREFIX = "CSCS-Inference/"  # models run by CSCS itself, the only ones that
 Message = Any
 
 
+def is_cscs(model: str) -> bool:
+    """True for a model run by CSCS itself, the only kind that may receive official solutions on the server."""
+    return model.startswith(CSCS_PREFIX)
+
+
 class IncompleteReply(Exception):
     """The stream ended without a finish reason: the server or the connection stopped the reply before the model
     was done, so its text is a fragment that must not be used. Callers treat it like any failed request."""
@@ -42,7 +47,7 @@ class ReplyInfo(TypedDict):
 class LLM:
     def __init__(self, env_path: str | Path = DEFAULT_ENV, fake: bool = False) -> None:
         self.fake = fake
-        self.local = False  # True for a server on this Mac, such as Ollama
+        self.local = False  # True for a server on localhost, such as Ollama on this Mac
         if fake:
             return
         from dotenv import dotenv_values
@@ -66,8 +71,9 @@ class LLM:
 
     def require_cscs(self, model: str) -> None:
         """Exit unless the model may receive the official solutions, which outline, decompose and grade send: a
-        model run by CSCS, a model on this Mac (Ollama), or a fake one in the tests."""
-        if not (model.startswith(CSCS_PREFIX) or self.local or self.fake):
+        model run by CSCS, a model served on localhost (such as Ollama on this Mac, though also anything tunnelled
+        to localhost), or a fake one in the tests."""
+        if not (is_cscs(model) or self.local or self.fake):
             sys.exit(f"{model} is not run by CSCS. This step sends the official solutions, which only models whose "
                      f"names start with {CSCS_PREFIX} may receive.")
 
