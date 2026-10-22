@@ -22,6 +22,7 @@ RENAMED = {  # names used until 11 October 2026
     "OPENAI_BASE_URL": BASE_URL_VAR, "OPENAI_API_KEY": KEY_VAR, "OPENAI_TIMEOUT_SECONDS": "API_TIMEOUT_SECONDS",
 }
 LOCAL_HOSTS = ("localhost", "127.0.0.1")
+CSCS_PREFIX = "CSCS-Inference/"  # models run by CSCS itself, the only ones that may receive official solutions
 
 # A chat message such as {"role": "user", "content": "..."}, whose content may also be a list of parts (text and
 # images). Typed Any: the openai library describes each kind of message with its own TypedDict, and plain dicts
@@ -44,6 +45,7 @@ class ReplyInfo(TypedDict):
 class LLM:
     def __init__(self, env_path: str | Path = DEFAULT_ENV, fake: bool = False) -> None:
         self.fake = fake
+        self.local = False  # True for a server on this Mac, such as Ollama
         if fake:
             return
         from dotenv import dotenv_values
@@ -59,13 +61,21 @@ class LLM:
         base_url = env.get(BASE_URL_VAR)
         if not base_url:
             raise SystemExit(f"{BASE_URL_VAR} missing in {env_path}.")
+        self.local = urlparse(base_url).hostname in LOCAL_HOSTS
         key = env.get(KEY_VAR)
         if not key:
-            if urlparse(base_url).hostname not in LOCAL_HOSTS:
+            if not self.local:
                 raise SystemExit(f"{KEY_VAR} missing in {env_path}.")
             key = "local"  # a local server such as Ollama ignores the key, but the client needs a string
         timeout = float(env.get("API_TIMEOUT_SECONDS") or 600)  # local models may need much longer
         self.client = OpenAI(base_url=base_url, api_key=key, timeout=timeout)
+
+    def require_cscs(self, model: str) -> None:
+        """Exit unless the model may receive the official solutions, which outline, decompose and grade send: a
+        model run by CSCS, a model on this Mac (Ollama), or a fake one in the tests."""
+        if not (model.startswith(CSCS_PREFIX) or self.local or self.fake):
+            sys.exit(f"{model} is not run by CSCS. This step sends the official solutions, which only models whose "
+                     f"names start with {CSCS_PREFIX} may receive.")
 
     def list_models(self) -> list[str]:
         if self.fake:

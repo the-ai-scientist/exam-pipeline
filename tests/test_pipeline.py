@@ -861,6 +861,37 @@ class EndToEnd(unittest.TestCase):
             record = json.loads((workspace / "outline.json").read_text(encoding="utf-8"))
             self.assertEqual((record["model"], record["written"], record["requests"], record["problems"]),
                              ("fake/decomposer", True, 1, 0))
+            self.assertEqual(record["prompt_version"], prompts.PREPARE_PROMPT_VERSION)
+
+    def test_steps_that_send_solutions_refuse_models_not_run_by_cscs(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat") as chat:
+            env = Path(tmp) / "remote.env"
+            env.write_text("API_BASE_URL=https://serving.example.org/v1\nSWISSAI_RESEARCH_API_KEY=x\n")
+            workspace = self.planted_workspace(tmp)
+            (workspace / "extracted.txt").write_text((FIXTURES / "extracted.txt").read_text(encoding="utf-8"))
+            self.run_pipeline("check", str(workspace))
+            for step in (["outline"], ["decompose", "--part", "1=1"], ["grade"]):
+                with redirect_stdout(StringIO()), self.assertRaises(SystemExit) as caught:
+                    pipeline.main(["--env", str(env), step[0], str(workspace), "--model", "RCP-AIaaS/some-model",
+                                   *step[1:]])
+                self.assertIn("RCP-AIaaS/some-model is not run by CSCS", str(caught.exception.code), step)
+            chat.assert_not_called()
+
+    def test_a_model_on_this_mac_may_receive_solutions(self):
+        outline = (llm._fake_reply("fake/x", "outline", {}), {"usage": {}, "finish_reason": "stop", "reasoning_chars": 0})
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", return_value=outline):
+            workspace = self.extracted_workspace(tmp)
+            with redirect_stdout(StringIO()):
+                pipeline.main(["--env", str(ROOT / "ollama.env"), "outline", str(workspace), "--model", "qwen3:8b"])
+            self.assertTrue((workspace / "outline.txt").exists())
+
+    def test_steps_without_their_input_say_which_step_comes_first(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for step, extra in (("solve", ["--models", "fake/a", "--course", "X"]), ("grade", ["--model", "fake/g"]),
+                                ("report", []), ("view", ["--solver", "fake/a"])):
+                with redirect_stdout(StringIO()), self.assertRaises(SystemExit) as caught:
+                    pipeline.main(["--fake", step, tmp, *extra])
+                self.assertIn("not found. Run check first.", str(caught.exception.code), step)
 
     def bench_exam(self, tmp):
         """An exam workspace for bench: the invented exam's text, page images, outline and reviewed items."""
@@ -931,7 +962,7 @@ class EndToEnd(unittest.TestCase):
             exam, bench = self.bench_exam(tmp), Path(tmp) / "decomposer-bench"
             self.run_pipeline("decomposer-bench", str(bench), "--exams", str(exam), "--models", "fake/reader")
             plan = json.loads((bench / "bench.json").read_text(encoding="utf-8"))
-            plan["models"]["fake/stopped"] = ["images"]  # as if its thread had stopped before this exam
+            plan["synthetic"]["fake/stopped"] = ["images"]  # as if its thread had stopped before this exam
             (bench / "bench.json").write_text(json.dumps(plan), encoding="utf-8")
             self.run_pipeline("decomposer-report", str(bench))
             with (bench / "results" / "decompose.csv").open(encoding="utf-8") as f:
@@ -953,6 +984,21 @@ class EndToEnd(unittest.TestCase):
                 self.assertEqual({row["model"] for row in csv.DictReader(f)}, {"fake_reader", "fake_outliner"})
             with (bench / "results" / "decompose.csv").open(encoding="utf-8") as f:
                 self.assertEqual({row["model"] for row in csv.DictReader(f)}, {"fake_reader"})
+
+    def test_models_count_only_on_the_exams_they_were_given(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first, bench = self.bench_exam(tmp), Path(tmp) / "decomposer-bench"
+            second = Path(tmp) / "other" / "second"
+            shutil.copytree(first, second)
+            self.run_pipeline("decomposer-bench", str(bench), "--exams", str(first), "--models", "fake/one")
+            self.run_pipeline("decomposer-bench", str(bench), "--exams", str(second), "--models", "fake/two")
+            with (bench / "results" / "decompose.csv").open(encoding="utf-8") as f:
+                self.assertEqual(sorted((row["exam"], row["model"]) for row in csv.DictReader(f)),
+                                 [("second", "fake_two"), ("synthetic", "fake_one")])
+
+            # A bench.json of the first version, which paired every model with every exam, is still read.
+            (bench / "bench.json").write_text(json.dumps({"exams": ["synthetic"], "models": {"fake/one": ["images"]}}))
+            self.assertEqual(tools.read_bench_plan(bench), {"synthetic": {"fake/one": ["images"]}})
 
     def test_reference_items_go_to_the_longest_matching_exercise(self):
         block = ("=== item {} ===\nmax_points: 1\ntype: explanation\nneeds_review: no\n--- question ---\nq\n"
@@ -1088,6 +1134,11 @@ class EndToEnd(unittest.TestCase):
             self.assertIn("1 graded, 0 already there", output)
             self.assertEqual([p.name for p in (workspace / "grades" / "fake_grader").iterdir()],
                              ["planted-self-correction"])
+
+            self.run_pipeline("grade", str(workspace), "--model", "fake/grader")  # the other models' answers
+            again = self.run_pipeline("grade", str(workspace), "--model", "fake/grader",
+                                      "--solvers", "planted-self-correction")
+            self.assertIn("0 graded, 1 already there", again)  # not the other models' grades as well
 
     def test_view_shows_answers_and_hides_grades_unless_asked(self):
         with tempfile.TemporaryDirectory() as tmp:

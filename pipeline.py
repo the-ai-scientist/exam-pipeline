@@ -29,7 +29,7 @@ import images
 import prompts
 import tools
 from common import (ITEM_START_RE, items_of_exercise, model_list, now, open_workspace, page_count, parse_json,
-                    read_json, slug, split_pages, strip_fence, strip_thinking, write_csv, write_json)
+                    read_json, require_file, slug, split_pages, strip_fence, strip_thinking, write_csv, write_json)
 from llm import DEFAULT_ENV, LLM, ReplyInfo
 
 TEMPERATURE_HELP = ("sampling temperature; by default none is sent, so the model's recommended settings apply "
@@ -140,8 +140,9 @@ def ask_outline(llm: LLM, args: argparse.Namespace, text: str,
 def cmd_outline(args: argparse.Namespace) -> None:
     workspace = open_workspace(args.workspace, args.fake)
     extracted = workspace / "extracted.txt"
-    if not extracted.exists():
-        sys.exit("extracted.txt not found. Run extract first.")
+    require_file(extracted, "Run extract first.")
+    llm = LLM(args.env, args.fake)
+    llm.require_cscs(args.model)
     out = workspace / "outline.txt"
     if out.exists() and not args.force:
         sys.exit(f"{out.name} already exists. Use --force to replace it.")
@@ -153,11 +154,11 @@ def cmd_outline(args: argparse.Namespace) -> None:
         sys.exit(f"Only {len(pages) - len(sparse)} of {len(pages)} pages have text, so the exam is probably scanned, "
                  "and outline reads only the text. Give the exercises to decompose with --part.")
     start = time.monotonic()
-    outline, problems, reply, cost = ask_outline(LLM(args.env, args.fake), args, text, len(pages))
+    outline, problems, reply, cost = ask_outline(llm, args, text, len(pages))
     # What the outline cost and whether it succeeded, for comparing decomposers; names and numbers only.
     add_cost(workspace / "outline.json", {
         "model": args.model, "written": outline is not None, "problems": len(problems), **cost,
-        "seconds": time.monotonic() - start, "prompt_version": prompts.PROMPT_VERSION, "created": now(),
+        "seconds": time.monotonic() - start, "prompt_version": prompts.PREPARE_PROMPT_VERSION, "created": now(),
     })
     failed = workspace / "outline.failed.txt"
     if outline is None:
@@ -277,8 +278,7 @@ def decompose_by_exercise(llm: LLM, args: argparse.Namespace, workspace: Path, p
     pages: dict[int, str] = {}
     if not args.images:
         extracted = workspace / "extracted.txt"
-        if not extracted.exists():
-            sys.exit("extracted.txt not found. Run extract first.")
+        require_file(extracted, "Run extract first.")
         pages = split_pages(extracted.read_text(encoding="utf-8"))
     folder = workspace / "draft_parts" / (slug(args.model) + ("-images" if args.images else ""))
     drafts, missing = [], []
@@ -349,7 +349,7 @@ def decompose_by_exercise(llm: LLM, args: argparse.Namespace, workspace: Path, p
             "saved": bool(items_text), "requests": requests, "seconds": time.monotonic() - start,
             "completion_tokens": tokens, "reasoning_chars": reasoning,
             "finish_reason": info["finish_reason"] if answered else None,
-            "prompt_version": prompts.PROMPT_VERSION, "created": now(),
+            "prompt_version": prompts.PREPARE_PROMPT_VERSION, "created": now(),
         })
         if not items_text:
             missing.append(label)
@@ -378,12 +378,14 @@ def cmd_decompose(args: argparse.Namespace) -> None:
     out = workspace / "items.draft.txt"
     if out.exists() and not args.force and not args.parts_only:
         sys.exit(f"{out.name} already exists. Use --force to replace it.")
+    llm = LLM(args.env, args.fake)
+    llm.require_cscs(args.model)
     parts, total_points = exercise_parts(args, workspace)
-    draft = decompose_by_exercise(LLM(args.env, args.fake), args, workspace, parts, total_points)
+    draft = decompose_by_exercise(llm, args, workspace, parts, total_points)
     if args.parts_only:
         print(f"{len(parts)} exercise drafts in draft_parts/; items.draft.txt not written (--parts-only)")
         return
-    settings = (f"prompt {prompts.PROMPT_VERSION}" + (", thinking off" if args.no_thinking else "")
+    settings = (f"prompt {prompts.PREPARE_PROMPT_VERSION}" + (", thinking off" if args.no_thinking else "")
                 + (", page images" if args.images else ""))
     content = f"# Drafted by {args.model} on {now()} ({settings}). Review it before use.\n{draft}\n"
     out.write_text(content, encoding="utf-8")
@@ -399,8 +401,7 @@ def cmd_decompose(args: argparse.Namespace) -> None:
 def cmd_check(args: argparse.Namespace) -> None:
     workspace = open_workspace(args.workspace, args.fake)
     source = workspace / "items.txt"
-    if not source.exists():
-        sys.exit("items.txt not found. Copy items.draft.txt to items.txt and review it first.")
+    require_file(source, "Copy items.draft.txt to items.txt and review it first.")
     data, problems = exam_items.parse_items_text(source.read_text(encoding="utf-8"))
     problems += exam_items.check_items(data)
     if problems:
@@ -415,6 +416,7 @@ def cmd_check(args: argparse.Namespace) -> None:
 
 def cmd_solve(args: argparse.Namespace) -> None:
     workspace = open_workspace(args.workspace, args.fake)
+    require_file(workspace / "questions.json", "Run check first.")
     questions: list[exam_items.Question] = read_json(workspace / "questions.json")["items"]
     extra = sorted({key for question in questions for key in question} - set(exam_items.QUESTION_FIELDS))
     if extra:
@@ -498,17 +500,19 @@ def ask_grader(llm: LLM, args: argparse.Namespace, item: exam_items.Item,
 
 def cmd_grade(args: argparse.Namespace) -> None:
     workspace = open_workspace(args.workspace, args.fake)
+    require_file(workspace / "items.json", "Run check first.")
     items: dict[str, exam_items.Item] = {item["id"]: item for item in read_json(workspace / "items.json")["items"]}
     llm = LLM(args.env, args.fake)
+    llm.require_cscs(args.model)
     done = skipped = failed = 0
     for path in sorted((workspace / "answers").glob("*/run*/*.json")):
+        answer: exam_items.AnswerFile = read_json(path)
+        if args.solvers and answer["model"] not in args.solvers:
+            continue  # before counting existing grades, so that other models' grades are not counted
         # Filed by grader first, so that a second grader's grades of the same answers can sit next to them.
         out = workspace / "grades" / slug(args.model) / path.relative_to(workspace / "answers")
         if out.exists():
             skipped += 1
-            continue
-        answer: exam_items.AnswerFile = read_json(path)
-        if args.solvers and answer["model"] not in args.solvers:
             continue
         label = f"{answer['model']} run{answer['run']} {answer['item_id']}"
         item = items.get(answer["item_id"])
@@ -543,6 +547,7 @@ def cmd_report(args: argparse.Namespace) -> None:
     ETH examiners set their own scale, so treat it as a placeholder. A grader that has not graded every item
     of a model's run gets no percentage or grade, since a share of the whole exam would look like a low score."""
     workspace = open_workspace(args.workspace, args.fake)
+    require_file(workspace / "items.json", "Run check first.")
     items: list[exam_items.Item] = read_json(workspace / "items.json")["items"]
     exam_total = sum(item["max_points"] for item in items)
     fields = ("grader_model", "solver_model", "run", "item_id", "points", "max_points", "flag_for_review")

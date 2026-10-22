@@ -40,6 +40,12 @@ def open_workspace(path: str | Path, fake: bool) -> Path:
     return workspace
 
 
+def require_file(path: Path, hint: str) -> None:
+    """Exit with a hint, instead of a traceback, when a file that an earlier step writes is missing."""
+    if not path.exists():
+        sys.exit(f"{path.name} not found. {hint}")
+
+
 def read_json(path: Path) -> Any:
     """The content of a JSON file, typed Any until the caller labels it: answer: AnswerFile = read_json(path)."""
     return json.loads(path.read_text(encoding="utf-8"))

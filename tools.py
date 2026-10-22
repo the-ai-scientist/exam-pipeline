@@ -30,9 +30,9 @@ from pathlib import Path
 import exam_items
 import figures
 import images
-from common import (items_of_exercise, model_list, now, open_workspace, page_count, read_json, slug, strip_thinking,
-                    write_csv, write_json)
-from llm import LLM, IncompleteReply
+from common import (items_of_exercise, model_list, now, open_workspace, page_count, read_json, require_file, slug,
+                    strip_thinking, write_csv, write_json)
+from llm import CSCS_PREFIX, LLM, IncompleteReply
 
 PIPELINE = Path(__file__).resolve().parent / "pipeline.py"
 
@@ -118,7 +118,7 @@ def cmd_vision(args: argparse.Namespace) -> None:
     """Check which models can read images, using generated pictures of random numbers (no exam content)."""
     llm = LLM(args.env, args.fake)
     available = llm.list_models()
-    models = args.models or [m for m in available if m.startswith("CSCS-Inference/")] or available
+    models = args.models or [m for m in available if m.startswith(CSCS_PREFIX)] or available
     for model in models:
         if not args.detailed:
             number = random.randint(1000, 9999)
@@ -182,7 +182,7 @@ def cmd_probe(args: argparse.Namespace) -> None:
     """Check whether the server accepts what the toolkit's scorer sends, with generated requests (no exam content)."""
     llm = LLM(args.env, args.fake)
     available = llm.list_models()
-    models = args.models or [m for m in available if m.startswith("CSCS-Inference/")] or available
+    models = args.models or [m for m in available if m.startswith(CSCS_PREFIX)] or available
     for model in models:
         number = random.randint(1000, 9999)
         for name, interface, content, response_format in probe_requests(number):
@@ -224,6 +224,7 @@ def cmd_view(args: argparse.Namespace) -> None:
     workspace; the browser only downloads the MathJax script. The graders' points are left out unless --grades
     is given, so that the answers can be checked blind first."""
     workspace = open_workspace(args.workspace, args.fake)
+    require_file(workspace / "items.json", "Run check first.")
     items: list[exam_items.Item] = read_json(workspace / "items.json")["items"]
     solver = slug(args.solver)
     folder = workspace / "answers" / solver / f"run{args.run}"
@@ -369,7 +370,7 @@ def cmd_decomposer_bench(args: argparse.Namespace) -> None:
     if not modes:
         sys.exit("Give the models to compare with --models (page images), --text-models (extracted text) and/or "
                  "--outline-models (outline only).")
-    others = [model for model in modes if not model.startswith("CSCS-Inference/")]
+    others = [model for model in modes if not model.startswith(CSCS_PREFIX)]
     if others and not args.fake:
         sys.exit(f"outline and decompose send the official solutions, which only models run by CSCS may receive: "
                  f"{', '.join(others)} refused")
@@ -385,13 +386,13 @@ def cmd_decomposer_bench(args: argparse.Namespace) -> None:
         if unknown:
             sys.exit(f"Not on the server: {', '.join(unknown)}. The models command lists the names.")
     exams = [prepare_bench_exam(bench, source, bool(args.models)) for source in sources]
-    # The exams and models of every run, so that decomposer-report counts what a model never finished as missing.
-    plan_file = bench / "bench.json"
-    plan = read_json(plan_file) if plan_file.exists() else {"exams": [], "models": {}}
-    plan["exams"] += [exam for exam in exams if exam not in plan["exams"]]
-    for model, model_modes in modes.items():
-        plan["models"][model] = sorted(set(plan["models"].get(model, [])) | {"images" if m else "text" for m in model_modes})
-    write_json(plan_file, plan)
+    # Which models each exam was given to, so that decomposer-report counts what a model never finished as missing.
+    plan = read_bench_plan(bench)
+    for exam in exams:
+        planned = plan.setdefault(exam, {})
+        for model, model_modes in modes.items():
+            planned[model] = sorted(set(planned.get(model, [])) | {"images" if m else "text" for m in model_modes})
+    write_json(bench / "bench.json", plan)
     print(f"{len(modes)} model(s) on {len(exams)} exam(s) in parallel; each model's progress is in "
           f"{bench / 'logs'}/", flush=True)
     stop = threading.Event()
@@ -412,6 +413,16 @@ def cmd_decomposer_bench(args: argparse.Namespace) -> None:
     if interrupted:
         sys.exit("Stopped. Run the same command again to continue where it stopped.")
     report_bench(bench)
+
+
+def read_bench_plan(bench: Path) -> dict[str, dict[str, list[str]]]:
+    """bench.json as {exam: {model: modes}}: the models each exam was given to, and in which modes ("images",
+    "text"; none for outline only). A file of the first version, which paired every model with every exam, is
+    converted."""
+    plan = read_json(bench / "bench.json") if (bench / "bench.json").exists() else {}
+    if "models" in plan and "exams" in plan:  # the first version: {"exams": [...], "models": {model: modes}}
+        plan = {exam: dict(plan["models"]) for exam in plan["exams"]}
+    return plan
 
 
 def bench_folders(path: Path) -> list[Path]:
@@ -618,11 +629,11 @@ def report_bench(bench: Path) -> None:
     exams = [folder for folder in bench_folders(bench) if (folder / "outline.txt").exists()]
     if not exams:
         sys.exit("No exams in this folder. Run decomposer-bench first.")
-    plan = read_json(bench / "bench.json") if (bench / "bench.json").exists() else {"exams": [], "models": {}}
+    plan = read_bench_plan(bench)
     outlines, decomposes, exercises = [], [], []
     unmatched: dict[str, int] = {}
     for exam_dir in exams:
-        planned = plan["models"] if exam_dir.name in plan["exams"] else {}
+        planned = plan.get(exam_dir.name, {})
         outlines += bench_outline_rows(exam_dir, list(planned))
         folders = [slug(model) + ("-images" if mode == "images" else "") for model, modes in planned.items()
                    for mode in modes]

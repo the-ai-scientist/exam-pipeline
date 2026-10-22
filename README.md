@@ -61,7 +61,7 @@ Each step is a command of `pipeline.py` that reads and writes files in an exam w
 
 ## Data protection
 
-The project's rules forbid sending solutions and rubrics to closed-model APIs, and keep exams, solutions and results out of public repositories, chats and other cloud tools. Real exams and results therefore stay in `~/dslab-private`, outside the folders synced to iCloud, and the pipeline refuses workspaces in Documents or Desktop. The steps that send solutions and rubrics, `outline`, `decompose` and `grade`, only use models whose names start with `CSCS-Inference/`, which CSCS runs itself; other models may at most receive questions. The commands never print exam text, but `grade` and `report` print points, which are results and stay private.
+The project's rules forbid sending solutions and rubrics to closed-model APIs, and keep exams, solutions and results out of public repositories, chats and other cloud tools. Real exams and results therefore stay in `~/dslab-private`, outside the folders synced to iCloud, and the pipeline refuses workspaces in Documents or Desktop. The steps that send solutions and rubrics, `outline`, `decompose` and `grade`, refuse any model whose name does not start with `CSCS-Inference/`, which CSCS runs itself, unless it runs on this Mac in Ollama; other models may at most receive questions. The commands never print exam text, but `grade` and `report` print points, which are results and stay private.
 
 I wrote the pipeline with [Claude Code](https://claude.com/claude-code), which counts as a closed-model API in this project and therefore never saw the exam. It wrote and tested the code on the invented exam, and I ran every command on the real exam myself, sharing with it only console output without exam text or scores.
 
