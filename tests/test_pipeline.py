@@ -18,6 +18,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 from unittest import mock
+from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -885,6 +886,12 @@ class EndToEnd(unittest.TestCase):
                              ["fake_reader-images", "fake_texter"])
             with (bench / "results" / "outline.csv").open(encoding="utf-8") as f:
                 self.assertEqual({row["usable"] for row in csv.DictReader(f)}, {"1.0"})
+            for chart in ("decompose.svg", "cost.svg", "outline.svg"):
+                svg = (bench / "results" / chart).read_text(encoding="utf-8")
+                ElementTree.fromstring(svg)  # well-formed, so that browsers and GitHub show it
+                self.assertIn("reader", svg)
+                self.assertNotIn("likelihood", svg)  # names and numbers only
+            self.assertIn("reader (images)", (bench / "results" / "decompose.svg").read_text(encoding="utf-8"))
 
             # A draft whose items no longer add up to the exercise's 5 points.
             draft = copy / "draft_parts" / "fake_texter" / "exercise_1.txt"

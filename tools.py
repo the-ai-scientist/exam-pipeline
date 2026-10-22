@@ -27,6 +27,7 @@ from html import escape
 from pathlib import Path
 
 import exam_items
+import figures
 import images
 from common import (items_of_exercise, model_list, now, open_workspace, page_count, read_json, slug, strip_thinking,
                     write_csv, write_json)
@@ -632,6 +633,10 @@ def report_bench(bench: Path) -> None:
             write_csv(results / f"{name}.csv", rows)
         else:
             (results / f"{name}.csv").unlink(missing_ok=True)  # from an earlier report, it would look current
+    charts = figures.write_bench_figures(results, decomposes, outlines)
+    for name in ("decompose.svg", "cost.svg", "outline.svg"):
+        if results / name not in charts:
+            (results / name).unlink(missing_ok=True)
     print(BENCH_CAVEAT)
 
     print("\nOutline, against each exam's own outline.txt (share of its exercises):")
@@ -686,7 +691,8 @@ def report_bench(bench: Path) -> None:
     print_table(sorted(outline_ranking.values(), key=lambda e: (-e["usable"], e["tokens"])),
                 [("model", "model"), ("usable", "usable"), ("written", "written"), ("exams", "of exams"),
                  ("tokens", "tokens")])
-    print(f"\n-> {results}/outline.csv, decompose.csv and decompose_exercises.csv")
+    print(f"\n-> {results}/outline.csv, decompose.csv and decompose_exercises.csv; charts: "
+          f"{', '.join(chart.name for chart in charts)}")
 
 
 def cmd_bench_report(args: argparse.Namespace) -> None:

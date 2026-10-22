@@ -49,7 +49,7 @@ Each step is a command of `pipeline.py` that reads and writes files in an exam w
 
 **One exercise per request.** When the whole 33-page exam was sent in one request, GLM-5.3 used its entire token limit on reasoning and notes without writing any item. With one exercise per request, each request stays short, and each model's draft of each exercise is kept, so that two models' drafts can be compared exercise by exercise.
 
-**Kimi K2.7 Code with page images as decomposer.** The first decomposer, Gemma 4 31B, merged the parts of one exercise, so that its draft came to 99 of the 100 points, and it could not use page images because it only sees the first image of a request. Kimi K2.7 Code split that exercise correctly both from the extracted text and from the page images. In my review, its draft from the images was the more faithful one, although it took about twice as many tokens as the draft from the text.
+**Kimi K2.7 Code with page images as decomposer.** The first decomposer, Gemma 4 31B, merged the parts of one exercise, so that its draft came to 99 of the 100 points, and it could not use page images because it only sees the first image of a request. Kimi K2.7 Code split that exercise correctly both from the extracted text and from the page images. In my review, its draft from the images was the more faithful one, although it took about twice as many tokens as the draft from the text. A comparison on six exams in October, with each model run once, supported the choice: from the page images, Kimi drafted 95 of 108 exercises in a usable form, against 84 for Gemma 4 from the extracted text and almost none for the Apertus models.
 
 **Review by a person, with the cover total as a check.** Every draft so far needed corrections, and some errors, such as part of a solution copied into a question, can only be found by comparing with the exam. A decomposer can also get the points wrong without any item becoming inconsistent, so `check` requires the exam's total from the cover page. This is how the merged exercise was found.
 
@@ -71,6 +71,8 @@ I wrote the pipeline with [Claude Code](https://claude.com/claude-code), which c
 
 **Exercises.** On the AML exam, `outline` found the ten exercises with the page ranges I had chosen by hand and points that add up to the cover total. On the multiple-choice Lineare Algebra exam of 2023, it found the exam's five exercises, where I had split it by hand into 20 separate exercises.
 
+**Comparing models.** Overnight, `bench` ran four models on `decompose` and six on `outline` over the six exams decomposed so far. For decomposing, Kimi K2.7 Code with page images gave the most usable exercises, and Gemma 4 31B with the extracted text came second with a seventh of the tokens. For the outline, GLM-5.3 was the most accurate, while the Apertus models were not usable for either step.
+
 **Grading.** On the invented exam, GLM-5.3 gave the answers with planted mistakes the expected 5 of 8 points. It first gave full marks to an answer by Apertus 70B that reached the correct result through a wrong derivative; after a rule against results that do not follow from the answer's own work, that answer received 1.5 of 3 points. With the JSON schema, both GLM-5.3 and Nemotron 3 Super still reasoned before replying, gave the planted mistakes 5 of 8, and gave full marks to an answer that corrects its own mistake. On a planted answer with a wrong derivative, they differed by half a point, because the rubric line did not say whether the derivative had to be correct. On the real answers, Nemotron needed about a tenth of GLM's tokens.
 
 **Toolkit.** The Swiss AI server rejected PDF files for all three models tested, in both of its interfaces, so the toolkit's scorer cannot run there unchanged. The server does enforce a JSON schema, which the grader now uses.
@@ -88,6 +90,7 @@ The details and dates of these tests are in [docs/experiments.md](docs/experimen
 - **Points in halves only.** Every rubric step accepts any multiple of 0.5 up to its maximum, so a grading scale with fixed levels can only be described in words. The toolkit lets each criterion list its allowed points, which the pipeline could adopt.
 - **Figures in words.** The models under test receive text only, so a question that needs a figure depends on the decomposer's description of it.
 - **No harness yet.** Each model answers once, without tools, retrieval or checking its own work, which is what the project eventually wants to compare.
+- **Single runs.** The comparison of models ran each model once, and Kimi gave different outlines of the same exam in two runs a few hours apart, so small differences between models are uncertain.
 - **Placeholder grade.** The 1–6 grade in the report maps the share of points linearly and does not follow any course's grading scale.
 
 ## How to run
@@ -142,9 +145,11 @@ exam_items.py             outline and item formats and their checks, the questio
 prompts.py                instructions for the decomposer, the models under test and the grader
 llm.py                    connection to the server, and fake models for the tests
 images.py                 page rendering, and the generated pictures and PDFs for vision and probe
+figures.py                the charts of bench-report, written as SVG without a plotting library
 docs/steps.md             each command in detail
 docs/review.md            item format and review checklist
-docs/experiments.md       the tests of 11 to 21 October 2026 and their results
+docs/experiments.md       the tests of 11 to 22 October 2026 and their results
+docs/figures/             charts of the comparison of models
 examples/synthetic_exam/  invented exam, its reviewed items.txt and the planted answers
 tests/test_pipeline.py    offline tests
 env.example, ollama.env   settings for the Swiss AI server and for Ollama
