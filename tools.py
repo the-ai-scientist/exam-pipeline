@@ -191,7 +191,7 @@ def cmd_view(args: argparse.Namespace) -> None:
     rubrics, with the formulas rendered by MathJax in the browser, for checking answers by hand. The page stays in
     the results folder; the browser only downloads the MathJax script. The graders' points are left out unless
     --grades is given, so that the answers can be checked blind first."""
-    results = open_results(args.results, args.fake)
+    results = open_results(args.results)
     items = exams.load_items([args.exam], args.allow_draft)
     exam_ids = sorted({item["exam_id"] for item in items})
     if len(exam_ids) != 1:

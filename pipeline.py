@@ -2,7 +2,7 @@
 """Let models answer exams of the question database (problemdb/) and grade their answers with another model.
 
 Each step takes exam folders, subject folders or the whole data folder of the question database, and writes into a
-results folder, by default ~/dslab-private/results:
+results folder, by default results/ in this repository (ignored by git):
 
     solve       exams -> <exam_id>/answers/<model>/run<k>/<item>.json
     grade       exams + answers -> <exam_id>/grades/<grader>/<model>/run<k>/<item>.json
@@ -82,7 +82,7 @@ def solve_one(llm: LLM, args: argparse.Namespace, model: str, run: int, item: ex
 
 
 def cmd_solve(args: argparse.Namespace) -> None:
-    results = open_results(args.results, args.fake)
+    results = open_results(args.results)
     items = exams.selected_items(args)
     unseen = sum(bool(item["question"]["figures"]) for item in items)
     if unseen and not args.images:
@@ -172,7 +172,7 @@ def grade_one(llm: LLM, args: argparse.Namespace, item: exam_items.ExamItem, ans
 
 
 def cmd_grade(args: argparse.Namespace) -> None:
-    results = open_results(args.results, args.fake)
+    results = open_results(args.results)
     items = exams.selected_items(args)
     llm = LLM(args.env, args.fake)
     llm.require_cscs(args.model)
@@ -234,7 +234,7 @@ def cmd_report(args: argparse.Namespace) -> None:
     or whose question, solution or rubric has changed since is stale: it is listed but not counted. The share of
     points is given only when every selected item has a valid grade, since a share of an incomplete grading would
     look like a low score."""
-    results = open_results(args.results, args.fake)
+    results = open_results(args.results)
     items = exams.selected_items(args)
     rows = []
     for item in items:

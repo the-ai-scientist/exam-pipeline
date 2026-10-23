@@ -2,7 +2,7 @@
 
 This document describes the commands of `pipeline.py` in detail. The [README](../README.md) gives the overview and the reasons behind the main choices.
 
-Each step takes exam folders of the question database and writes into a results folder, by default `~/dslab-private/results` (`--results` before the command changes it). Steps that make one request per item skip the items whose output file already exists, so an interrupted run continues where it stopped when the same command is run again, and deleting an output file is the way to request it again. The code of each command is the function `cmd_<command>`: the main steps are in [`pipeline.py`](../pipeline.py), the helper commands in [`tools.py`](../tools.py), the reading of the database in [`exams.py`](../exams.py), and the helpers they share in [`common.py`](../common.py).
+Each step takes exam folders of the question database and writes into a results folder, by default `results/` in the repository, which Git ignores (`--results` before the command changes it). Steps that make one request per item skip the items whose output file already exists, so an interrupted run continues where it stopped when the same command is run again, and deleting an output file is the way to request it again. The code of each command is the function `cmd_<command>`: the main steps are in [`pipeline.py`](../pipeline.py), the helper commands in [`tools.py`](../tools.py), the reading of the database in [`exams.py`](../exams.py), and the helpers they share in [`common.py`](../common.py).
 
 ## Code map
 

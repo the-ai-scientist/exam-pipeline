@@ -302,11 +302,6 @@ class Helpers(unittest.TestCase):
             self.assertEqual([p.name for p in path.parent.iterdir()], ["1a.json"])
 
 
-    def test_results_folder_in_documents_is_refused(self):
-        with self.assertRaises(SystemExit):
-            common.open_results(Path.home() / "Documents" / "results", fake=False)
-
-
 class Images(unittest.TestCase):
     def test_number_png_is_a_valid_image_of_the_digits(self):
         import struct
