@@ -45,7 +45,7 @@ def retry_messages(messages: list[Message], reply: str, problems: list[str]) -> 
 
 def cmd_solve(args: argparse.Namespace) -> None:
     results = open_results(args.results, args.fake)
-    items = exams.load_items(args.paths, args.allow_draft)
+    items = exams.selected_items(args)
     unseen = sum(bool(item["question"]["figures"]) for item in items)
     if unseen and not args.images:
         print(f"{unseen} item(s) have figures that the models will not see; --images sends them")
@@ -133,7 +133,7 @@ def ask_grader(llm: LLM, args: argparse.Namespace, item: exam_items.ExamItem,
 
 def cmd_grade(args: argparse.Namespace) -> None:
     results = open_results(args.results, args.fake)
-    items = exams.load_items(args.paths, args.allow_draft)
+    items = exams.selected_items(args)
     llm = LLM(args.env, args.fake)
     llm.require_cscs(args.model)
     done = skipped = stale = blind = failed = 0
@@ -190,45 +190,82 @@ def cmd_grade(args: argparse.Namespace) -> None:
               "that reads images")
 
 
-def cmd_report(args: argparse.Namespace) -> None:
-    """Sum the points per grader, model and run over the selected items. A grader that has not graded every item
-    of a model's run gets no percentage, since a share of the whole selection would look like a low score."""
-    results = open_results(args.results, args.fake)
-    items = exams.load_items(args.paths, args.allow_draft)
+def summarize(rows: list[dict], items: list[exam_items.ExamItem], keys: tuple[str, ...]) -> list[dict]:
+    """One row per group of grades with the same values of keys: how many of the items have a valid grade, their
+    points, and the share of points only when every item has one. Stale grades count as missing."""
     total = sum(item["question"]["points"] for item in items)
-    fields = ("grader_model", "grader_images", "solver_model", "solver_images", "run", "exam_id", "item_id",
-              "points", "max_points", "flag_for_review")
-    rows = []
-    for item in items:
-        grades = results / item["exam_id"] / "grades"
-        for path in sorted(grades.glob(f"*/*/run*/{slug(item['item_id'])}.json")):
-            grade = read_json(path)
-            rows.append({field: grade[field] for field in fields})
-    if not rows:
-        sys.exit("No grades of these items yet. Run grade first.")
-    folder = results / "_reports" / exams.report_name(items)
-    folder.mkdir(parents=True, exist_ok=True)
-    write_csv(folder / "items.csv", rows)
     summary = []
-    keys = ("grader_model", "grader_images", "solver_model", "solver_images", "run")
     for key in sorted({tuple(row[k] for k in keys) for row in rows}):
         group = [row for row in rows if tuple(row[k] for k in keys) == key]
-        points = sum(row["points"] for row in group)
-        complete = len(group) == len(items)
+        valid = [row for row in group if not row["stale"]]
+        points = sum(row["points"] for row in valid)
         summary.append({
-            **dict(zip(keys, key)), "items_graded": f"{len(group)}/{len(items)}",
-            "points": points, "max_points": total, "percent": round(100 * points / total, 1) if complete else "",
-            "flagged": sum(row["flag_for_review"] for row in group),
+            **dict(zip(keys, key)), "items_graded": f"{len(valid)}/{len(items)}", "points": points,
+            "max_points": total, "percent": round(100 * points / total, 1) if len(valid) == len(items) else "",
+            "stale": len(group) - len(valid), "flagged": sum(row["flag_for_review"] for row in valid),
         })
+    return summary
+
+
+def cmd_report(args: argparse.Namespace) -> None:
+    """Sum the points per grader, model and run over the selected items, and per answer type. A grade whose answer
+    or whose question, solution or rubric has changed since is stale: it is listed but not counted. The share of
+    points is given only when every selected item has a valid grade, since a share of an incomplete grading would
+    look like a low score."""
+    results = open_results(args.results, args.fake)
+    items = exams.selected_items(args)
+    rows = []
+    for item in items:
+        exam = results / item["exam_id"]
+        for path in sorted((exam / "grades").glob(f"*/*/run*/{slug(item['item_id'])}.json")):
+            grade: exam_items.GradeFile = read_json(path)
+            # grades/<grader>/<solver>/run<k>/<item>.json grades answers/<solver>/run<k>/<item>.json
+            answer_path = exam / "answers" / Path(*path.relative_to(exam / "grades").parts[1:])
+            answer: exam_items.AnswerFile | None = read_json(answer_path) if answer_path.exists() else None
+            if (answer is None or answer["question_hash"] != item["question_hash"]
+                    or grade["answer_hash"] != text_hash(answer["answer"])):
+                stale = "answer"
+            elif grade["grading_hash"] != item["grading_hash"]:
+                stale = "grade"
+            else:
+                stale = ""
+            rows.append({
+                "grader_model": grade["grader_model"], "grader_images": grade["grader_images"],
+                "solver_model": grade["solver_model"], "solver_images": grade["solver_images"], "run": grade["run"],
+                "exam_id": item["exam_id"], "item_id": item["item_id"], "answer_type": "+".join(item["answer_type"]),
+                "figures": len(item["question"]["figures"]) + len(item["grading"]["solution_figures"]),
+                "points": grade["points"], "max_points": grade["max_points"],
+                "flag_for_review": grade["flag_for_review"], "stale": stale,
+            })
+    if not rows:
+        sys.exit("No grades of these items yet. Run grade first.")
+    folder = results / "_reports" / exams.report_name(items, exams.filters(args))
+    folder.mkdir(parents=True, exist_ok=True)
+    write_csv(folder / "items.csv", rows)
+    keys = ("grader_model", "grader_images", "solver_model", "solver_images", "run")
+    whole = "no" if exams.filters(args) else "yes"  # whether the selection holds every reviewed item of its exams
+    summary = [{**row, "whole_exam": whole} for row in summarize(rows, items, keys)]
     write_csv(folder / "summary.csv", summary)
+    by_type = []
+    for answer_type in sorted({row["answer_type"] for row in rows}):
+        typed = [item for item in items if "+".join(item["answer_type"]) == answer_type]
+        by_type += [{"answer_type": answer_type, **row}
+                    for row in summarize([row for row in rows if row["answer_type"] == answer_type], typed, keys)]
+    write_csv(folder / "by_type.csv", by_type)
+    write_json(folder / "selection.json", {
+        "created": now(), "paths": [str(path) for path in args.paths], "filters": exams.filters(args),
+        "allow_draft": args.allow_draft, "dataset_commit": exams.dataset_commit(),
+        "items": [f"{item['exam_id']}/{item['item_id']}" for item in items],
+    })
     for row in summary:
-        result = (f"{row['points']:g}/{total:g} points ({row['percent']}%)" if row["percent"] != ""
+        result = (f"{row['points']:g}/{row['max_points']:g} points ({row['percent']}%)" if row["percent"] != ""
                   else f"incomplete, {row['points']:g} points so far")
         solver = row["solver_model"] + (" with images" if row["solver_images"] else "")
         grader = row["grader_model"] + (" with images" if row["grader_images"] else "")
-        print(f"{solver} run{row['run']}, graded by {grader}: {result}, "
-              f"{row['items_graded']} items graded, {row['flagged']} flagged")
-    print(f"-> {folder}/items.csv and summary.csv")
+        stale = f", {row['stale']} stale" if row["stale"] else ""
+        print(f"{solver} run{row['run']}, graded by {grader}: {result}, {row['items_graded']} items graded{stale}, "
+              f"{row['flagged']} flagged")
+    print(f"-> {folder}: items.csv, summary.csv, by_type.csv, selection.json")
 
 
 def main(argv: list[str] | None = None) -> None:

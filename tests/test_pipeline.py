@@ -4,6 +4,7 @@
 # the type checker would flag; these two checks are switched off for this file only.
 # pyright: reportAttributeAccessIssue=false, reportIndexIssue=false
 
+import argparse
 import csv
 import importlib.util
 import json
@@ -175,10 +176,28 @@ class ExamsFromDatabase(unittest.TestCase):
         def items(*exam_ids):
             return [{"exam_id": exam_id} for exam_id in exam_ids]
 
-        self.assertEqual(exams.report_name(items("hydrology_2019_hs", "hydrology_2019_hs")), "hydrology_2019_hs")
-        self.assertEqual(exams.report_name(items("hydrology_2019_hs", "hydrology_2020_fs", "statik_2021_hs")),
-                         "hydrology+statik")
-        self.assertEqual(exams.report_name(items(*(f"s{n}_2020_hs" for n in range(4)))), "4-exams")
+        self.assertEqual(exams.report_name(items("hydrology_2019_hs", "hydrology_2019_hs"), []), "hydrology_2019_hs")
+        self.assertEqual(exams.report_name(items("hydrology_2019_hs", "hydrology_2020_fs", "statik_2021_hs"),
+                                           ["no-figures"]), "hydrology+statik_no-figures")
+        self.assertEqual(exams.report_name(items(*(f"s{n}_2020_hs" for n in range(4))), []), "4-exams")
+
+    def test_filters_choose_parts_by_answer_type_figures_and_language(self):
+        def chosen(items=None, **given):
+            args = SimpleNamespace(**{"type": None, "exclude_type": None, "no_figures": False, "language": None,
+                                      **given})
+            return [item["item_id"] for item in exams.select(items or synthetic_items(), args)]
+
+        self.assertEqual(chosen(type=["explanation"]), ["1.b", "2"])
+        self.assertEqual(chosen(type=["choice", "derivation"]), ["1.a"])
+        self.assertEqual(chosen(exclude_type=["derivation"]), ["1.b", "2"])
+        self.assertEqual(chosen(language="de"), [])
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(chosen(synthetic_items(exam_with_figures(tmp)), no_figures=True), ["1.b", "2"])
+
+    def test_unknown_answer_types_are_an_error(self):
+        self.assertEqual(exams.answer_types("choice, drawing"), ["choice", "drawing"])
+        with self.assertRaises(argparse.ArgumentTypeError):
+            exams.answer_types("derivaton")
 
 
 class GradeCheck(unittest.TestCase):
@@ -741,3 +760,72 @@ class Figures(PipelineTest):
             output = self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", "fake/grader",
                                        "--solvers", "fake/solver")
         self.assertIn("3 graded", output)
+
+
+class Reports(PipelineTest):
+    """report on a selection: the denominator, the answer types, stale grades and the record of the selection."""
+
+    @staticmethod
+    def read_csv(path):
+        with path.open(encoding="utf-8") as f:
+            return list(csv.DictReader(f))
+
+    def test_solve_prints_the_selection_before_any_request(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = self.run_pipeline(Path(tmp) / "results", "solve", str(SYNTHETIC), "--models", "fake/solver",
+                                       "--type", "explanation")
+            with redirect_stdout(StringIO()), self.assertRaises(SystemExit) as caught:
+                pipeline.main(["--fake", "--results", str(Path(tmp) / "results"), "solve", str(SYNTHETIC),
+                               "--models", "fake/solver", "--language", "de"])
+        self.assertTrue(output.startswith("selected 2 items (5 points) from 1 exam(s); type-explanation, "
+                                          "reviewed only\n"))
+        self.assertIn("2 answered", output)
+        self.assertIn("No item passes the filters", str(caught.exception.code))
+
+    def test_report_on_a_subset_counts_only_its_items(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results = self.planted_results(tmp)
+            self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", "fake/grader")
+            self.run_pipeline(results, "report", str(SYNTHETIC), "--type", "explanation")
+            folder = results / "_reports" / f"{EXAM_ID}_type-explanation"
+            summary = {row["solver_model"]: row for row in self.read_csv(folder / "summary.csv")}
+            selection = json.loads((folder / "selection.json").read_text())
+        # planted-errors answered 1.b and 2; the fake grader withholds their last steps: 1 of 2 and 2 of 3 points.
+        row = summary["planted-errors"]
+        self.assertEqual((row["items_graded"], row["points"], row["max_points"], row["percent"], row["whole_exam"]),
+                         ("2/2", "3", "5", "60.0", "no"))
+        self.assertNotIn("planted-self-correction", summary)  # it answered only 1.a
+        self.assertEqual((selection["filters"], selection["items"]),
+                         (["type-explanation"], [f"{EXAM_ID}/1.b", f"{EXAM_ID}/2"]))
+
+    def test_answer_types_are_reported_apart_and_add_up(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results = self.planted_results(tmp)
+            self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", "fake/grader")
+            self.run_pipeline(results, "report", str(SYNTHETIC))
+            by_type = self.read_csv(results / "_reports" / EXAM_ID / "by_type.csv")
+            summary = self.read_csv(results / "_reports" / EXAM_ID / "summary.csv")
+        errors = {row["answer_type"]: row for row in by_type if row["solver_model"] == "planted-errors"}
+        self.assertEqual({t: (row["items_graded"], row["points"], row["percent"]) for t, row in errors.items()},
+                         {"derivation": ("1/1", "2", "66.7"), "explanation": ("2/2", "3", "60.0")})
+        whole = next(row for row in summary if row["solver_model"] == "planted-errors")
+        self.assertEqual((whole["points"], whole["whole_exam"]), ("5", "yes"))
+
+    def test_stale_grades_are_listed_but_not_counted(self):
+        def change(problem):
+            problem["parts"][0]["solution"] += " Done."  # 1.a: the grading changed, the question did not
+
+        with tempfile.TemporaryDirectory() as tmp:
+            results = self.planted_results(tmp)
+            self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", "fake/grader")
+            exam = copied_exam(tmp)
+            edit_json(exam / "problems" / "1.json", change)
+            output = self.run_pipeline(results, "report", str(exam))
+            rows = self.read_csv(results / "_reports" / EXAM_ID / "items.csv")
+            summary = {row["solver_model"]: row for row in self.read_csv(results / "_reports" / EXAM_ID /
+                                                                         "summary.csv")}
+        self.assertEqual({row["stale"] for row in rows if row["item_id"] == "1.a"}, {"grade"})
+        self.assertEqual((summary["planted-errors"]["items_graded"], summary["planted-errors"]["stale"],
+                          summary["planted-errors"]["percent"]), ("2/3", "1", ""))
+        self.assertIn("planted-errors run1, graded by fake/grader: incomplete, 3 points so far, 2/3 items graded, "
+                      "1 stale", output)

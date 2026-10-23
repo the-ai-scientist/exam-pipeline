@@ -24,11 +24,32 @@ import validate  # noqa: E402
 
 PATHS_HELP = ("exam folders, subject folders or the whole data folder of the question database, such as "
               "problemdb/data/hydrology/2019_hs, problemdb/data/hydrology or problemdb/data")
+# The values the filters accept, taken from problemdb's schemas so that they cannot drift apart.
+ANSWER_TYPES = db.schema("problem")["$defs"]["part"]["properties"]["answer_type"]["items"]["enum"]
+LANGUAGES = db.schema("exam")["properties"]["language"]["enum"]
+
+
+def answer_types(text: str) -> list[str]:
+    """Parse a comma-separated list of answer types, refusing a type that does not exist, so that a typo is an error
+    instead of an empty selection."""
+    types = [name.strip() for name in text.split(",") if name.strip()]
+    unknown = [name for name in types if name not in ANSWER_TYPES]
+    if unknown or not types:
+        raise argparse.ArgumentTypeError(f"expected answer types out of {', '.join(ANSWER_TYPES)}, not {text!r}")
+    return types
 
 
 def add_selection_arguments(parser: argparse.ArgumentParser) -> None:
     """The arguments that choose the items, shared by solve, grade and report."""
     parser.add_argument("paths", nargs="+", type=Path, help=PATHS_HELP)
+    parser.add_argument("--type", type=answer_types, metavar="TYPES",
+                        help=f"keep the parts with any of these answer types ({', '.join(ANSWER_TYPES)}), "
+                             "comma-separated")
+    parser.add_argument("--exclude-type", type=answer_types, metavar="TYPES",
+                        help="leave out the parts with any of these answer types, comma-separated")
+    parser.add_argument("--no-figures", action="store_true",
+                        help="leave out the parts with figures in the question or in the solution")
+    parser.add_argument("--language", choices=LANGUAGES, help="keep the exams in this language")
     parser.add_argument("--allow-draft", action="store_true",
                         help="include problems that are still drafts, which have not been reviewed yet")
 
@@ -112,10 +133,62 @@ def load_items(paths: list[Path], allow_draft: bool) -> list[ExamItem]:
     return items
 
 
-def report_name(items: list[ExamItem]) -> str:
-    """The folder name of a report on these items: the exam ID for one exam, otherwise the subjects."""
+def has_figures(item: ExamItem) -> bool:
+    return bool(item["question"]["figures"] or item["grading"]["solution_figures"])
+
+
+def filters(args: argparse.Namespace) -> list[str]:
+    """The filters given on the command line, as short words that also name the report's folder."""
+    words = []
+    if args.type:
+        words.append("type-" + "+".join(args.type))
+    if args.exclude_type:
+        words.append("not-" + "+".join(args.exclude_type))
+    if args.no_figures:
+        words.append("no-figures")
+    if args.language:
+        words.append(f"language-{args.language}")
+    return words
+
+
+def select(items: list[ExamItem], args: argparse.Namespace) -> list[ExamItem]:
+    """The items that pass the filters of add_selection_arguments."""
+    return [
+        item for item in items
+        if (not args.type or set(item["answer_type"]) & set(args.type))
+        and not (args.exclude_type and set(item["answer_type"]) & set(args.exclude_type))
+        and not (args.no_figures and has_figures(item))
+        and (not args.language or item["language"] == args.language)
+    ]
+
+
+def selected_items(args: argparse.Namespace) -> list[ExamItem]:
+    """Load the items under args.paths and apply the filters. Prints one line with counts only, and exits before
+    anything is sent if no item is left."""
+    items = select(load_items(args.paths, args.allow_draft), args)
+    if not items:
+        sys.exit("No item passes the filters.")
+    exams = len({item["exam_id"] for item in items})
+    points = sum(item["question"]["points"] for item in items)
+    status = "drafts included" if args.allow_draft else "reviewed only"
+    print(f"selected {len(items)} items ({points:g} points) from {exams} exam(s); "
+          + ", ".join(filters(args) + [status]))
+    return items
+
+
+def report_name(items: list[ExamItem], words: list[str]) -> str:
+    """The folder name of a report on these items: the exam ID for one exam, otherwise the subjects, followed by
+    the filters."""
     exams = sorted({item["exam_id"] for item in items})
     subjects = sorted({exam_id.split("_", 1)[0] for exam_id in exams})  # exam IDs are <subject>_<exam folder>
     if len(exams) == 1:
-        return exams[0]
-    return "+".join(subjects) if len(subjects) <= 3 else f"{len(exams)}-exams"
+        base = exams[0]
+    else:
+        base = "+".join(subjects) if len(subjects) <= 3 else f"{len(exams)}-exams"
+    return "_".join([base, *words])
+
+
+def dataset_commit() -> str | None:
+    """The commit of the Hugging Face dataset that hf_sync.py last pulled into problemdb/data, if any."""
+    state = db.ROOT / ".hf_state.json"
+    return json.loads(state.read_text(encoding="utf-8")).get("commit") if state.exists() else None
