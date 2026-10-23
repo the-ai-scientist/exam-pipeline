@@ -1,8 +1,23 @@
-"""Prompts for the three model roles. Changing a prompt changes the experiment, so bump PROMPT_VERSION."""
+"""Prompts for the three model roles: decomposer (with the outline of the exam before it), models under test and
+grader. Changing a prompt changes the experiment, so bump PROMPT_VERSION."""
 
 from exam_items import Item, Question
 
 PROMPT_VERSION = "2026-10-13.1"
+
+OUTLINE_SYSTEM = """You receive the text of a university exam, extracted from its PDF page by page. Each page starts with a line such as "===== page 4 =====". The PDF contains the questions and the official solutions.
+
+List the exercises of the exam in order. An exercise is a top-level problem with its own number, such as "Aufgabe 3", "Problem 2" or "Exercise 1", together with all its parts (a, b, c, ...); never list its parts separately. If the exam is divided into sections that contain numbered problems, list the problems, and if their numbers repeat across sections, put the section's letter before the number, such as A1 and B1.
+
+For each exercise give:
+- label: its number as printed, without words such as "Aufgabe" and without spaces, such as 3 or A1.
+- first_page and last_page: the first and the last page on which its statement or its official solution appears. Use the numbers of the "===== page N =====" lines, not page numbers printed in the text. Neighbouring exercises may share a page.
+- points: the points of the whole exercise if the exam states them, on the cover page or next to the exercise; otherwise null.
+
+Also give total_points, the exam's total as stated in the exam, usually on the cover page, or null if it is not stated. Leave out cover pages, instructions, formula sheets and blank pages.
+
+Reply with JSON only, in this form:
+{"total_points": 60, "exercises": [{"label": "1", "first_page": 2, "last_page": 4, "points": 12}]}"""
 
 # The decompose prompt has two introductions, one per input mode, and the same rules for the items.
 _TEXT_SOURCE = r"""You turn a university exam into items for a benchmark. The text below was extracted from the exam PDF, which contains the questions, the official solutions and the points breakdown.
@@ -53,6 +68,11 @@ Grade each step of the breakdown on its own: award between 0 and that step's poi
 
 Reply with JSON only, in this form, with one entry in steps for each step of the breakdown, in the same order:
 {"steps": [{"index": 1, "awarded": 1, "reason": "<one sentence>"}], "total": <sum of awarded>, "flag_for_review": false, "comment": "<one sentence>"}"""
+
+
+def outline_user(text: str) -> str:
+    """Message for the outline: the text of the whole exam, as extract wrote it, with its page marker lines."""
+    return f"List the exercises of this exam.\n{text}"
 
 
 def exercise_user(label: str, first: int, last: int, text: str) -> str:

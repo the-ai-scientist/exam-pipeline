@@ -13,6 +13,22 @@ import exam_items
 
 SYNCED_FOLDERS = [Path.home() / "Documents", Path.home() / "Desktop"]
 ITEM_START_RE = re.compile(r"^=== item ", re.MULTILINE | re.IGNORECASE)
+PAGE_RE = re.compile(r"^===== page (\d+) =====$", re.MULTILINE)  # page markers written by extract
+
+
+def split_pages(text: str) -> dict[int, str]:
+    """Return {page number: page text} for the text written by extract."""
+    pieces = PAGE_RE.split(text)
+    return {int(number): body for number, body in zip(pieces[1::2], pieces[2::2])}
+
+
+def page_count(workspace: Path) -> int | None:
+    """The number of pages of the exam, from source.json or extracted.txt (both written by extract), or None."""
+    if (workspace / "source.json").exists():
+        return read_json(workspace / "source.json")["pages"]
+    if (workspace / "extracted.txt").exists():
+        return len(split_pages((workspace / "extracted.txt").read_text(encoding="utf-8")))
+    return None
 
 
 def open_workspace(path: str | Path, fake: bool) -> Path:

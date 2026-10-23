@@ -29,6 +29,11 @@ LOCAL_HOSTS = ("localhost", "127.0.0.1")
 Message = Any
 
 
+class IncompleteReply(Exception):
+    """The stream ended without a finish reason: the server or the connection stopped the reply before the model
+    was done, so its text is a fragment that must not be used. Callers treat it like any failed request."""
+
+
 class ReplyInfo(TypedDict):
     """What LLM.chat returns next to the reply text."""
     usage: dict  # token counts as the server reports them; empty for the fake backend
@@ -78,7 +83,10 @@ class LLM:
         works where its chat template supports `enable_thinking` (vLLM with GLM or Qwen, for example).
         response_format, such as a JSON schema, is passed on to the server, which then only lets the
         model write replies of that form. Streaming also makes the timeout apply to silence, not to the
-        whole reply.
+        whole reply. A reply is complete only if it ends with finish reason "stop", or "length" at max_tokens.
+        Any other ending raises IncompleteReply: no finish reason at all, when the stream stopped in transit,
+        or one such as "abort" or "error", which a server like vLLM sends when it stops a reply itself. Such
+        a fragment would otherwise look complete.
         """
         if self.fake:
             return _fake_reply(model, task, meta or {}), {"usage": {}, "finish_reason": "stop", "reasoning_chars": 0}
@@ -87,6 +95,7 @@ class LLM:
             options["extra_body"] = {"chat_template_kwargs": {"enable_thinking": False}}
         if response_format:
             options["response_format"] = response_format
+        start = time.monotonic()  # before the request, since a time limit on the server counts from there
         stream = self.client.chat.completions.create(
             model=model, messages=messages, max_tokens=max_tokens,
             stream=True, stream_options={"include_usage": True}, **options,
@@ -106,6 +115,14 @@ class LLM:
                 progress.show(reasoning_chars, sum(map(len, parts)))
         finally:
             progress.clear()
+        if finish_reason not in ("stop", "length"):
+            tokens = usage.get("completion_tokens")
+            raise IncompleteReply(
+                f"the reply stopped after {time.monotonic() - start:.0f}s, with {reasoning_chars} characters of "
+                f"reasoning and {sum(map(len, parts))} of answer, "
+                + (f"finish reason {finish_reason!r}" if finish_reason else "no finish reason") + " and "
+                + (f"{tokens} tokens counted by the server" if tokens is not None else "no token count")
+                + " (the server or the connection stopped it before the model was done)")
         return "".join(parts), {"usage": usage, "finish_reason": finish_reason, "reasoning_chars": reasoning_chars}
 
     def probe(self, model: str, interface: str, content: list[dict], meta: dict | None = None,
@@ -148,6 +165,12 @@ class _Progress:
 
 
 def _fake_reply(model: str, task: str, meta: dict) -> str:
+    if task == "outline":
+        # The invented exam has problem 1 on page 1 and problem 2 on page 2. After reasoning and in a code fence,
+        # as real models often write it, to exercise the cleanup.
+        outline = {"total_points": 8, "exercises": [{"label": "1", "first_page": 1, "last_page": 1, "points": 5},
+                                                    {"label": "2", "first_page": 2, "last_page": 2, "points": 3}]}
+        return f"<think>The cover page states 8 points.</think>```json\n{json.dumps(outline)}\n```"
     if task == "decompose":
         # The requested exercise's items, after notes and in a code fence, as real models often write them,
         # to exercise the cleanup.
