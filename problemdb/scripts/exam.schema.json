@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "exam.json: one exam sitting, the unit of provenance",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "exam_id",
+    "course",
+    "year",
+    "term",
+    "language",
+    "declared_total",
+    "sources",
+    "instructions",
+    "notes"
+  ],
+  "properties": {
+    "exam_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*_[a-z0-9_-]+$",
+      "description": "<subject folder>_<exam folder>, checked against the path"
+    },
+    "course": {
+      "type": "string",
+      "minLength": 1,
+      "description": "display name, as printed"
+    },
+    "year": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1900,
+      "maximum": 2100
+    },
+    "term": {
+      "enum": [
+        "hs",
+        "fs",
+        null
+      ]
+    },
+    "language": {
+      "enum": [
+        "de",
+        "en"
+      ]
+    },
+    "declared_total": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "exclusiveMinimum": 0,
+      "description": "total printed on the exam; null if it states none"
+    },
+    "sources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "handout",
+        "solution"
+      ],
+      "properties": {
+        "handout": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/source"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "solution": {
+          "$ref": "#/$defs/source"
+        }
+      }
+    },
+    "instructions": {
+      "type": "string",
+      "description": "instructions printed for the students, e.g. on the cover page, verbatim; shown to the solver; may be empty"
+    },
+    "notes": {
+      "type": "string",
+      "description": "exam-wide grading conventions for the grader only, never shown to the solver; may be empty"
+    }
+  },
+  "$defs": {
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "sha256"
+      ],
+      "properties": {
+        "file": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]+\\.pdf$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  }
+}
