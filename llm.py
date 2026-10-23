@@ -180,9 +180,9 @@ def _fake_reply(model: str, task: str, meta: dict) -> str:
     if task == "solve":
         return f"<think>scratch work</think>Synthetic answer by {model} to item {meta['item_id']}."
     if task == "grade":
-        # Full marks on every step except the last one.
-        maxima = meta["step_points"]
-        awarded = maxima[:-1] + [0]
+        # Full marks on every step except the last one, which gets its lowest allowed score.
+        allowed = meta["allowed"]
+        awarded = [max(scores) for scores in allowed[:-1]] + [min(allowed[-1])]
         return json.dumps({
             "steps": [{"index": n, "awarded": a, "reason": "synthetic"} for n, a in enumerate(awarded, 1)],
             "total": sum(awarded),

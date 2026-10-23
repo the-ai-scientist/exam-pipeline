@@ -94,7 +94,7 @@ def ask_grader(llm: LLM, args: argparse.Namespace, item: exam_items.ExamItem,
         {"role": "system", "content": prompts.GRADE_SYSTEM},
         {"role": "user", "content": prompts.grade_user(item, answer)},
     ]
-    meta = {"step_points": [criterion["points"] for criterion in rubric]}
+    meta = {"allowed": [criterion["allowed"] for criterion in rubric]}
     schema = None if args.no_schema else exam_items.GRADE_SCHEMA
     problems: list[str] = []
     info: ReplyInfo = {"usage": {}, "finish_reason": None, "reasoning_chars": 0}  # until a request succeeds
@@ -156,7 +156,8 @@ def cmd_grade(args: argparse.Namespace) -> None:
                 "exam_id": item["exam_id"], "item_id": item["item_id"], "solver_model": answer["model"],
                 "run": answer["run"], "grader_model": args.model, "grader_temperature": args.temperature,
                 "schema": not args.no_schema, "prompt_version": prompts.PROMPT_VERSION,
-                "grading_hash": item["grading_hash"], "answer_hash": text_hash(answer["answer"]), "created": now(),
+                "grading_hash": item["grading_hash"], "answer_hash": text_hash(answer["answer"]),
+                "criteria": [criterion["id"] for criterion in item["grading"]["rubric"]], "created": now(),
                 "attempts": attempts, "usage": info["usage"], "reasoning_chars": info["reasoning_chars"],
                 "points": points, "max_points": maximum,
                 "flag_for_review": bool(grade.get("flag_for_review")), "grade": grade,

@@ -86,13 +86,18 @@ GRADE_SCHEMA = {"type": "json_schema", "json_schema": {"name": "grade", "strict"
     "required": ["steps", "total", "flag_for_review", "comment"], "additionalProperties": False}}}
 
 
+def scores_text(scores: list[float]) -> str:
+    """Scores as the grader reads them: "0, 0.5, 1"."""
+    return ", ".join(f"{score:g}" for score in scores)
+
+
 def check_grade(grade: dict, rubric: list[Criterion]) -> list[str]:
     """Return a list of problems with a grader reply; an empty list accepts it.
 
     `grade` is the JSON object parsed from the grader's reply, which should have the shape of Grade:
         {"steps": [{"index": 1, "awarded": 1.0, "reason": "..."}, ...],
          "total": 2.5, "flag_for_review": false, "comment": "..."}
-    `rubric` is the item's list of criteria; rubric[k]["points"] is the maximum of step k + 1.
+    `rubric` is the item's list of criteria; rubric[k]["allowed"] lists the scores step k + 1 may get.
 
     A non-empty list is sent back to the grader, which gets another try (three in total by
     default). After that the answer stays ungraded and a rerun of `grade` retries it.
@@ -107,15 +112,14 @@ def check_grade(grade: dict, rubric: list[Criterion]) -> list[str]:
 
     problems = []
     for n, (step, criterion) in enumerate(zip(steps, rubric), 1):
-        maximum, awarded = criterion["points"], step.get("awarded")
+        awarded = step.get("awarded")
         if step.get("index", n) != n:
             problems.append(f"step {n}: index should be {n}")
         if not is_number(awarded):
             problems.append(f"step {n}: awarded must be a number")
-        elif not 0 <= awarded <= maximum:
-            problems.append(f"step {n}: awarded {awarded:g} is outside 0 to {maximum:g}")
-        elif awarded != maximum and abs(2 * awarded - round(2 * awarded)) > 1e-9:
-            problems.append(f"step {n}: awarded {awarded:g} is not a multiple of 0.5")
+        elif not any(abs(awarded - score) <= 1e-9 for score in criterion["allowed"]):
+            problems.append(f"step {n}: awarded {awarded:g} is not one of the allowed scores "
+                            f"{scores_text(criterion['allowed'])}")
     if not problems:
         step_sum = sum(step["awarded"] for step in steps)
         if not is_number(grade.get("total")) or abs(grade["total"] - step_sum) > 1e-6:
@@ -156,6 +160,7 @@ class GradeFile(TypedDict):
     prompt_version: str
     grading_hash: str  # the item's grading_hash when it was graded; report compares it with today's
     answer_hash: str  # common.text_hash of the answer that was graded
+    criteria: list[str]  # the IDs of the criteria that grade["steps"] scores, in the same order
     created: str
     attempts: int
     usage: dict

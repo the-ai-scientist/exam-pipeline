@@ -27,6 +27,7 @@ import exams  # noqa: E402
 import images  # noqa: E402
 import llm  # noqa: E402
 import pipeline  # noqa: E402
+import prompts  # noqa: E402
 import tools  # noqa: E402
 
 EXAMPLES = ROOT / "examples"
@@ -199,8 +200,17 @@ class GradeCheck(unittest.TestCase):
         grade["total"] = 3
         self.assertTrue(exam_items.check_grade(grade, self.rubric))
 
-    def test_points_come_in_halves(self):
-        self.assertTrue(exam_items.check_grade(self.grade(0.3, 1, 1), self.rubric))
+    def test_only_allowed_scores_are_accepted(self):
+        self.assertTrue(exam_items.check_grade(self.grade(0.3, 1, 1), self.rubric))  # by default, halves only
+        rubric = [dict(self.rubric[0], allowed=[0, 1]), dict(self.rubric[1], allowed=[0, 0.25, 0.5, 0.75, 1]),
+                  self.rubric[2]]
+        self.assertEqual(exam_items.check_grade(self.grade(0.5, 0.75, 1), rubric),
+                         ["step 1: awarded 0.5 is not one of the allowed scores 0, 1"])
+        self.assertEqual(exam_items.check_grade(self.grade(1, 0.75, 1), rubric), [])
+
+    def test_grader_sees_the_allowed_scores_of_each_step(self):
+        text = prompts.grade_user(synthetic_items()[0], "an answer")
+        self.assertIn("Step 1 (1 points; allowed scores 0, 0.5, 1): Writes down the log-likelihood", text)
 
     def test_problems_never_quote_the_reason(self):
         problems = exam_items.check_grade(self.grade(5, 1, 1, reason="SECRET"), self.rubric)
@@ -560,6 +570,7 @@ class LaterSteps(PipelineTest):
                                 "1.a.json").read_text())
             self.assertEqual((grade["schema"], grade["reasoning_chars"], grade["usage"]),
                              (True, 42, {"completion_tokens": 7}))
+            self.assertEqual(grade["criteria"], ["loglik", "derivative", "mean"])
             self.assertEqual(grade["answer_hash"], common.text_hash(json.loads(
                 (results / EXAM_ID / "answers" / "planted-errors" / "run1" / "1.a.json").read_text())["answer"]))
 
