@@ -69,6 +69,7 @@ The filters then choose among these items:
 | `--type choice,derivation` | the parts with any of these answer types |
 | `--exclude-type drawing` | the parts with none of these answer types |
 | `--no-figures` | the parts without figures in the question or in the solution |
+| `--no-solution-figures` | the parts whose solution has no figures, which a grader that does not read images can grade |
 | `--language de` | the parts of exams in this language |
 
 The answer types are derivation, explanation, choice and drawing, and a part may have several. The accepted values come from the database's schemas, so a misspelt type stops the command instead of selecting nothing. Before any request, the command prints one line such as `selected 37 items (112 points) from 4 exam(s); type-choice, no-figures, reviewed only`, and it stops if no item is left. Answers and grades are stored per item whatever the selection, so a run on a wider selection later reuses them.
@@ -81,7 +82,9 @@ For each model, each run (`--runs`) and each item, `solve` sends one request, wi
 
 With `--images`, the question's figures are sent as images before the text, with a line saying that they are the question's figures, and the answers go to `<model>-images/`. This needs a model that reads images (see `vision` below). Without `--images`, the command first says how many selected items have figures that the models will not see.
 
-The answer is saved in `<exam_id>/answers/<model>/run<k>/<item>.json` together with the raw reply and the settings used: temperature, token limit, prompt version, whether figures were sent and which, the question's fingerprint, the time taken and the tokens. An answer cut off at `--max-tokens` (8,000 by default) is saved and reported as cut off, so it has to be deleted to be requested again with a higher limit.
+The answer is saved in `<exam_id>/answers/<model>/run<k>/<item>.json` together with the raw reply and the settings used: temperature, token limit, prompt version, whether figures were sent and which, the question's fingerprint, the time taken and the tokens. An answer cut off at `--max-tokens` (16,000 by default, the model's reasoning included) is saved and reported as cut off, so it has to be deleted to be requested again with a higher limit.
+
+`--parallel N` sends up to N requests at the same time, for all models and runs of the command together; the answers are the same as one at a time, since each is a file of its own, and only the order of the console lines changes. The requests go run by run, so that a command stopped early has the first run of every model rather than all runs of a few. Before the first request, `solve` checks that every model is on the server, so that a misspelt name stops the command instead of making every request fail.
 
 ## Grade
 
@@ -91,7 +94,7 @@ The request also carries the shape of that JSON as a schema (`GRADE_SCHEMA` in `
 
 An answer whose question has changed since it was answered (its `question_hash` differs from today's) is not graded; the command names it and counts it, and deleting the answer makes `solve` ask again. Without `--images`, items whose official solution has figures are left out and counted, since the grader would not see what the solution shows. With `--images`, the question's figures and then the solution's are sent before the text, with a line saying which is which, and the grades go to `<grader>-images/`.
 
-The accepted grade is saved in `<exam_id>/grades/<grader>/<model>/run<k>/<item>.json`, together with the IDs of the criteria in the order of the steps, the fingerprints of the grading and of the answer, the number of attempts, the tokens used and the length of the grader's reasoning. Since grades are filed by grader first, a second grader can grade the same answers, and `--solvers` limits it to the answers of some models, with or without images, for example to check one model's results. The grader's reasoning counts towards `--max-tokens`, whose default of 16,000 leaves room for it on long answers.
+The accepted grade is saved in `<exam_id>/grades/<grader>/<model>/run<k>/<item>.json`, together with the IDs of the criteria in the order of the steps, the fingerprints of the grading and of the answer, the number of attempts, the tokens used and the length of the grader's reasoning. Since grades are filed by grader first, a second grader can grade the same answers, and `--solvers` limits it to the answers of some models, with or without images, for example to check one model's results. The grader's reasoning counts towards `--max-tokens`, whose default of 16,000 leaves room for it on long answers. As in `solve`, `--parallel N` sends up to N requests at the same time, and a grader that is not on the server stops the command before the first request.
 
 ## Report
 
@@ -109,6 +112,8 @@ The percentage refers to the selected items and is given only when every one of 
 ## Requests
 
 All model calls go through `LLM.chat` in [`llm.py`](../llm.py), which reads the server address and the key from a `.env` file (by default `~/dslab-private/.env`) and receives the reply as a stream, so that the timeout applies to silence rather than to the whole reply. A progress line shows how many characters of reasoning and of answer have arrived; reasoning is counted but not stored, and it counts towards the token limit. A reply is complete only if it ends with the finish reason `stop`, or `length` at the token limit. Any other ending, such as a stream that stopped in transit, raises `IncompleteReply`, whose message gives the seconds since the request was sent: `grade` then asks again, and `solve` leaves the item for its next run.
+
+The Swiss AI server accepts at most 15 requests per minute for each key, over all models together, and refuses the others with the HTTP status 429. `--rate N` (in `solve` and `grade`) spreads the requests of a command evenly, one every 60/N seconds, shared by all its parallel requests. Even spacing matters because the server counts refused requests as well: a burst of 14 at once goes over the limit, and the refused part fills the next minute too. With the Swiss AI server, `--rate 13` and one command at a time stay below the limit. A request that is refused all the same is sent again after the wait the server asks for, or a minute, up to five times; meanwhile no other request of the command starts, and the `openai` library's own retries are switched off, since they would bypass the spacing. The time recorded for each answer starts once the server has accepted the request, so waiting for the rate limit does not count as the model's time. With one request every 4.6 seconds, the requests rather than the models set the pace: one run of nine models over the whole database, with its grading, is about 4,300 requests and takes about five and a half hours.
 
 `grade` sends the official solutions, so it refuses any model whose name does not start with `CSCS-Inference/`, except a model served on localhost, such as by Ollama, and the fake models of the tests. Answers and grades record the version of the prompts (`PROMPT_VERSION` in [`prompts.py`](../prompts.py)), which changes whenever the instructions or messages change; results made with different versions are not comparable. No temperature is sent unless one is given, so each model runs with the sampling settings recommended for it.
 

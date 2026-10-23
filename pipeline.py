@@ -15,7 +15,6 @@ grade and report are results and stay private. The commands are described in doc
 
 import argparse
 import sys
-import time
 from pathlib import Path
 from typing import cast
 
@@ -25,10 +24,13 @@ import images
 import prompts
 import tools
 from common import (DEFAULT_RESULTS, IMAGES_SUFFIX, model_folder, model_list, now, open_results, parse_json,
-                    read_json, slug, strip_thinking, text_hash, write_csv, write_json)
-from llm import DEFAULT_ENV, LLM, Message, ReplyInfo
+                    read_json, run_parallel, say, slug, strip_thinking, text_hash, write_csv, write_json)
+from llm import DEFAULT_ENV, LLM, Message, RateLimit, ReplyInfo
 
 NO_SCHEMA_HELP = "do not send the JSON schema of the reply (response_format), for servers that do not support it"
+PARALLEL_HELP = "requests sent at the same time (default: %(default)s); each answer and grade is a file of its own"
+RATE_HELP = ("start at most this many requests per minute, for a server that limits them (the Swiss AI server "
+             "allows 15 per key); by default no limit")
 TEMPERATURE_HELP = ("sampling temperature; by default none is sent, so the model's recommended settings apply "
                     "(greedy decoding at 0 can make reasoning models loop)")
 
@@ -43,6 +45,42 @@ def retry_messages(messages: list[Message], reply: str, problems: list[str]) -> 
     ]
 
 
+def solve_one(llm: LLM, args: argparse.Namespace, model: str, run: int, item: exam_items.ExamItem,
+              out: Path) -> bool:
+    """Ask one model under test one question and save its answer. Returns False if the request failed, which a
+    rerun retries."""
+    label = f"{model} run{run} {item['exam_id']} {item['item_id']}"
+    question = item["question"]  # everything the model under test may see
+    sent = question["figures"] if args.images else []
+    text = prompts.figures_note(len(sent)) + prompts.solve_user(item["item_id"], question)
+    urls = [images.file_url(Path(item["exam_dir"]) / file) for file in sent]
+    messages = [
+        {"role": "system", "content": prompts.SOLVE_SYSTEM.format(course=question["course"])},
+        {"role": "user", "content": prompts.with_figures(text, urls)},
+    ]
+    try:
+        reply, info = llm.chat(model, messages, "solve", {"item_id": item["item_id"]},
+                               temperature=args.temperature, max_tokens=args.max_tokens)
+    except Exception as error:  # keep going; a rerun retries what is missing
+        say(f"{label}: request failed ({type(error).__name__}: {error})")
+        return False
+    seconds = info["seconds"]  # without the time spent waiting for the rate limit
+    answer = strip_thinking(reply)
+    record: exam_items.AnswerFile = {
+        "exam_id": item["exam_id"], "item_id": item["item_id"], "model": model, "run": run,
+        "course": question["course"], "temperature": args.temperature, "max_tokens": args.max_tokens,
+        "prompt_version": prompts.PROMPT_VERSION, "images": args.images, "figures_sent": sent,
+        "question_hash": item["question_hash"],
+        "created": now(), "seconds": round(seconds, 1),
+        "finish_reason": info["finish_reason"], "usage": info["usage"],
+        "answer": answer, "raw_reply": reply,
+    }
+    write_json(out, record)
+    cut = ", cut off at max_tokens" if info["finish_reason"] == "length" else ""
+    say(f"{label}: {len(answer)} characters in {seconds:.0f}s{cut}")
+    return True
+
+
 def cmd_solve(args: argparse.Namespace) -> None:
     results = open_results(args.results, args.fake)
     items = exams.selected_items(args)
@@ -50,48 +88,21 @@ def cmd_solve(args: argparse.Namespace) -> None:
     if unseen and not args.images:
         print(f"{unseen} item(s) have figures that the models will not see; --images sends them")
     llm = LLM(args.env, args.fake)
-    done = skipped = failed = 0
-    for model in args.models:
-        for run in range(1, args.runs + 1):
+    llm.require_models(args.models)
+    llm.progress = args.parallel == 1  # one progress line per request would overwrite the others
+    llm.rate = RateLimit(args.rate) if args.rate else None
+    tasks, skipped = [], 0
+    for run in range(1, args.runs + 1):  # run by run, so that a run stopped early has every model's run 1
+        for model in args.models:
             for item in items:
                 folder = results / item["exam_id"] / "answers" / model_folder(model, args.images) / f"run{run}"
                 out = folder / f"{slug(item['item_id'])}.json"
-                label = f"{model} run{run} {item['exam_id']} {item['item_id']}"
                 if out.exists():
                     skipped += 1
-                    continue
-                question = item["question"]  # everything the model under test may see
-                sent = question["figures"] if args.images else []
-                text = prompts.figures_note(len(sent)) + prompts.solve_user(item["item_id"], question)
-                urls = [images.file_url(Path(item["exam_dir"]) / file) for file in sent]
-                messages = [
-                    {"role": "system", "content": prompts.SOLVE_SYSTEM.format(course=question["course"])},
-                    {"role": "user", "content": prompts.with_figures(text, urls)},
-                ]
-                start = time.monotonic()
-                try:
-                    reply, info = llm.chat(model, messages, "solve", {"item_id": item["item_id"]},
-                                           temperature=args.temperature, max_tokens=args.max_tokens)
-                except Exception as error:  # keep going; a rerun retries what is missing
-                    failed += 1
-                    print(f"{label}: request failed ({type(error).__name__}: {error})")
-                    continue
-                seconds = time.monotonic() - start
-                answer = strip_thinking(reply)
-                record: exam_items.AnswerFile = {
-                    "exam_id": item["exam_id"], "item_id": item["item_id"], "model": model, "run": run,
-                    "course": question["course"], "temperature": args.temperature, "max_tokens": args.max_tokens,
-                    "prompt_version": prompts.PROMPT_VERSION, "images": args.images, "figures_sent": sent,
-                    "question_hash": item["question_hash"],
-                    "created": now(), "seconds": round(seconds, 1),
-                    "finish_reason": info["finish_reason"], "usage": info["usage"],
-                    "answer": answer, "raw_reply": reply,
-                }
-                write_json(out, record)
-                done += 1
-                cut = ", cut off at max_tokens" if info["finish_reason"] == "length" else ""
-                print(f"{label}: {len(answer)} characters in {seconds:.0f}s{cut}")
-    print(f"{done} answered, {skipped} already there, {failed} failed")
+                else:
+                    tasks.append((model, run, item, out))
+    answered = run_parallel(lambda task: solve_one(llm, args, *task), tasks, args.parallel)
+    print(f"{answered.count(True)} answered, {skipped} already there, {answered.count(False)} failed")
 
 
 def ask_grader(llm: LLM, args: argparse.Namespace, item: exam_items.ExamItem,
@@ -110,7 +121,7 @@ def ask_grader(llm: LLM, args: argparse.Namespace, item: exam_items.ExamItem,
     meta = {"allowed": [criterion["allowed"] for criterion in rubric]}
     schema = None if args.no_schema else exam_items.GRADE_SCHEMA
     problems: list[str] = []
-    info: ReplyInfo = {"usage": {}, "finish_reason": None, "reasoning_chars": 0}  # until a request succeeds
+    info: ReplyInfo = {"usage": {}, "finish_reason": None, "reasoning_chars": 0, "seconds": 0}  # until one succeeds
     for attempt in range(1, args.attempts + 1):
         try:
             reply, info = llm.chat(args.model, messages, "grade", meta, temperature=args.temperature,
@@ -131,12 +142,44 @@ def ask_grader(llm: LLM, args: argparse.Namespace, item: exam_items.ExamItem,
     return None, problems, args.attempts, info
 
 
+def grade_one(llm: LLM, args: argparse.Namespace, item: exam_items.ExamItem, answer: exam_items.AnswerFile,
+              out: Path) -> bool:
+    """Grade one answer and save the grade. Returns False if no valid grade came back, which a rerun retries."""
+    label = f"{answer['model']} run{answer['run']} {item['exam_id']} {item['item_id']}"
+    if answer["model"] == args.model:
+        say(f"{label}: warning, the grader is grading its own answer")
+    grade, problems, attempts, info = ask_grader(llm, args, item, answer["answer"])
+    if grade is None:
+        say(f"{label}: no valid grade after {attempts} attempts: {'; '.join(problems)}")
+        return False
+    points = sum(step["awarded"] for step in grade["steps"])
+    maximum = item["question"]["points"]
+    record: exam_items.GradeFile = {
+        "exam_id": item["exam_id"], "item_id": item["item_id"], "solver_model": answer["model"],
+        "solver_images": answer["images"], "run": answer["run"], "grader_model": args.model,
+        "grader_images": args.images, "grader_temperature": args.temperature,
+        "schema": not args.no_schema, "prompt_version": prompts.PROMPT_VERSION,
+        "grading_hash": item["grading_hash"], "answer_hash": text_hash(answer["answer"]),
+        "criteria": [criterion["id"] for criterion in item["grading"]["rubric"]], "created": now(),
+        "attempts": attempts, "usage": info["usage"], "reasoning_chars": info["reasoning_chars"],
+        "points": points, "max_points": maximum,
+        "flag_for_review": bool(grade.get("flag_for_review")), "grade": grade,
+    }
+    write_json(out, record)
+    flag = ", flagged for review" if grade.get("flag_for_review") else ""
+    say(f"{label}: {points:g}/{maximum:g} points{flag}")
+    return True
+
+
 def cmd_grade(args: argparse.Namespace) -> None:
     results = open_results(args.results, args.fake)
     items = exams.selected_items(args)
     llm = LLM(args.env, args.fake)
     llm.require_cscs(args.model)
-    done = skipped = stale = blind = failed = 0
+    llm.require_models([args.model])
+    llm.progress = args.parallel == 1
+    llm.rate = RateLimit(args.rate) if args.rate else None
+    tasks, skipped, stale, blind = [], 0, 0, 0
     solvers = {slug(model) for model in args.solvers or []}
     for item in items:
         if item["grading"]["solution_figures"] and not args.images:
@@ -155,36 +198,15 @@ def cmd_grade(args: argparse.Namespace) -> None:
                 skipped += 1
                 continue
             answer: exam_items.AnswerFile = read_json(path)
-            label = f"{answer['model']} run{answer['run']} {item['exam_id']} {item['item_id']}"
             if answer["question_hash"] != item["question_hash"]:
                 stale += 1
-                print(f"{label}: the question has changed since it was answered; delete the answer to ask again")
+                print(f"{answer['model']} run{answer['run']} {item['exam_id']} {item['item_id']}: the question has "
+                      "changed since it was answered; delete the answer to ask again")
                 continue
-            if answer["model"] == args.model:
-                print(f"{label}: warning, the grader is grading its own answer")
-            grade, problems, attempts, info = ask_grader(llm, args, item, answer["answer"])
-            if grade is None:
-                failed += 1
-                print(f"{label}: no valid grade after {attempts} attempts: {'; '.join(problems)}")
-                continue
-            points = sum(step["awarded"] for step in grade["steps"])
-            maximum = item["question"]["points"]
-            record: exam_items.GradeFile = {
-                "exam_id": item["exam_id"], "item_id": item["item_id"], "solver_model": answer["model"],
-                "solver_images": answer["images"], "run": answer["run"], "grader_model": args.model,
-                "grader_images": args.images, "grader_temperature": args.temperature,
-                "schema": not args.no_schema, "prompt_version": prompts.PROMPT_VERSION,
-                "grading_hash": item["grading_hash"], "answer_hash": text_hash(answer["answer"]),
-                "criteria": [criterion["id"] for criterion in item["grading"]["rubric"]], "created": now(),
-                "attempts": attempts, "usage": info["usage"], "reasoning_chars": info["reasoning_chars"],
-                "points": points, "max_points": maximum,
-                "flag_for_review": bool(grade.get("flag_for_review")), "grade": grade,
-            }
-            write_json(out, record)
-            done += 1
-            flag = ", flagged for review" if grade.get("flag_for_review") else ""
-            print(f"{label}: {points:g}/{maximum:g} points{flag}")
-    print(f"{done} graded, {skipped} already there, {stale} answers to changed questions, {failed} failed")
+            tasks.append((item, answer, out))
+    graded = run_parallel(lambda task: grade_one(llm, args, *task), tasks, args.parallel)
+    print(f"{graded.count(True)} graded, {skipped} already there, {stale} answers to changed questions, "
+          f"{graded.count(False)} failed")
     if blind:
         print(f"{blind} item(s) need the solution's figures and were left out; grade them with --images and a model "
               "that reads images")
@@ -284,7 +306,10 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--models", required=True, type=model_list, help="comma-separated model names")
     p.add_argument("--runs", type=int, default=1)
     p.add_argument("--temperature", type=float, help=TEMPERATURE_HELP)
-    p.add_argument("--max-tokens", type=int, default=8000)
+    p.add_argument("--max-tokens", type=int, default=16000,
+                   help="token limit per answer, including the model's reasoning (default: %(default)s)")
+    p.add_argument("--parallel", type=int, default=1, help=PARALLEL_HELP)
+    p.add_argument("--rate", type=int, help=RATE_HELP)
     p.add_argument("--images", action="store_true",
                    help="send each question's figures (models that read images only, see the vision command)")
     p.set_defaults(func=cmd_solve)
@@ -301,6 +326,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--solvers", type=model_list,
                    help="grade only the answers of these models (comma-separated), for example to let a second "
                         "grader check one model")
+    p.add_argument("--parallel", type=int, default=1, help=PARALLEL_HELP)
+    p.add_argument("--rate", type=int, help=RATE_HELP)
     p.add_argument("--images", action="store_true",
                    help="send the figures of the question and of the official solution, and grade the items that "
                         "need the latter (models that read images only)")

@@ -8,6 +8,7 @@ network access.
 
 import json
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any, TypedDict
@@ -18,6 +19,7 @@ BASE_URL_VAR = "API_BASE_URL"
 KEY_VAR = "SWISSAI_RESEARCH_API_KEY"
 LOCAL_HOSTS = ("localhost", "127.0.0.1")
 CSCS_PREFIX = "CSCS-Inference/"  # models run by CSCS itself, the only ones that may receive official solutions
+RATE_LIMIT_ATTEMPTS = 5  # requests refused with "too many requests" are tried again after a wait, this many times
 
 # A chat message such as {"role": "user", "content": "..."}, whose content may also be a list of parts (text and
 # images). Typed Any: the openai library describes each kind of message with its own TypedDict, and plain dicts
@@ -40,12 +42,15 @@ class ReplyInfo(TypedDict):
     usage: dict  # token counts as the server reports them; empty for the fake backend
     finish_reason: str | None  # "stop" when the model ended by itself, "length" when it hit max_tokens
     reasoning_chars: int  # length of the reasoning that some servers send separately from the reply
+    seconds: float  # from the server accepting the request to the end of the reply, without any wait before it
 
 
 class LLM:
     def __init__(self, env_path: str | Path = DEFAULT_ENV, fake: bool = False) -> None:
         self.fake = fake
         self.local = False  # True for a server on localhost, such as Ollama on this Mac
+        self.progress = True  # the progress line of each request; off when several requests run at the same time
+        self.rate: RateLimit | None = None  # spaces the requests out when the server limits them per minute
         if fake:
             return
         from dotenv import dotenv_values
@@ -65,7 +70,9 @@ class LLM:
                 raise SystemExit(f"{KEY_VAR} missing in {env_path}.")
             key = "local"  # a local server such as Ollama ignores the key, but the client needs a string
         timeout = float(env.get("API_TIMEOUT_SECONDS") or 600)  # local models may need much longer
-        self.client = OpenAI(base_url=base_url, api_key=key, timeout=timeout)
+        # No retries inside the openai library: they would bypass the rate limit (self.rate), and on a server that
+        # counts refused requests too, retries sent faster than its limit keep every request refused.
+        self.client = OpenAI(base_url=base_url, api_key=key, timeout=timeout, max_retries=0)
 
     def require_cscs(self, model: str) -> None:
         """Exit unless the model may receive the official solutions, which grade sends: a
@@ -74,6 +81,16 @@ class LLM:
         if not (is_cscs(model) or self.local or self.fake):
             sys.exit(f"{model} is not run by CSCS. This step sends the official solutions, which only models whose "
                      f"names start with {CSCS_PREFIX} may receive.")
+
+    def require_models(self, models: list[str]) -> None:
+        """Exit before any request if a model is not on the server, so that a misspelt name does not make every
+        request of a long run fail."""
+        if self.fake:
+            return
+        available = set(self.list_models())
+        missing = [model for model in models if model not in available]
+        if missing:
+            sys.exit(f"Not on the server: {', '.join(missing)}. The models command lists the models it has.")
 
     def list_models(self) -> list[str]:
         if self.fake:
@@ -97,19 +114,18 @@ class LLM:
         a fragment would otherwise look complete.
         """
         if self.fake:
-            return _fake_reply(model, task, meta or {}), {"usage": {}, "finish_reason": "stop", "reasoning_chars": 0}
+            return _fake_reply(model, task, meta or {}), {"usage": {}, "finish_reason": "stop", "reasoning_chars": 0,
+                                                          "seconds": 0.0}
         options: dict = {} if temperature is None else {"temperature": temperature}
         if not thinking:
             options["extra_body"] = {"chat_template_kwargs": {"enable_thinking": False}}
         if response_format:
             options["response_format"] = response_format
-        start = time.monotonic()  # before the request, since a time limit on the server counts from there
-        stream = self.client.chat.completions.create(
-            model=model, messages=messages, max_tokens=max_tokens,
-            stream=True, stream_options={"include_usage": True}, **options,
-        )
+        stream = self._create(model=model, messages=messages, max_tokens=max_tokens,
+                              stream=True, stream_options={"include_usage": True}, **options)
+        start = time.monotonic()  # once the request was accepted, since a time limit on the server counts from there
         parts, reasoning_chars, finish_reason, usage = [], 0, None, {}
-        progress = _Progress()
+        progress = _Progress(self.progress)
         try:
             for chunk in stream:
                 if chunk.usage:  # sent in a last chunk without choices
@@ -131,7 +147,31 @@ class LLM:
                 + (f"finish reason {finish_reason!r}" if finish_reason else "no finish reason") + " and "
                 + (f"{tokens} tokens counted by the server" if tokens is not None else "no token count")
                 + " (the server or the connection stopped it before the model was done)")
-        return "".join(parts), {"usage": usage, "finish_reason": finish_reason, "reasoning_chars": reasoning_chars}
+        return "".join(parts), {"usage": usage, "finish_reason": finish_reason, "reasoning_chars": reasoning_chars,
+                                "seconds": time.monotonic() - start}
+
+    def _create(self, **request: Any) -> Any:
+        """Send a chat request, at most at the rate of self.rate. A request the server refuses because too many were
+        sent (HTTP 429) is sent again after the wait the server asks for, or a minute, up to RATE_LIMIT_ATTEMPTS
+        times, so that a long run is slowed down instead of losing answers. With a rate limit, the wait pauses all
+        the requests of the command, since the server would refuse the others too."""
+        from openai import RateLimitError  # imported here, like OpenAI in __init__, so that fake runs need no openai
+
+        for attempt in range(1, RATE_LIMIT_ATTEMPTS + 1):
+            if self.rate:
+                self.rate.wait()
+            try:
+                return self.client.chat.completions.create(**request)
+            except RateLimitError as error:
+                if attempt == RATE_LIMIT_ATTEMPTS:
+                    raise
+                retry_after = error.response.headers.get("retry-after", "")
+                delay = float(retry_after) if retry_after.replace(".", "", 1).isdigit() else 60
+                print(f"  the server refused a request (too many per minute); waiting {delay:.0f}s", flush=True)
+                if self.rate:
+                    self.rate.pause(delay)  # the next self.rate.wait() of every thread waits as well
+                else:
+                    time.sleep(delay)
 
     def probe(self, model: str, interface: str, content: list[dict], meta: dict | None = None,
               response_format: dict | None = None, max_tokens: int = 2000) -> str:
@@ -151,11 +191,34 @@ class LLM:
         return reply.choices[0].message.content or ""
 
 
+class RateLimit:
+    """Requests spread evenly at per_minute per minute, shared by all the threads of a command. Even spacing rather
+    than bursts matters on a server that counts every request of the last minute, refused ones included: a burst
+    that goes over its limit gets refused and fills the next minute as well."""
+
+    def __init__(self, per_minute: int) -> None:
+        self.interval = 60 / per_minute  # seconds between two starts
+        self.next = 0.0  # the earliest start of the next request (time.monotonic)
+        self.lock = threading.Lock()
+
+    def pause(self, seconds: float) -> None:
+        """Let no request start in the next `seconds`, after the server refused one."""
+        with self.lock:
+            self.next = max(self.next, time.monotonic() + seconds)
+
+    def wait(self) -> None:
+        """Return at the time this request may start, and reserve that time."""
+        with self.lock:
+            start = max(time.monotonic(), self.next)
+            self.next = start + self.interval
+        time.sleep(max(0.0, start - time.monotonic()))  # outside the lock, so that other threads can reserve
+
+
 class _Progress:
     """One self-overwriting terminal line with counts only, so long requests visibly make progress."""
 
-    def __init__(self) -> None:
-        self.enabled = sys.stderr.isatty()
+    def __init__(self, wanted: bool = True) -> None:
+        self.enabled = wanted and sys.stderr.isatty()
         self.start = self.last = time.monotonic()
 
     def show(self, reasoning_chars: int, answer_chars: int) -> None:

@@ -39,7 +39,7 @@ HAS_PDFIUM = importlib.util.find_spec("pypdfium2") is not None
 
 def reply_info(finish="stop"):
     """What LLM.chat returns next to the reply text, for a reply that ended as given and had no token count."""
-    return {"usage": {}, "finish_reason": finish, "reasoning_chars": 0}
+    return {"usage": {}, "finish_reason": finish, "reasoning_chars": 0, "seconds": 0.0}
 
 
 def synthetic_items(exam=SYNTHETIC, allow_draft=False):
@@ -183,8 +183,8 @@ class ExamsFromDatabase(unittest.TestCase):
 
     def test_filters_choose_parts_by_answer_type_figures_and_language(self):
         def chosen(items=None, **given):
-            args = SimpleNamespace(**{"type": None, "exclude_type": None, "no_figures": False, "language": None,
-                                      **given})
+            args = SimpleNamespace(**{"type": None, "exclude_type": None, "no_figures": False,
+                                      "no_solution_figures": False, "language": None, **given})
             return [item["item_id"] for item in exams.select(items or synthetic_items(), args)]
 
         self.assertEqual(chosen(type=["explanation"]), ["1.b", "2"])
@@ -192,7 +192,16 @@ class ExamsFromDatabase(unittest.TestCase):
         self.assertEqual(chosen(exclude_type=["derivation"]), ["1.b", "2"])
         self.assertEqual(chosen(language="de"), [])
         with tempfile.TemporaryDirectory() as tmp:
-            self.assertEqual(chosen(synthetic_items(exam_with_figures(tmp)), no_figures=True), ["1.b", "2"])
+            with_figures = synthetic_items(exam_with_figures(tmp))
+            self.assertEqual(chosen(with_figures, no_figures=True), ["1.b", "2"])
+            self.assertEqual(chosen(with_figures, no_solution_figures=True), ["1.b", "2"])
+            edit_json(Path(tmp) / "data" / "synthetic-ml" / "2026_hs" / "problems" / "1.json",
+                      lambda problem: problem["parts"][0].update(solution_figures=[]))
+            edit_json(Path(tmp) / "data" / "synthetic-ml" / "2026_hs" / "problems" / "1.json",
+                      lambda problem: problem.update(figures=problem["figures"][:1]))
+            question_figure_only = synthetic_items(Path(tmp) / "data" / "synthetic-ml" / "2026_hs")
+            self.assertEqual(chosen(question_figure_only, no_solution_figures=True), ["1.a", "1.b", "2"])
+            self.assertEqual(chosen(question_figure_only, no_figures=True), ["1.b", "2"])
 
     def test_unknown_answer_types_are_an_error(self):
         self.assertEqual(exams.answer_types("choice, drawing"), ["choice", "drawing"])
@@ -449,6 +458,47 @@ class Streaming(unittest.TestCase):
         delta = SimpleNamespace(content=content, model_extra={"reasoning": reasoning} if reasoning else {})
         return SimpleNamespace(choices=[SimpleNamespace(delta=delta, finish_reason=finish)], usage=None)
 
+    def test_a_refused_request_is_sent_again_after_the_wait_the_server_asks_for(self):
+        from openai import RateLimitError
+
+        response = SimpleNamespace(status_code=429, headers={"retry-after": "7"}, request=None)  # what the error reads
+        refused = RateLimitError("Rate limit of 15 requests per minute exceeded.", body=None, response=response)
+        client, create = self.client([self.chunk(content="4", finish="stop")])
+        create.side_effect = [refused, refused, iter([self.chunk(content="4", finish="stop")])]
+        with mock.patch.object(llm.time, "sleep") as sleep:
+            text, _ = client.chat("some-model", [], "solve")
+        self.assertEqual(text, "4")
+        self.assertEqual(create.call_count, 3)
+        self.assertEqual([c.args[0] for c in sleep.call_args_list], [7.0, 7.0])
+
+        create.side_effect = [refused] * llm.RATE_LIMIT_ATTEMPTS
+        with mock.patch.object(llm.time, "sleep"), self.assertRaises(RateLimitError):
+            client.chat("some-model", [], "solve")  # after the last attempt the request counts as failed
+
+    def test_rate_limit_spreads_requests_evenly(self):
+        clock = [0.0]
+        with mock.patch.object(llm.time, "monotonic", lambda: clock[0]), \
+                mock.patch.object(llm.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds)):
+            limit = llm.RateLimit(2)
+            starts = []
+            for _ in range(5):
+                limit.wait()
+                starts.append(clock[0])
+        self.assertEqual(starts, [0, 30, 60, 90, 120])  # two per minute, never two at once
+
+    def test_a_refusal_pauses_every_request_of_the_command(self):
+        clock = [0.0]
+        with mock.patch.object(llm.time, "monotonic", lambda: clock[0]), \
+                mock.patch.object(llm.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds)):
+            limit = llm.RateLimit(10)
+            limit.wait()
+            limit.pause(30)  # the server asked to wait 30 seconds
+            limit.wait()
+        self.assertEqual(clock[0], 30)
+
+    def test_the_openai_library_does_not_retry_by_itself(self):
+        self.assertEqual(llm.LLM(ROOT / "ollama.env").client.max_retries, 0)
+
     def test_reply_is_assembled_from_the_stream(self):
         usage = {"prompt_tokens": 10, "completion_tokens": 5}
         chunks = [
@@ -462,6 +512,7 @@ class Streaming(unittest.TestCase):
         text, info = client.chat("some-model", [], "solve")
 
         self.assertEqual(text, "Hello world")
+        self.assertGreaterEqual(info.pop("seconds"), 0)
         self.assertEqual(info, {"usage": usage, "finish_reason": "stop", "reasoning_chars": len("let me think")})
         self.assertTrue(create.call_args.kwargs["stream"])
         self.assertNotIn("temperature", create.call_args.kwargs)
@@ -539,12 +590,36 @@ class LaterSteps(PipelineTest):
         def chat(self_, model, messages, task, meta=None, **kwargs):
             return llm._fake_reply(model, task, meta or {}), reply_info()
 
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", chat):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", chat), \
+                mock.patch.object(pipeline.LLM, "list_models", return_value=["qwen3:8b"]):
             results = self.planted_results(tmp)
             with redirect_stdout(StringIO()):
                 pipeline.main(["--env", str(ROOT / "ollama.env"), "--results", str(results), "grade", str(SYNTHETIC),
                                "--model", "qwen3:8b"])
             self.assertTrue((results / EXAM_ID / "grades" / "qwen3_8b").is_dir())
+
+    def test_a_misspelt_model_stops_before_any_request(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat") as chat, \
+                mock.patch.object(pipeline.LLM, "list_models", return_value=["qwen3:8b"]):
+            for step, model in (("solve", ["--models", "qwen3:8b,qwen3:8bb"]), ("grade", ["--model", "qwen3:8bb"])):
+                with redirect_stdout(StringIO()), self.assertRaises(SystemExit) as caught:
+                    pipeline.main(["--env", str(ROOT / "ollama.env"), "--results", str(Path(tmp) / "results"), step,
+                                   str(SYNTHETIC), *model])
+                self.assertIn("Not on the server: qwen3:8bb", str(caught.exception.code), step)
+            chat.assert_not_called()
+
+    def test_parallel_requests_write_the_same_answers_and_grades(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results = Path(tmp) / "results"
+            output = self.run_pipeline(results, "solve", str(SYNTHETIC), "--models", "fake/a,fake/b", "--runs", "2",
+                                       "--parallel", "5")
+            graded = self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", "fake/grader", "--parallel", "4")
+            self.run_pipeline(results, "report", str(SYNTHETIC))
+            summary = list(csv.DictReader((results / "_reports" / EXAM_ID / "summary.csv").open(encoding="utf-8")))
+        self.assertIn("12 answered, 0 already there, 0 failed", output)
+        self.assertEqual(len([line for line in output.splitlines() if " characters in " in line]), 12)
+        self.assertIn("12 graded", graded)
+        self.assertEqual({(row["points"], row["items_graded"]) for row in summary}, {("5", "3/3")})
 
     def test_steps_refuse_folders_without_exams(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -591,7 +666,7 @@ class LaterSteps(PipelineTest):
         def chat(self_, model, messages, task, meta=None, **kwargs):
             sent.append(kwargs.get("response_format"))
             limits.add(kwargs.get("max_tokens"))
-            info = {"usage": {"completion_tokens": 7}, "finish_reason": "stop", "reasoning_chars": 42}
+            info = {"usage": {"completion_tokens": 7}, "finish_reason": "stop", "reasoning_chars": 42, "seconds": 1.0}
             return llm._fake_reply(model, task, meta or {}), info
 
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", chat):

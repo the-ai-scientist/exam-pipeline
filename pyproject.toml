@@ -24,3 +24,7 @@ testpaths = ["tests", "problemdb/tests"]
 # problemdb/scripts must be on the path: without it, `import problemdb` would import the folder problemdb/ as an
 # empty package instead of problemdb/scripts/problemdb.py.
 pythonpath = [".", "problemdb/scripts"]
+
+[tool.pyright]
+# Where editors (Pylance in VS Code) find problemdb's modules, which exams.py imports by their bare names.
+extraPaths = ["problemdb/scripts"]
