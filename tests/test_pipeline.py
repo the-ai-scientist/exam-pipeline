@@ -753,6 +753,20 @@ class Figures(PipelineTest):
         self.assertEqual(sorted((row["grader_images"], row["items_graded"]) for row in summary),
                          [("False", "2/3"), ("True", "3/3")])
 
+    def test_view_shows_the_figures_and_the_allowed_scores(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            exam, results = exam_with_figures(tmp), Path(tmp) / "results"
+            edit_json(exam / "exam.json", lambda e: e.update(instructions="Show your work."))
+            self.run_pipeline(results, "solve", str(exam), "--models", "fake/solver", "--images")
+            self.run_pipeline(results, "view", str(exam), "--solver", "fake/solver", "--images")
+            page = (results / EXAM_ID / "view" / "fake_solver-images-run1.html").read_text(encoding="utf-8")
+            question_url = images.file_url(exam / "figures" / "1_fig1.png")
+            solution_url = images.file_url(exam / "figures" / "1_sol1.png")
+        self.assertEqual(page.count("Show your work."), 1)  # once for the exam, not once per item
+        self.assertIn(question_url, page)
+        self.assertIn(solution_url, page.split("Official solution", 1)[1])
+        self.assertIn("(allowed scores 0, 0.5, 1)", page)
+
     def test_solvers_option_also_finds_runs_with_images(self):
         with tempfile.TemporaryDirectory() as tmp:
             results = Path(tmp) / "results"

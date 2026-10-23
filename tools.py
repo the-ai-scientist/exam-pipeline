@@ -20,7 +20,7 @@ from pathlib import Path
 import exam_items
 import exams
 import images
-from common import model_list, open_results, read_json, slug, strip_thinking
+from common import model_folder, model_list, open_results, read_json, slug, strip_thinking
 from llm import LLM, IncompleteReply, is_cscs
 
 
@@ -167,6 +167,7 @@ h2 {{ border-top: 1px solid #ccc; padding-top: 1rem; }}
 .text {{ white-space: pre-wrap; }}
 .answer {{ white-space: pre-wrap; border-left: 4px solid #4a7bd0; padding-left: 1rem; }}
 .note {{ color: #a33; }}
+img {{ max-width: 100%; display: block; margin: 0.5rem 0; }}
 details {{ margin: 0.75rem 0; }} summary {{ cursor: pointer; font-weight: 600; }}
 </style>
 <script>
@@ -180,6 +181,11 @@ window.MathJax = {{tex: {{inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath:
 """
 
 
+def figure_tags(item: exam_items.ExamItem, files: list[str]) -> list[str]:
+    """The figures as images inside the page, so that the page needs no files next to it."""
+    return [f"<img src='{images.file_url(Path(item['exam_dir']) / file)}' alt='{escape(file)}'>" for file in files]
+
+
 def cmd_view(args: argparse.Namespace) -> None:
     """Write an HTML page with one model's answers to one exam next to the questions, official solutions and
     rubrics, with the formulas rendered by MathJax in the browser, for checking answers by hand. The page stays in
@@ -191,13 +197,16 @@ def cmd_view(args: argparse.Namespace) -> None:
     if len(exam_ids) != 1:
         sys.exit(f"{args.exam} holds {len(exam_ids)} exams; view shows one exam, so give the folder of one exam.")
     exam = results / exam_ids[0]
-    solver = slug(args.solver)
+    solver = model_folder(args.solver, args.images)
     folder = exam / "answers" / solver / f"run{args.run}"
     graders = sorted(p for p in (exam / "grades").glob("*") if (p / solver).is_dir()) if args.grades else []
-    title = f"Answers of {args.solver} to {exam_ids[0]}, run {args.run}"
+    title = f"Answers of {args.solver}{' with images' if args.images else ''} to {exam_ids[0]}, run {args.run}"
     intro = ("The solution, the rubric" + (" and the grades" if graders else "")
              + " of each item are folded; click to open them.")
     parts = [VIEW_HEAD.format(title=escape(title), intro=intro)]
+    instructions = items[0]["question"]["instructions"]  # the same in every item of the exam
+    if instructions:
+        parts.append(f"<div class='text'><b>Exam instructions.</b> {escape(instructions)}</div>")
     shown = 0
     for item in items:
         path = folder / f"{slug(item['item_id'])}.json"
@@ -210,11 +219,14 @@ def cmd_view(args: argparse.Namespace) -> None:
         if question["context"]:
             parts.append(f"<div class='text'>{escape(question['context'])}</div>")
         parts.append(f"<p class='text'><b>Question.</b> {escape(question['prompt'])}</p>")
+        parts += figure_tags(item, question["figures"])
         cut = " <span class='note'>(cut off at the token limit)</span>" if answer.get("finish_reason") == "length" else ""
         parts.append(f"<p><b>Answer</b>{cut}</p><div class='answer'>{escape(answer['answer'])}</div>")
+        solution_figures = "".join(figure_tags(item, grading["solution_figures"]))
         parts.append(f"<details><summary>Official solution</summary><div class='text'>{escape(grading['solution'])}"
-                     "</div></details>")
-        steps = "".join(f"<li>{c['points']:g} | {escape(c['criterion'])}</li>" for c in grading["rubric"])
+                     f"</div>{solution_figures}</details>")
+        steps = "".join(f"<li>{c['points']:g} | {escape(c['criterion'])} <span class='note'>(allowed scores "
+                        f"{exam_items.scores_text(c['allowed'])})</span></li>" for c in grading["rubric"])
         parts.append(f"<details><summary>Rubric</summary><ol>{steps}</ol></details>")
         for grader in graders:
             grade_path = grader / solver / f"run{args.run}" / path.name
@@ -254,5 +266,6 @@ def add_parsers(sub: argparse._SubParsersAction) -> None:
     p.add_argument("--run", type=int, default=1)
     p.add_argument("--grades", action="store_true",
                    help="also show the graders' points and reasons (leave it out to check the answers blind)")
+    p.add_argument("--images", action="store_true", help="show the answers of the run with figures (solve --images)")
     p.add_argument("--allow-draft", action="store_true", help="include problems that are still drafts")
     p.set_defaults(func=cmd_view)
