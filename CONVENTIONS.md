@@ -25,7 +25,9 @@ is converted the same way. `scripts/validate.py` checks what can be checked mech
   statements of one true/false block are criteria of one part. A deduction the scheme applies across several
   parts is applied within each part only, and `notes` say so.
 - Points are typed in as printed. A part's points are its printed points; a problem's points are its printed
-  total, or the sum of its parts when no total is printed.
+  total, or the sum of its parts when no total is printed. When the exam prints no points at all, the converter
+  sets them in proportion to the work in the solution; then every part is `derived`, `declared_total` is `null`,
+  and `notes` say that all points are converter-set.
 
 ## Text
 
@@ -54,10 +56,20 @@ is converted the same way. `scripts/validate.py` checks what can be checked mech
   ("Teil I: Teilaufgaben a) und b).") are not added.
 - **`instructions`** (exam) holds, verbatim, every cover or general statement that bears on answering or grading
   (aids, totals, answering rules, choice rules). Administrative lines (name, Legi number, pencils, hand-in, good
-  wishes) and the title and date line are dropped. It is shown to the solver. When the handout relies on a convention it never states (e.g. what bracketed
-  values mean), a short converter note in brackets, `[Hinweis zur Aufgabenstellung: …]`, may be added to
-  `instructions`; it is the only converter text the solver sees. Printed text (e.g. a list of constants) is never
-  extended; additions go in a Hinweis. **`notes`** (exam) holds grading conventions for the grader only.
+  wishes) and the title and date line are dropped. It is shown to the solver. **`notes`** (exam) holds grading
+  conventions for the grader only.
+- **Converter notes (Hinweis).** A short converter note in brackets may be added at the end of `instructions`:
+  `[Hinweis zur Aufgabenstellung: …]` in German exams, `[Note on the questions: …]` in English ones. It is the
+  only converter text the solver sees, one note per topic, and every note is listed in `notes`. Printed text
+  (e.g. a list of constants) is never extended; additions go in a note. A note is added when the official answer
+  rests on something the handout never states and the solver cannot know:
+  - a convention of the handout (what bracketed values mean, which time a table row stands for);
+  - a course-specific rule or factor the official solution applies (e.g. "the redistributed earth force is
+    increased by 1.3", "extrapolation is reliable up to about 2n years");
+  - constants or values the solution uses without the handout giving them.
+
+  A note never states the answer to a graded step; when it would, the criterion is either left as a test of
+  standard knowledge (and `notes` say so) or excluded with `material not available:`.
 - **Missing reference material.** An allowed aid that is not in the PDFs (formula sheet, script, book, code) is
   named in a Hinweis saying it is not provided. Values, formulas and design rules the solution takes from it are
   listed in that Hinweis when they are standard or printed in the solution, unless stating them gives the answer
@@ -81,8 +93,9 @@ is converted the same way. `scripts/validate.py` checks what can be checked mech
     there is no `Scheme:` line. When the solution gives only marking text, `solution` is that line alone; the
     converter does not compose answer sentences from it (what the answer must contain goes in the criteria).
   - A choice key is written as the option numbers, e.g. `(2) and (4) are correct; (1) and (3) are wrong.`;
-    true/false blocks as `(1) wahr; (2) unwahr; …` (`true`/`false` in English exams). Printed letters may
-    replace numbers, but the sentence form stays.
+    true/false blocks as `(1) true; (2) false; …`. German exams use the German form:
+    `(3) ist richtig; (1), (2) und (4) sind falsch.`, `(1) wahr; (2) unwahr; …`. Printed letters may replace
+    numbers, but the sentence form stays.
   - When the solution is a figure, the solution says `[figure <id>]` and the part lists the figure in
     `solution_figures`.
 - **One criterion per scored step of the official scheme.** `points` are the step's points; `criterion` is one
@@ -91,8 +104,10 @@ is converted the same way. `scripts/validate.py` checks what can be checked mech
   wrong statement in the scheme), `solution` and the criteria are corrected. Every deviation from the official
   solution, including obvious typos and typos in solution figures, is listed in the exam `notes` as
   `<item>: official <text/value>, corrected <text/value> because …`. A criterion may mention the official slip,
-  but never instead of the note. A value known to be wrong is never accepted as an alternative. The exam may be
-  adapted for this, as long as the change is recorded in `notes`.
+  but never instead of the note. A value known to be wrong is never accepted as an alternative. Before an official
+  value is called wrong, every path the official solution may have taken is recomputed (rounded and unrounded
+  intermediate values, other readings of the data); a value one of them reproduces is accepted, not corrected.
+  The exam may be adapted for this, as long as the change is recorded in `notes`.
 - **Wrong data.** When the official solution uses data other than the handout's, or is wrong, and the correct
   result can be computed from the handout, the solution and criteria are recomputed and the change is listed in
   `notes`. Exclude only when no correct reference can be established.
@@ -101,6 +116,12 @@ is converted the same way. `scripts/validate.py` checks what can be checked mech
   in the criteria, set `rubric_source: derived`, and list it in `notes` as converter-supplied; otherwise the
   criterion is excluded with `no reference answer:`. An answer that depends on a figure or object only the
   official grader saw is always excluded.
+- **Other valid answers.** Criteria accept every correct answer, not only the official path: other correct
+  methods and equivalent formulations, other stated sign conventions, results from unrounded instead of
+  rounded intermediate values, other reasonable readings of the question or the data when the answer states
+  them, the same quantity in other units or scales, and values consistent with a standard coefficient the
+  solver had to choose (e.g. a drag coefficient read from a chart). The criterion names each accepted variant
+  with its value; `notes` record variants that are not obvious.
 - **Carry-forward.** Every exam whose parts use earlier results states in `notes`: "Results carried forward from
   the answer's own earlier result[, or from a printed fallback value,] earn the points." Criteria do not repeat
   this sentence; they give fallback-based values in parentheses: `(… with the fallback X)`.
@@ -151,5 +172,14 @@ graders and solvers do not depend on them.
 
 ## Review
 
-Problems are written with `status: "draft"`. A person compares each file with both PDFs and sets `"reviewed"`.
-Only reviewed problems are exported (`export_pipeline.py` without `--allow-draft`).
+Problems are written with `status: "draft"`. Before the human review, every exam goes through:
+
+1. **Checks:** `format_json.py --check`, `validate.py` with 0 errors (every warning looked at), and the export
+   passed through the exam pipeline's `pipeline.py check`.
+2. **Independent review** against both PDFs, by someone (or an agent) who did not convert the exam.
+3. **Blind re-solve:** the exam is solved from the solver view alone (`problemdb.solver_view`), before the
+   solutions are read; then every difference is resolved, and every correction in `notes` is confirmed.
+
+A person then compares each file with both PDFs and sets `"reviewed"`. Only reviewed problems are exported
+(`export_pipeline.py` without `--allow-draft`). Drafts may be pushed to the dataset; the status travels with
+them.
