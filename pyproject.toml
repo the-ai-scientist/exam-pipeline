@@ -1,7 +1,7 @@
 [project]
 name = "problem-db"
 version = "0.1.0"
-description = "Add your description here"
+description = "Private database of ETH D-BAUG exam problems, solutions and rubrics for evaluating language models"
 requires-python = ">=3.12"
 dependencies = [
     "huggingface-hub>=2.2.0",
