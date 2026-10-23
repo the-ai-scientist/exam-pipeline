@@ -1,0 +1,26 @@
+[project]
+name = "exam-pipeline"
+version = "0.1.0"
+description = "Benchmark of open language models on ETH exams: the problem database and the pipeline that solves and grades it"
+requires-python = ">=3.12"
+dependencies = [
+    "huggingface-hub>=2.2.0",
+    "jsonschema>=4.26.0",
+    "openai>=2.0.0,<4.0.0",
+    "pillow>=13.0.0",
+    "pypdf>=6.21.2",
+    "pypdfium2>=5.14.0",
+    "python-dotenv>=1.0.1,<2.0.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+    "ruff>=0.17.1",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "problemdb/tests"]
+# problemdb/scripts must be on the path: without it, `import problemdb` would import the folder problemdb/ as an
+# empty package instead of problemdb/scripts/problemdb.py.
+pythonpath = [".", "problemdb/scripts"]

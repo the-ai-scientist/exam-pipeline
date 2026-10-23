@@ -97,15 +97,15 @@ The details and dates of these tests are in [docs/experiments.md](docs/experimen
 
 ## How to run
 
-The pipeline needs Python 3.10 or newer and the packages in `requirements.txt`; the toolkit's environment works too. The Swiss AI key goes into `~/dslab-private/.env`, copied from `env.example` and edited in a text editor, so that it never appears in the shell history. The unit tests run offline on the invented exam.
+The pipeline and the question database share one [uv](https://docs.astral.sh/uv/) environment, set by `pyproject.toml` and `uv.lock` in the repository root: Python 3.12 and the exact versions of the packages both parts need. uv is installed once with its official installer, and every command then runs with `uv run`. The Swiss AI key goes into `~/dslab-private/.env`, copied from `env.example` and edited in a text editor, so that it never appears in the shell history. The unit tests run offline on the invented exam.
 
 The repository contains no real exam data. Each team member uses their own Swiss AI key, puts the exam PDF into `~/dslab-private/sources/<course>/<year>/`, and gives each exam its own workspace there, for example `~/dslab-private/aml_2024`.
 
 ```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
 cd exam_pipeline
-python3 -m venv .venv && source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m unittest discover -s tests
+uv sync
+uv run pytest -q
 mkdir -p ~/dslab-private && chmod 700 ~/dslab-private
 cp env.example ~/dslab-private/.env && chmod 600 ~/dslab-private/.env
 ```
@@ -156,7 +156,7 @@ docs/figures/decomposer/  charts of the comparison of decomposers
 examples/synthetic_exam/  invented exam, its reviewed items.txt and the planted answers
 tests/test_pipeline.py    offline tests
 problemdb/                the question database: format, conversion rules, checks, export into a workspace
-                          and sync with Hugging Face, with its own README, tests and uv environment
+                          and sync with Hugging Face, with its own README and tests
 env.example, ollama.env   settings for the Swiss AI server and for Ollama
-requirements.txt          Python packages, as compatibility ranges
+pyproject.toml, uv.lock   the uv environment of both parts: Python version, packages and their exact versions
 ```
