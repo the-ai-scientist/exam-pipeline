@@ -1,0 +1,21 @@
+# Exam data: PDFs, solutions and extracted problems live in the private dataset, never in this repository
+data/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/
+
+# Personal sync state of scripts/hf_sync.py
+.hf_state.json
