@@ -55,6 +55,7 @@ def test_only_dataset_files_are_synced(tmp_path):
         "x/a.pdf",
         "x/figures/f.png",
         "x/figures/g.jpg",
+        "FIXES.md",
         "index.jsonl",
         "x/.DS_Store",
         "x/notes.txt",
@@ -63,6 +64,7 @@ def test_only_dataset_files_are_synced(tmp_path):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_text(name)
     assert sorted(hf_sync.data_files(tmp_path)) == [
+        "FIXES.md",
         "x/a.pdf",
         "x/exam.json",
         "x/figures/f.png",

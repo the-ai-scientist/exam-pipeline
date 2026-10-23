@@ -27,7 +27,7 @@ from pathlib import Path
 import problemdb as db
 import validate
 
-DATASET_FILES = ("*.json", "*.pdf", "*.png", "*.jpg", "*.jpeg")
+DATASET_FILES = ("*.json", "*.md", "*.pdf", "*.png", "*.jpg", "*.jpeg")  # *.md: e.g. FIXES.md
 SKIP = (
     "index.jsonl",
     "*.DS_Store",
