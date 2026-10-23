@@ -2,12 +2,11 @@
 
 The real backend reads API_BASE_URL and SWISSAI_RESEARCH_API_KEY from a .env file, by default
 ~/dslab-private/.env. The key may be left out for a server on localhost, which ignores it.
-The fake backend returns canned replies built from the synthetic example, so the whole
-pipeline can be tested without a key or network access.
+The fake backend returns canned replies, so the whole pipeline can be tested without a key or
+network access.
 """
 
 import json
-import re
 import sys
 import time
 from pathlib import Path
@@ -15,7 +14,6 @@ from typing import Any, TypedDict
 from urllib.parse import urlparse
 
 DEFAULT_ENV = Path.home() / "dslab-private" / ".env"
-FIXTURES = Path(__file__).resolve().parent / "examples" / "synthetic_exam"
 BASE_URL_VAR = "API_BASE_URL"
 KEY_VAR = "SWISSAI_RESEARCH_API_KEY"
 LOCAL_HOSTS = ("localhost", "127.0.0.1")
@@ -70,7 +68,7 @@ class LLM:
         self.client = OpenAI(base_url=base_url, api_key=key, timeout=timeout)
 
     def require_cscs(self, model: str) -> None:
-        """Exit unless the model may receive the official solutions, which outline, decompose and grade send: a
+        """Exit unless the model may receive the official solutions, which grade sends: a
         model run by CSCS, a model served on localhost (such as Ollama on this Mac, though also anything tunnelled
         to localhost), or a fake one in the tests."""
         if not (is_cscs(model) or self.local or self.fake):
@@ -79,7 +77,7 @@ class LLM:
 
     def list_models(self) -> list[str]:
         if self.fake:
-            return ["fake/decomposer", "fake/grader", "fake/solver-a", "fake/solver-b"]
+            return ["fake/grader", "fake/solver-a", "fake/solver-b"]
         return sorted(model.id for model in self.client.models.list())
 
     def chat(self, model: str, messages: list[Message], task: str, meta: dict | None = None,
@@ -175,19 +173,6 @@ class _Progress:
 
 
 def _fake_reply(model: str, task: str, meta: dict) -> str:
-    if task == "outline":
-        # The invented exam has problem 1 on page 1 and problem 2 on page 2. After reasoning and in a code fence,
-        # as real models often write it, to exercise the cleanup.
-        outline = {"total_points": 8, "exercises": [{"label": "1", "first_page": 1, "last_page": 1, "points": 5},
-                                                    {"label": "2", "first_page": 2, "last_page": 2, "points": 3}]}
-        return f"<think>The cover page states 8 points.</think>```json\n{json.dumps(outline)}\n```"
-    if task == "decompose":
-        # The requested exercise's items, after notes and in a code fence, as real models often write them,
-        # to exercise the cleanup.
-        text = (FIXTURES / "items.txt").read_text(encoding="utf-8")
-        blocks = re.split(r"(?=^=== item )", text, flags=re.MULTILINE)[1:]
-        pattern = rf"=== item {re.escape(meta['exercise'])}(?!\d)"
-        return "```\nNotes written before the draft.\n" + "".join(b for b in blocks if re.match(pattern, b)) + "```"
     if task == "vision":
         return " ".join(str(number) for number in meta["numbers"])
     if task == "probe":

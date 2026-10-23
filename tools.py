@@ -1,13 +1,11 @@
 """Helper commands of the pipeline, registered by add_parsers:
 
     models      list the models available on the server
-    drafts      compare the exercise drafts of different models by their structure
     vision      check which models read images
     probe       check whether the server accepts the toolkit's requests (Responses interface, PDFs, JSON schemas)
     view        answers -> view/<model>-run<k>.html, with rendered formulas, for checking answers by hand
 
-vision and probe send only generated pictures and PDFs of random numbers, never exam content. The comparison of
-decomposers (decomposer-bench, decomposer-report) is in bench.py.
+vision and probe send only generated pictures and PDFs of random numbers, never exam content.
 """
 
 import argparse
@@ -19,38 +17,13 @@ from html import escape
 
 import exam_items
 import images
-from common import items_of_exercise, model_list, open_workspace, read_json, require_file, slug, strip_thinking
+from common import model_list, open_workspace, read_json, require_file, slug, strip_thinking
 from llm import LLM, IncompleteReply, is_cscs
 
 
 def cmd_models(args: argparse.Namespace) -> None:
     for name in LLM(args.env, args.fake).list_models():
         print(name)
-
-
-def cmd_drafts(args: argparse.Namespace) -> None:
-    """Compare the exercise drafts of different models by their structure only (numbers, no exam text)."""
-    workspace = open_workspace(args.workspace, args.fake)
-    files = sorted((workspace / "draft_parts").glob("*/exercise_*.txt"))
-    files = [f for f in files if not f.name.endswith(".failed.txt")]
-    if not files:
-        sys.exit("No exercise drafts yet. Run decompose first.")
-    for file in files:
-        label = file.stem.removeprefix("exercise_")
-        kept, ignored = items_of_exercise(file.read_text(encoding="utf-8"), label)
-        data, problems = exam_items.parse_items_text(kept)
-        total = exam_items.points_of(data["items"])
-        print(f"{file.parent.name} / {file.stem}: {len(data['items'])} items, {total:g} points"
-              + (f", {len(problems)} format problem(s)" if problems else "")
-              + (f", left out {', '.join(ignored)} (other exercises)" if ignored else ""))
-        for item in data["items"]:
-            steps = "+".join(f"{step['points']:g}" for step in item["rubric"]) or "none"
-            described = sum(len(step["description"]) for step in item["rubric"])
-            formulas = sum(item[name].count("$") for name in ("context", "question", "solution")) // 2
-            print(f"  {item['id']}: {item['max_points']:g} points, rubric {steps} ({described} characters), "
-                  f"review {'yes' if item['needs_review'] else 'no'}, context {len(item['context'])} / "
-                  f"question {len(item['question'])} / solution {len(item['solution'])} characters, "
-                  f"{formulas} formulas")
 
 
 VISION_SYSTEM = "You are a careful assistant who reads text in images."
@@ -63,8 +36,8 @@ VisionRequest = tuple[str, str | None, list[str], str, list[int], bool]
 
 def vision_variants() -> list[VisionRequest]:
     """The requests of `vision --detailed`: the original check (question before the image), then the same
-    with the image first, as decompose sends it, and three variants that each add one thing decompose
-    has: a system message, several images, or a page-sized image. Numbers are random, so they cannot be guessed."""
+    with the image first, and three variants that each add one thing a real request may have: a system
+    message, several images, or a page-sized image. Numbers are random, so they cannot be guessed."""
     numbers = random.sample(range(1000, 10000), 3)
     small = [images.data_url(images.number_png(n)) for n in numbers]
     page = [images.data_url(images.number_page_png(numbers[0]))]
@@ -255,10 +228,6 @@ def cmd_view(args: argparse.Namespace) -> None:
 def add_parsers(sub: argparse._SubParsersAction) -> None:
     """Register the helper commands and their options on the subparsers of pipeline.main."""
     sub.add_parser("models", help="list the models on the endpoint").set_defaults(func=cmd_models)
-
-    p = sub.add_parser("drafts", help="compare the exercise drafts of different models by structure (no exam text)")
-    p.add_argument("workspace")
-    p.set_defaults(func=cmd_drafts)
 
     p = sub.add_parser("vision", help="check which models can read images (sends a generated picture of a number)")
     p.add_argument("--models", type=model_list, help="comma-separated model names (default: all CSCS-Inference models)")

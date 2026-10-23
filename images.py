@@ -1,16 +1,14 @@
-"""PNG images and small PDFs for the vision and probe checks, and the page images of decompose.
+"""PNG images and small PDFs for the vision and probe checks.
 
 number_png draws digits in a 5x7 pixel font with the standard library only, which is enough to test
 whether a model can read text in an image. number_pdf puts a number on a PDF page, also with the
-standard library only, to test whether a server accepts PDF files. render_pages renders the pages
-of a PDF with pypdfium2 (the PDF engine of Chrome), which is only needed for `extract --images`.
+standard library only, to test whether a server accepts PDF files.
 """
 
 import base64
 import struct
 import zlib
-from collections.abc import Callable, Iterator
-from pathlib import Path
+from collections.abc import Callable
 
 # The colour of each pixel of an image: pixel(x, y) returns (r, g, b), each from 0 to 255.
 Pixel = Callable[[int, int], tuple[int, int, int]]
@@ -130,26 +128,6 @@ def number_page_png(number: int, width: int = 1241, height: int = 1754, scale: i
                     row[start:start + 3 * scale] = b"\x00" * (3 * scale)
         scanlines.append(b"\x00" + bytes(row))
     return _encode_png(width, height, b"".join(scanlines))
-
-
-def render_pages(pdf_path: Path, dpi: int = 150) -> Iterator[tuple[int, bytes]]:
-    """Render every page of a PDF; yields (page number, PNG bytes). Needs pypdfium2."""
-    import pypdfium2 as pdfium
-
-    pdf = pdfium.PdfDocument(str(pdf_path))
-    try:
-        for index in range(len(pdf)):
-            # RGB byte order, white background. pypdfium2 gives scale no type, so the type checker takes int from its
-            # default of 1, although any number works.
-            bitmap = pdf[index].render(scale=dpi / 72, rev_byteorder=True)  # pyright: ignore[reportArgumentType]
-            if bitmap.n_channels != 3:
-                raise ValueError(f"page {index + 1}: expected an RGB bitmap, got {bitmap.n_channels} channels")
-            buffer, row = memoryview(bitmap.buffer).cast("B"), bitmap.width * 3
-            scanlines = b"".join(b"\x00" + buffer[y * bitmap.stride:y * bitmap.stride + row].tobytes()
-                                 for y in range(bitmap.height))
-            yield index + 1, _encode_png(bitmap.width, bitmap.height, scanlines)
-    finally:
-        pdf.close()
 
 
 def data_url(data: bytes, media_type: str = "image/png") -> str:
