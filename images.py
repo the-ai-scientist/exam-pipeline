@@ -9,6 +9,7 @@ import base64
 import struct
 import zlib
 from collections.abc import Callable
+from pathlib import Path
 
 # The colour of each pixel of an image: pixel(x, y) returns (r, g, b), each from 0 to 255.
 Pixel = Callable[[int, int], tuple[int, int, int]]
@@ -128,6 +129,14 @@ def number_page_png(number: int, width: int = 1241, height: int = 1754, scale: i
                     row[start:start + 3 * scale] = b"\x00" * (3 * scale)
         scanlines.append(b"\x00" + bytes(row))
     return _encode_png(width, height, b"".join(scanlines))
+
+
+MEDIA_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}  # the figure files problem-db allows
+
+
+def file_url(path: Path) -> str:
+    """A figure file as a data URL, with the media type taken from its extension."""
+    return data_url(path.read_bytes(), MEDIA_TYPES[path.suffix.lower()])
 
 
 def data_url(data: bytes, media_type: str = "image/png") -> str:

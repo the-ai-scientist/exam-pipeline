@@ -139,6 +139,8 @@ class AnswerFile(TypedDict):
     temperature: float | None  # None: no temperature was sent, so the model's recommended setting applied
     max_tokens: int
     prompt_version: str
+    images: bool  # whether solve --images sent the question's figures
+    figures_sent: list[str]  # the figure files sent, as paths relative to the exam folder
     question_hash: str  # the item's question_hash when it was asked; grade and report compare it with today's
     created: str  # UTC time in ISO format
     seconds: float
@@ -153,8 +155,10 @@ class GradeFile(TypedDict):
     exam_id: str
     item_id: str
     solver_model: str
+    solver_images: bool  # whether the answer was given with the question's figures
     run: int
     grader_model: str
+    grader_images: bool  # whether grade --images sent the question's and the solution's figures
     grader_temperature: float | None
     schema: bool  # whether the request carried GRADE_SCHEMA
     prompt_version: str

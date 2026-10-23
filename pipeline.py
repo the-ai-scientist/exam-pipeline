@@ -16,14 +16,16 @@ grade and report are results and stay private. The commands are described in doc
 import argparse
 import sys
 import time
+from pathlib import Path
 from typing import cast
 
 import exam_items
 import exams
+import images
 import prompts
 import tools
-from common import (DEFAULT_RESULTS, model_list, now, open_results, parse_json, read_json, slug, strip_thinking,
-                    text_hash, write_csv, write_json)
+from common import (DEFAULT_RESULTS, IMAGES_SUFFIX, model_folder, model_list, now, open_results, parse_json,
+                    read_json, slug, strip_thinking, text_hash, write_csv, write_json)
 from llm import DEFAULT_ENV, LLM, Message, ReplyInfo
 
 NO_SCHEMA_HELP = "do not send the JSON schema of the reply (response_format), for servers that do not support it"
@@ -44,20 +46,27 @@ def retry_messages(messages: list[Message], reply: str, problems: list[str]) -> 
 def cmd_solve(args: argparse.Namespace) -> None:
     results = open_results(args.results, args.fake)
     items = exams.load_items(args.paths, args.allow_draft)
+    unseen = sum(bool(item["question"]["figures"]) for item in items)
+    if unseen and not args.images:
+        print(f"{unseen} item(s) have figures that the models will not see; --images sends them")
     llm = LLM(args.env, args.fake)
     done = skipped = failed = 0
     for model in args.models:
         for run in range(1, args.runs + 1):
             for item in items:
-                out = results / item["exam_id"] / "answers" / slug(model) / f"run{run}" / f"{slug(item['item_id'])}.json"
+                folder = results / item["exam_id"] / "answers" / model_folder(model, args.images) / f"run{run}"
+                out = folder / f"{slug(item['item_id'])}.json"
                 label = f"{model} run{run} {item['exam_id']} {item['item_id']}"
                 if out.exists():
                     skipped += 1
                     continue
                 question = item["question"]  # everything the model under test may see
+                sent = question["figures"] if args.images else []
+                text = prompts.figures_note(len(sent)) + prompts.solve_user(item["item_id"], question)
+                urls = [images.file_url(Path(item["exam_dir"]) / file) for file in sent]
                 messages = [
                     {"role": "system", "content": prompts.SOLVE_SYSTEM.format(course=question["course"])},
-                    {"role": "user", "content": prompts.solve_user(item["item_id"], question)},
+                    {"role": "user", "content": prompts.with_figures(text, urls)},
                 ]
                 start = time.monotonic()
                 try:
@@ -72,7 +81,8 @@ def cmd_solve(args: argparse.Namespace) -> None:
                 record: exam_items.AnswerFile = {
                     "exam_id": item["exam_id"], "item_id": item["item_id"], "model": model, "run": run,
                     "course": question["course"], "temperature": args.temperature, "max_tokens": args.max_tokens,
-                    "prompt_version": prompts.PROMPT_VERSION, "question_hash": item["question_hash"],
+                    "prompt_version": prompts.PROMPT_VERSION, "images": args.images, "figures_sent": sent,
+                    "question_hash": item["question_hash"],
                     "created": now(), "seconds": round(seconds, 1),
                     "finish_reason": info["finish_reason"], "usage": info["usage"],
                     "answer": answer, "raw_reply": reply,
@@ -90,9 +100,12 @@ def ask_grader(llm: LLM, args: argparse.Namespace, item: exam_items.ExamItem,
     GRADE_SCHEMA, so the server only lets the grader write JSON of the right shape; check_grade still checks
     the points. Returns (grade, problems, attempts, info), where info describes the last request."""
     rubric = item["grading"]["rubric"]
+    question, solution = (item["question"]["figures"], item["grading"]["solution_figures"]) if args.images else ([], [])
+    urls = [images.file_url(Path(item["exam_dir"]) / file) for file in question + solution]
     messages = [
         {"role": "system", "content": prompts.GRADE_SYSTEM},
-        {"role": "user", "content": prompts.grade_user(item, answer)},
+        {"role": "user", "content": prompts.with_figures(prompts.figures_note(len(question), len(solution))
+                                                          + prompts.grade_user(item, answer), urls)},
     ]
     meta = {"allowed": [criterion["allowed"] for criterion in rubric]}
     schema = None if args.no_schema else exam_items.GRADE_SCHEMA
@@ -123,17 +136,21 @@ def cmd_grade(args: argparse.Namespace) -> None:
     items = exams.load_items(args.paths, args.allow_draft)
     llm = LLM(args.env, args.fake)
     llm.require_cscs(args.model)
-    done = skipped = stale = failed = 0
+    done = skipped = stale = blind = failed = 0
     solvers = {slug(model) for model in args.solvers or []}
     for item in items:
+        if item["grading"]["solution_figures"] and not args.images:
+            blind += 1  # graded without the solution's figures, the grade would be a guess
+            continue
         answers = results / item["exam_id"] / "answers"
         for path in sorted(answers.glob(f"*/run*/{slug(item['item_id'])}.json")):
             # By the answer's folder, which solve names after the model, before existing grades are counted, so that
             # other models' grades are not counted and their answers not even read.
-            if solvers and path.relative_to(answers).parts[0] not in solvers:
+            if solvers and path.relative_to(answers).parts[0].removesuffix(IMAGES_SUFFIX) not in solvers:
                 continue
             # Filed by grader first, so that a second grader's grades of the same answers can sit next to them.
-            out = results / item["exam_id"] / "grades" / slug(args.model) / path.relative_to(answers)
+            grader = model_folder(args.model, args.images)
+            out = results / item["exam_id"] / "grades" / grader / path.relative_to(answers)
             if out.exists():
                 skipped += 1
                 continue
@@ -154,7 +171,8 @@ def cmd_grade(args: argparse.Namespace) -> None:
             maximum = item["question"]["points"]
             record: exam_items.GradeFile = {
                 "exam_id": item["exam_id"], "item_id": item["item_id"], "solver_model": answer["model"],
-                "run": answer["run"], "grader_model": args.model, "grader_temperature": args.temperature,
+                "solver_images": answer["images"], "run": answer["run"], "grader_model": args.model,
+                "grader_images": args.images, "grader_temperature": args.temperature,
                 "schema": not args.no_schema, "prompt_version": prompts.PROMPT_VERSION,
                 "grading_hash": item["grading_hash"], "answer_hash": text_hash(answer["answer"]),
                 "criteria": [criterion["id"] for criterion in item["grading"]["rubric"]], "created": now(),
@@ -167,6 +185,9 @@ def cmd_grade(args: argparse.Namespace) -> None:
             flag = ", flagged for review" if grade.get("flag_for_review") else ""
             print(f"{label}: {points:g}/{maximum:g} points{flag}")
     print(f"{done} graded, {skipped} already there, {stale} answers to changed questions, {failed} failed")
+    if blind:
+        print(f"{blind} item(s) need the solution's figures and were left out; grade them with --images and a model "
+              "that reads images")
 
 
 def cmd_report(args: argparse.Namespace) -> None:
@@ -175,7 +196,8 @@ def cmd_report(args: argparse.Namespace) -> None:
     results = open_results(args.results, args.fake)
     items = exams.load_items(args.paths, args.allow_draft)
     total = sum(item["question"]["points"] for item in items)
-    fields = ("grader_model", "solver_model", "run", "exam_id", "item_id", "points", "max_points", "flag_for_review")
+    fields = ("grader_model", "grader_images", "solver_model", "solver_images", "run", "exam_id", "item_id",
+              "points", "max_points", "flag_for_review")
     rows = []
     for item in items:
         grades = results / item["exam_id"] / "grades"
@@ -188,12 +210,13 @@ def cmd_report(args: argparse.Namespace) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     write_csv(folder / "items.csv", rows)
     summary = []
-    for key in sorted({(row["grader_model"], row["solver_model"], row["run"]) for row in rows}):
-        group = [row for row in rows if (row["grader_model"], row["solver_model"], row["run"]) == key]
+    keys = ("grader_model", "grader_images", "solver_model", "solver_images", "run")
+    for key in sorted({tuple(row[k] for k in keys) for row in rows}):
+        group = [row for row in rows if tuple(row[k] for k in keys) == key]
         points = sum(row["points"] for row in group)
         complete = len(group) == len(items)
         summary.append({
-            "grader_model": key[0], "solver_model": key[1], "run": key[2], "items_graded": f"{len(group)}/{len(items)}",
+            **dict(zip(keys, key)), "items_graded": f"{len(group)}/{len(items)}",
             "points": points, "max_points": total, "percent": round(100 * points / total, 1) if complete else "",
             "flagged": sum(row["flag_for_review"] for row in group),
         })
@@ -201,7 +224,9 @@ def cmd_report(args: argparse.Namespace) -> None:
     for row in summary:
         result = (f"{row['points']:g}/{total:g} points ({row['percent']}%)" if row["percent"] != ""
                   else f"incomplete, {row['points']:g} points so far")
-        print(f"{row['solver_model']} run{row['run']}, graded by {row['grader_model']}: {result}, "
+        solver = row["solver_model"] + (" with images" if row["solver_images"] else "")
+        grader = row["grader_model"] + (" with images" if row["grader_images"] else "")
+        print(f"{solver} run{row['run']}, graded by {grader}: {result}, "
               f"{row['items_graded']} items graded, {row['flagged']} flagged")
     print(f"-> {folder}/items.csv and summary.csv")
 
@@ -223,6 +248,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--runs", type=int, default=1)
     p.add_argument("--temperature", type=float, help=TEMPERATURE_HELP)
     p.add_argument("--max-tokens", type=int, default=8000)
+    p.add_argument("--images", action="store_true",
+                   help="send each question's figures (models that read images only, see the vision command)")
     p.set_defaults(func=cmd_solve)
 
     p = sub.add_parser("grade", help="grade every answer to the items of the exams with the grader model")
@@ -237,6 +264,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--solvers", type=model_list,
                    help="grade only the answers of these models (comma-separated), for example to let a second "
                         "grader check one model")
+    p.add_argument("--images", action="store_true",
+                   help="send the figures of the question and of the official solution, and grade the items that "
+                        "need the latter (models that read images only)")
     p.set_defaults(func=cmd_grade)
 
     p = sub.add_parser("report", help="sum up the grades of the items of the exams per grader, model and run")

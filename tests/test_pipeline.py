@@ -59,6 +59,22 @@ def edit_json(path, change):
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+def exam_with_figures(tmp):
+    """The invented exam with a question figure and a solution figure on item 1.a (generated pictures of numbers)."""
+    exam = copied_exam(tmp)
+    (exam / "figures").mkdir()
+    (exam / "figures" / "1_fig1.png").write_bytes(images.number_png(1))
+    (exam / "figures" / "1_sol1.png").write_bytes(images.number_png(2))
+
+    def add(problem):
+        problem["figures"] = [{"id": "fig1", "file": "figures/1_fig1.png", "role": "question"},
+                              {"id": "sol1", "file": "figures/1_sol1.png", "role": "solution"}]
+        problem["parts"][0].update(figures=["fig1"], solution_figures=["sol1"])
+
+    edit_json(exam / "problems" / "1.json", add)
+    return exam
+
+
 class ExamsFromDatabase(unittest.TestCase):
     """exams.py: the items of the question database, and what each side sees of them."""
 
@@ -660,3 +676,68 @@ class LaterSteps(PipelineTest):
             self.assertEqual(len(summary), 4)
             # The fake grader withholds the last step of each item, which loses 3 of the 8 points.
             self.assertEqual({row["points"] for row in summary}, {"5"})
+
+
+class Figures(PipelineTest):
+    """solve --images and grade --images: which figures reach which model."""
+
+    @staticmethod
+    def capture():
+        sent = []
+
+        def chat(self_, model, messages, task, meta=None, **kwargs):
+            sent.append(json.dumps(messages))
+            return llm._fake_reply(model, task, meta or {}), reply_info()
+
+        return sent, chat
+
+    def test_solve_sends_the_question_figures_only_with_images(self):
+        sent, chat = self.capture()
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", chat):
+            exam, results = exam_with_figures(tmp), Path(tmp) / "results"
+            text_run = self.run_pipeline(results, "solve", str(exam), "--models", "fake/solver")
+            self.run_pipeline(results, "solve", str(exam), "--models", "fake/solver", "--images")
+            question_url = images.file_url(exam / "figures" / "1_fig1.png")
+            solution_url = images.file_url(exam / "figures" / "1_sol1.png")
+            answers = results / EXAM_ID / "answers"
+            with_images = json.loads((answers / "fake_solver-images" / "run1" / "1.a.json").read_text())
+            without = json.loads((answers / "fake_solver" / "run1" / "1.a.json").read_text())
+        self.assertIn("1 item(s) have figures that the models will not see", text_run)
+        self.assertEqual(len(sent), 6)  # three items, without and with images
+        self.assertFalse(any("data:image" in messages for messages in sent[:3]))
+        self.assertIn(question_url, sent[3])
+        self.assertIn("The images above are, in order: 1 figure(s) of the question.", sent[3])
+        self.assertNotIn("data:image", sent[4])  # 1.b has no figure
+        self.assertFalse(any(solution_url in messages for messages in sent))
+        self.assertEqual((with_images["images"], with_images["figures_sent"]), (True, ["figures/1_fig1.png"]))
+        self.assertEqual((without["images"], without["figures_sent"]), (False, []))
+
+    def test_items_that_need_solution_figures_are_graded_only_with_images(self):
+        sent, chat = self.capture()
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", chat):
+            exam, results = exam_with_figures(tmp), Path(tmp) / "results"
+            self.run_pipeline(results, "solve", str(exam), "--models", "fake/solver")
+            del sent[:]
+            text_grade = self.run_pipeline(results, "grade", str(exam), "--model", "fake/grader")
+            graded_without_figures = len(sent)
+            image_grade = self.run_pipeline(results, "grade", str(exam), "--model", "fake/grader", "--images")
+            solution_url = images.file_url(exam / "figures" / "1_sol1.png")
+            self.run_pipeline(results, "report", str(exam))
+            with (results / "_reports" / EXAM_ID / "summary.csv").open(encoding="utf-8") as f:
+                summary = list(csv.DictReader(f))
+        self.assertEqual(graded_without_figures, 2)  # 1.b and 2
+        self.assertIn("1 item(s) need the solution's figures and were left out", text_grade)
+        self.assertIn("3 graded", image_grade)
+        first = sent[graded_without_figures]  # 1.a, the first request with images
+        self.assertIn(solution_url, first)
+        self.assertIn("1 figure(s) of the question, then 1 figure(s) of the official solution", first)
+        self.assertEqual(sorted((row["grader_images"], row["items_graded"]) for row in summary),
+                         [("False", "2/3"), ("True", "3/3")])
+
+    def test_solvers_option_also_finds_runs_with_images(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results = Path(tmp) / "results"
+            self.run_pipeline(results, "solve", str(SYNTHETIC), "--models", "fake/solver", "--images")
+            output = self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", "fake/grader",
+                                       "--solvers", "fake/solver")
+        self.assertIn("3 graded", output)

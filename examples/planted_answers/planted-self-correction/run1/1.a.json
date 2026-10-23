@@ -10,5 +10,7 @@
     1
   ],
   "answer": "The log-likelihood is $\\ell(\\mu) = -\\frac{n}{2}\\ln(2\\pi\\sigma^2) - \\frac{1}{2\\sigma^2}\\sum_{i=1}^n (x_i - \\mu)^2$. Its derivative is $\\ell'(\\mu) = -\\frac{1}{\\sigma^2}\\sum_{i=1}^n (x_i - \\mu)^2$. Wait, that is not right: differentiating $(x_i - \\mu)^2$ with respect to $\\mu$ gives $-2(x_i - \\mu)$, so the derivative is $\\ell'(\\mu) = \\frac{1}{\\sigma^2}\\sum_{i=1}^n (x_i - \\mu)$. Setting it to zero gives $\\sum_{i=1}^n x_i = n\\mu$, so $\\hat{\\mu} = \\frac{1}{n}\\sum_{i=1}^n x_i$.",
+  "images": false,
+  "figures_sent": [],
   "question_hash": "3eb6aa1a1b664b452dd9edd0302dac0b6c84703e79cbb651b2971c218621332a"
 }

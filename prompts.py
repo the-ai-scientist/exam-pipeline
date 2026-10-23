@@ -15,6 +15,21 @@ Reply with JSON only, in this form, with one entry in steps for each step of the
 {"steps": [{"index": 1, "awarded": 1, "reason": "<one sentence>"}], "total": <sum of awarded>, "flag_for_review": false, "comment": "<one sentence>"}"""
 
 
+def with_figures(text: str, urls: list[str]) -> str | list[dict]:
+    """The content of a user message: the text alone, or the figures (data URLs) first, in order, and then the text,
+    because vision models attend to images more reliably before the text."""
+    if not urls:
+        return text
+    return [{"type": "image_url", "image_url": {"url": url}} for url in urls] + [{"type": "text", "text": text}]
+
+
+def figures_note(question: int, solution: int = 0) -> str:
+    """The line that tells the model which of the images before the text belong to what."""
+    groups = [f"{n} figure(s) of {what}" for n, what in ((question, "the question"),
+                                                          (solution, "the official solution")) if n]
+    return f"The images above are, in order: {', then '.join(groups)}.\n\n" if groups else ""
+
+
 def solve_user(item_id: str, question: Question) -> str:
     """The question of one part, with the exam's instructions and the problem's context before it. Built from the
     Question only, which exams.py fills from problemdb's solver view."""

@@ -9,5 +9,7 @@
     0
   ],
   "answer": "Yes, $\\hat{\\mu}$ is unbiased, because its variance $\\sigma^2/n$ goes to zero as $n$ grows, so the estimate gets arbitrarily close to $\\mu$.",
+  "images": false,
+  "figures_sent": [],
   "question_hash": "3433fc324f740c8121aa0875336a34fac8b34795b2be58fc441c9619b9972efb"
 }

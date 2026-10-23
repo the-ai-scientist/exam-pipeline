@@ -12,6 +12,7 @@ from typing import Any
 
 SYNCED_FOLDERS = [Path.home() / "Documents", Path.home() / "Desktop"]
 DEFAULT_RESULTS = Path.home() / "dslab-private" / "results"  # answers, grades and reports of every exam
+IMAGES_SUFFIX = "-images"  # ends the folder of a model that was sent the figures (--images)
 
 
 def open_results(path: str | Path, fake: bool) -> Path:
@@ -54,6 +55,12 @@ def now() -> str:
 
 def slug(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", name)
+
+
+def model_folder(model: str, images: bool) -> str:
+    """The folder of a model's answers or grades: its name, ending in -images when it was sent the figures, so that
+    runs with and without them stay apart."""
+    return slug(model) + (IMAGES_SUFFIX if images else "")
 
 
 def model_list(text: str) -> list[str]:
