@@ -1,8 +1,8 @@
 # problem-db
 
 A private database of ETH D-BAUG exam problems with their official solutions and grading rubrics, used to test
-how well language models solve and grade civil-engineering exams. How exams are converted is described in
-[CONVENTIONS.md](CONVENTIONS.md).
+how well language models solve and grade civil-engineering exams. How exams are converted, checked and reviewed is
+described in [CONVENTIONS.md](CONVENTIONS.md).
 
 > The exam data is confidential. `data/` is git-ignored and lives only in a private Hugging Face dataset. Never
 > send solutions or rubrics to an external model API, and never commit `.env`.
@@ -35,6 +35,8 @@ The exam data is kept in a private Hugging Face dataset and synced into `data/` 
    |---|---|
    | `HF_DATASET` | ID of the private dataset that holds `data/`, e.g. `my-org/exam-problems` |
    | `HF_TOKEN` | Hugging Face token with write access to it. Leave empty to use a login from `hf auth login` instead |
+
+   Never put a token in a chat, a commit or a shared file; everyone uses their own.
 
 2. Get the data:
 
@@ -110,7 +112,9 @@ uv run python scripts/hf_sync.py fetch <commit> --out <folder>    # one exact ve
 It works like a careful git without branches. `.hf_state.json` (git-ignored) remembers your last pull or push.
 `pull` keeps your own edits and stops at a file both sides changed (`--force` takes the dataset's version).
 `push` refuses unless the dataset is private, `validate.py` passes and your last pull is the dataset's latest
-commit, so a teammate's upload is never overwritten. `--repo <id>` overrides `HF_DATASET`.
+commit, so a teammate's upload is never overwritten. `--repo <id>` overrides `HF_DATASET`. Problems need not be
+reviewed to be pushed: their `status` travels with them, and the export refuses drafts. Always `pull` before you
+edit, then `push`.
 
 ### problemdb.py
 
