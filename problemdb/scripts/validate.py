@@ -29,13 +29,8 @@ CORRUPTING = {
     "\t": "tab (\\t of \\theta, \\text?)",
     "\r": "carriage return (\\r of \\rho?)",
 }
-# Lines that would be read as structure by the exam pipeline's items.txt parser.
-PIPELINE_MARKER = re.compile(
-    r"^(=== item \S+ ===|--- (context|question|solution|rubric) ---)\s*$",
-    re.IGNORECASE | re.MULTILINE,
-)
 LEAK_NGRAM = 6
-# Writing systems that do not occur in ETH exams; the exam pipeline's check rejects them too.
+# Writing systems that do not occur in ETH exams; a character from them is almost always a conversion glitch.
 FOREIGN_SCRIPTS = (
     "ARABIC",
     "HEBREW",
@@ -91,10 +86,6 @@ def check_text(value, where: str, report: Report) -> None:
                     "(\\n of \\nabla or \\nu?)"
                 )
                 break
-        if PIPELINE_MARKER.search(text):
-            report.errors.append(
-                f"{location}: a line looks like an items.txt marker and would break the export"
-            )
         scripts = sorted(
             {
                 unicodedata.name(char, "").split(" ", 1)[0]
