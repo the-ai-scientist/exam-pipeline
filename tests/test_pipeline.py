@@ -16,7 +16,6 @@ from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -24,12 +23,15 @@ sys.path.insert(0, str(ROOT))
 
 import common  # noqa: E402
 import exam_items  # noqa: E402
+import exams  # noqa: E402
 import images  # noqa: E402
 import llm  # noqa: E402
 import pipeline  # noqa: E402
 import tools  # noqa: E402
 
-FIXTURES = ROOT / "examples" / "synthetic_exam"
+EXAMPLES = ROOT / "examples"
+SYNTHETIC = EXAMPLES / "synthetic-ml" / "2026_hs"  # the invented exam, in the question database's format
+EXAM_ID = "synthetic-ml_2026_hs"
 HAS_PDFIUM = importlib.util.find_spec("pypdfium2") is not None
 
 
@@ -38,88 +40,135 @@ def reply_info(finish="stop"):
     return {"usage": {}, "finish_reason": finish, "reasoning_chars": 0}
 
 
-def parsed_fixture():
-    data, problems = exam_items.parse_items_text((FIXTURES / "items.txt").read_text(encoding="utf-8"))
-    assert not problems, problems
-    return data
+def synthetic_items(exam=SYNTHETIC, allow_draft=False):
+    with redirect_stdout(StringIO()):
+        return exams.load_items([exam], allow_draft)
 
 
-class ItemsFormat(unittest.TestCase):
-    def test_fixture_is_valid(self):
-        data = parsed_fixture()
-        self.assertEqual(exam_items.check_items(data), [])
-        self.assertEqual([item["id"] for item in data["items"]], ["1a", "1b", "2"])
-        self.assertEqual(data["items"][2]["context"], "")
-        self.assertIn(r"\frac{1}{n}", data["items"][0]["solution"])  # LaTeX backslashes survive
+def copied_exam(tmp):
+    """A copy of the invented exam, laid out as in problemdb/data/<subject>/<exam>/, so that a test can change it."""
+    target = Path(tmp) / "data" / "synthetic-ml" / "2026_hs"
+    shutil.copytree(SYNTHETIC, target)
+    return target
 
-    def test_question_view_has_no_solution_or_rubric(self):
-        view = exam_items.question_view(cast(exam_items.ExamItems, parsed_fixture()))  # the fixture passes check_items
-        for item in view["items"]:
-            self.assertEqual(set(item), set(exam_items.QUESTION_FIELDS))
 
-    def test_points_mismatch_and_review_flag_are_reported(self):
-        data = parsed_fixture()
-        data["items"][0]["rubric"][0]["points"] = 2
-        data["items"][1]["needs_review"] = True
-        problems = exam_items.check_items(data)
-        self.assertTrue(any("item 1a" in p and "add up" in p for p in problems))
-        self.assertTrue(any("item 1b" in p and "needs_review" in p for p in problems))
+def edit_json(path, change):
+    data = json.loads(path.read_text(encoding="utf-8"))
+    change(data)
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
-    def test_planted_answers_fit_the_rubric(self):
-        items = {item["id"]: item for item in parsed_fixture()["items"]}
+
+class ExamsFromDatabase(unittest.TestCase):
+    """exams.py: the items of the question database, and what each side sees of them."""
+
+    def test_synthetic_exam_gives_one_item_per_part(self):
+        items = synthetic_items()
+        self.assertEqual([item["item_id"] for item in items], ["1.a", "1.b", "2"])
+        self.assertEqual([item["question"]["points"] for item in items], [3, 2, 3])
+        self.assertEqual([item["answer_type"] for item in items], [["derivation"], ["explanation"], ["explanation"]])
+        self.assertEqual(items[0]["grading"]["rubric"][0],
+                         {"id": "loglik", "points": 1, "criterion": "Writes down the log-likelihood",
+                          "allowed": [0, 0.5, 1]})
+        self.assertIn(r"\frac{1}{n}", items[0]["grading"]["solution"])  # LaTeX backslashes survive
+
+    def test_question_holds_nothing_of_the_solution_or_rubric(self):
+        for item in synthetic_items():
+            shown = " ".join(str(value) for value in item["question"].values())
+            self.assertNotIn(item["grading"]["solution"], shown)
+            for criterion in item["grading"]["rubric"]:
+                self.assertNotIn(criterion["criterion"], shown)
+
+    def test_planted_answers_fit_the_rubric_and_the_questions(self):
+        items = {item["item_id"]: item for item in synthetic_items()}
         totals = {}
-        for path in sorted((FIXTURES / "planted_answers").glob("*/run*/*.json")):
+        for path in sorted((EXAMPLES / "planted_answers").glob("*/run*/*.json")):
             answer = json.loads(path.read_text(encoding="utf-8"))
-            maxima = [step["points"] for step in items[answer["item_id"]]["rubric"]]
+            item = items[answer["item_id"]]
+            maxima = [criterion["points"] for criterion in item["grading"]["rubric"]]
             self.assertEqual(len(answer["expected_steps"]), len(maxima), path.name)
             self.assertTrue(all(0 <= e <= m for e, m in zip(answer["expected_steps"], maxima)), path.name)
             self.assertTrue(answer["answer"] and answer["model"] == path.parent.parent.name, path.name)
+            # When the invented exam changes, the planted answers need the new hash, or grade skips them.
+            self.assertEqual(answer["question_hash"], item["question_hash"], path.name)
             totals[answer["model"]] = totals.get(answer["model"], 0) + sum(answer["expected_steps"])
         self.assertEqual(totals, {"planted-errors": 5, "planted-self-correction": 3, "planted-unsupported-result": 1})
 
-    def test_total_points_are_required(self):
-        data = parsed_fixture()
-        data["total_points"] = None
-        self.assertTrue(any("total_points is missing" in p for p in exam_items.check_items(data)))
-        data["total_points"] = 8
-        data["items"][0]["rubric"].pop()  # a dropped step: the item stays consistent, the total does not
-        data["items"][0]["max_points"] = 2
-        self.assertIn("items add up to 7 points, not total_points 8", exam_items.check_items(data))
+    def test_draft_problems_are_left_out_unless_allowed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            exam = copied_exam(tmp)
+            edit_json(exam / "problems" / "2.json", lambda problem: problem.update(status="draft"))
+            with redirect_stdout(StringIO()) as out:
+                items = exams.load_items([exam], allow_draft=False)
+            self.assertEqual([item["item_id"] for item in items], ["1.a", "1.b"])
+            self.assertIn("1 draft problem(s) left out", out.getvalue())
+            self.assertEqual(len(synthetic_items(exam, allow_draft=True)), 3)
 
-    def test_characters_from_another_script_are_reported(self):
-        data = parsed_fixture()
-        data["items"][2]["rubric"][0]["description"] = "follow-throughيthrough"  # Arabic letter yeh
-        data["items"][0]["question"] += r" $\mu$ µ Σ"  # Greek letters and math symbols are fine
-        problems = exam_items.check_items(data)
-        self.assertEqual(problems, ["item 2: characters from another writing system (arabic) in the rubric, "
-                                    "probably a generation glitch"])
+    def test_exam_with_errors_stops_before_anything_is_sent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            exam = copied_exam(tmp)
+            edit_json(exam / "problems" / "1.json",
+                      lambda problem: problem["parts"][0].update(prompt="SECRET " + problem["parts"][0]["prompt"],
+                                                                 points=4))
+            with redirect_stdout(StringIO()) as out, self.assertRaises(SystemExit) as caught:
+                exams.load_items([exam], allow_draft=False)
+            self.assertIn("1 exam(s) do not pass problemdb's checks", str(caught.exception.code))
+            self.assertIn("parts add up to 6, not the problem's 5 points", out.getvalue())
+            self.assertNotIn("SECRET", out.getvalue())
 
-    def test_item_headers_in_any_case(self):
-        text = (FIXTURES / "items.txt").read_text(encoding="utf-8").replace("=== item", "=== Item")
-        text = text.replace("--- rubric ---", "--- Rubric ---")
-        data, problems = exam_items.parse_items_text(text)
-        self.assertEqual(problems + exam_items.check_items(data), [])
-        self.assertEqual(len(data["items"]), 3)
+    def test_excluded_criteria_and_parts_with_nothing_left_are_left_out(self):
+        def exclude(problem):
+            problem["parts"][0]["rubric"][2]["excluded"] = "no reference answer: invented for the test"
+            for criterion in problem["parts"][1]["rubric"]:
+                criterion["excluded"] = "no reference answer: invented for the test"
 
-    def test_context_repeating_the_question_is_reported(self):
-        data = parsed_fixture()
-        data["items"][2]["context"] = data["items"][2]["question"]
-        self.assertTrue(any("item 2" in p and "repeats" in p for p in exam_items.check_items(data)))
+        with tempfile.TemporaryDirectory() as tmp:
+            exam = copied_exam(tmp)
+            edit_json(exam / "problems" / "1.json", exclude)
+            items = synthetic_items(exam)
+        self.assertEqual([item["item_id"] for item in items], ["1.a", "2"])
+        self.assertEqual(items[0]["question"]["points"], 2)
+        self.assertEqual([criterion["id"] for criterion in items[0]["grading"]["rubric"]], ["loglik", "derivative"])
 
-    def test_problems_never_quote_exam_text(self):
-        text = (FIXTURES / "items.txt").read_text(encoding="utf-8").replace("max_points: 3", "max_points: SECRET")
-        text += "\n=== item 9 ===\nSECRET line\n--- rubric ---\nSECRET | x\n"
-        data, problems = exam_items.parse_items_text(text)
-        problems += exam_items.check_items(data)
-        self.assertTrue(problems)
-        self.assertFalse(any("SECRET" in p for p in problems))
+    def test_hashes_follow_what_each_side_sees(self):
+        before = {item["item_id"]: item for item in synthetic_items()}
+        with tempfile.TemporaryDirectory() as tmp:
+            exam = copied_exam(tmp)
+            edit_json(exam / "problems" / "1.json",
+                      lambda problem: problem["parts"][0].update(solution=problem["parts"][0]["solution"] + " Done."))
+            after = {item["item_id"]: item for item in synthetic_items(exam)}
+            self.assertNotEqual(after["1.a"]["grading_hash"], before["1.a"]["grading_hash"])
+            self.assertEqual(after["1.a"]["question_hash"], before["1.a"]["question_hash"])
+            self.assertEqual(after["1.b"]["grading_hash"], before["1.b"]["grading_hash"])
+            edit_json(exam / "exam.json", lambda e: e.update(instructions="Answer every question."))
+            later = {item["item_id"]: item for item in synthetic_items(exam)}
+            self.assertTrue(all(later[i]["question_hash"] != before[i]["question_hash"] for i in before))
+
+    def test_a_subject_or_the_whole_data_folder_finds_each_exam_once(self):
+        with redirect_stdout(StringIO()):
+            items = exams.load_items([EXAMPLES / "synthetic-ml", EXAMPLES], allow_draft=False)
+        self.assertEqual([item["item_id"] for item in items], ["1.a", "1.b", "2"])
+
+    def test_paths_without_exams_are_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for paths in ([Path(tmp)], [Path(tmp) / "missing"]):
+                with redirect_stdout(StringIO()), self.assertRaises(SystemExit):
+                    exams.load_items(paths, allow_draft=False)
+
+    def test_report_names(self):
+        def items(*exam_ids):
+            return [{"exam_id": exam_id} for exam_id in exam_ids]
+
+        self.assertEqual(exams.report_name(items("hydrology_2019_hs", "hydrology_2019_hs")), "hydrology_2019_hs")
+        self.assertEqual(exams.report_name(items("hydrology_2019_hs", "hydrology_2020_fs", "statik_2021_hs")),
+                         "hydrology+statik")
+        self.assertEqual(exams.report_name(items(*(f"s{n}_2020_hs" for n in range(4)))), "4-exams")
 
 
 class GradeCheck(unittest.TestCase):
     """Which grader replies check_grade in exam_items.py accepts."""
 
     def setUp(self):
-        self.item = parsed_fixture()["items"][0]  # three rubric steps of 1 point each
+        self.rubric = synthetic_items()[0]["grading"]["rubric"]  # three steps of 1 point each
 
     @staticmethod
     def grade(*awarded, reason="fine"):
@@ -131,30 +180,30 @@ class GradeCheck(unittest.TestCase):
         }
 
     def test_valid_grade_is_accepted(self):
-        self.assertEqual(exam_items.check_grade(self.grade(1, 0.5, 0), self.item), [])
+        self.assertEqual(exam_items.check_grade(self.grade(1, 0.5, 0), self.rubric), [])
 
     def test_step_above_its_maximum_is_rejected(self):
-        self.assertTrue(exam_items.check_grade(self.grade(2, 1, 0), self.item))
+        self.assertTrue(exam_items.check_grade(self.grade(2, 1, 0), self.rubric))
 
     def test_negative_points_are_rejected(self):
-        self.assertTrue(exam_items.check_grade(self.grade(-1, 1, 1), self.item))
+        self.assertTrue(exam_items.check_grade(self.grade(-1, 1, 1), self.rubric))
 
     def test_wrong_number_of_steps_is_rejected(self):
-        self.assertTrue(exam_items.check_grade(self.grade(1, 1), self.item))
+        self.assertTrue(exam_items.check_grade(self.grade(1, 1), self.rubric))
 
     def test_points_must_be_numbers(self):
-        self.assertTrue(exam_items.check_grade(self.grade("1", 1, 1), self.item))
+        self.assertTrue(exam_items.check_grade(self.grade("1", 1, 1), self.rubric))
 
     def test_total_must_match_the_steps(self):
         grade = self.grade(1, 1, 0)
         grade["total"] = 3
-        self.assertTrue(exam_items.check_grade(grade, self.item))
+        self.assertTrue(exam_items.check_grade(grade, self.rubric))
 
     def test_points_come_in_halves(self):
-        self.assertTrue(exam_items.check_grade(self.grade(0.3, 1, 1), self.item))
+        self.assertTrue(exam_items.check_grade(self.grade(0.3, 1, 1), self.rubric))
 
     def test_problems_never_quote_the_reason(self):
-        problems = exam_items.check_grade(self.grade(5, 1, 1, reason="SECRET"), self.item)
+        problems = exam_items.check_grade(self.grade(5, 1, 1, reason="SECRET"), self.rubric)
         self.assertFalse(any("SECRET" in p for p in problems))
 
     def test_schema_describes_the_reply_that_is_checked(self):
@@ -199,9 +248,9 @@ class Helpers(unittest.TestCase):
             self.assertEqual([p.name for p in path.parent.iterdir()], ["1a.json"])
 
 
-    def test_workspace_in_documents_is_refused(self):
+    def test_results_folder_in_documents_is_refused(self):
         with self.assertRaises(SystemExit):
-            common.open_workspace(Path.home() / "Documents" / "exam_workspace", fake=False)
+            common.open_results(Path.home() / "Documents" / "results", fake=False)
 
 
 class Images(unittest.TestCase):
@@ -410,35 +459,34 @@ class Streaming(unittest.TestCase):
                          {"chat_template_kwargs": {"enable_thinking": False}})
 
 
-class WorkspaceTest(unittest.TestCase):
-    """Helpers that build workspaces from the invented exam and run commands with fake models; no tests."""
+class PipelineTest(unittest.TestCase):
+    """Helpers that run commands with fake models on the invented exam, with a temporary results folder; no tests."""
 
     @staticmethod
-    def run_pipeline(*args):
+    def run_pipeline(results, *args):
         with redirect_stdout(StringIO()) as out:
-            pipeline.main(["--fake", *args])
+            pipeline.main(["--fake", "--results", str(results), *args])
         return out.getvalue()
 
     @staticmethod
-    def planted_workspace(tmp):
-        """A workspace with the reviewed synthetic items and the five planted answers, ready for check and grade."""
-        workspace = Path(tmp) / "synthetic"
-        workspace.mkdir()
-        (workspace / "items.txt").write_text((FIXTURES / "items.txt").read_text(encoding="utf-8"), encoding="utf-8")
-        shutil.copytree(FIXTURES / "planted_answers", workspace / "answers")
-        return workspace
+    def planted_results(tmp):
+        """A results folder with the five planted answers to the invented exam, ready for grade."""
+        results = Path(tmp) / "results"
+        shutil.copytree(EXAMPLES / "planted_answers", results / EXAM_ID / "answers")
+        return results
 
-class LaterSteps(WorkspaceTest):
-    """The guard for solutions, check, solve, grade, report and view, and a run of every step."""
+
+class LaterSteps(PipelineTest):
+    """The guard for solutions, solve, grade, report and view, and a run of every step."""
 
     def test_grading_refuses_models_not_run_by_cscs(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat") as chat:
             env = Path(tmp) / "remote.env"
             env.write_text("API_BASE_URL=https://serving.example.org/v1\nSWISSAI_RESEARCH_API_KEY=x\n")
-            workspace = self.planted_workspace(tmp)
-            self.run_pipeline("check", str(workspace))
+            results = self.planted_results(tmp)
             with redirect_stdout(StringIO()), self.assertRaises(SystemExit) as caught:
-                pipeline.main(["--env", str(env), "grade", str(workspace), "--model", "RCP-AIaaS/some-model"])
+                pipeline.main(["--env", str(env), "--results", str(results), "grade", str(SYNTHETIC),
+                               "--model", "RCP-AIaaS/some-model"])
             self.assertIn("RCP-AIaaS/some-model is not run by CSCS", str(caught.exception.code))
             chat.assert_not_called()
 
@@ -447,19 +495,50 @@ class LaterSteps(WorkspaceTest):
             return llm._fake_reply(model, task, meta or {}), reply_info()
 
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", chat):
-            workspace = self.planted_workspace(tmp)
-            self.run_pipeline("check", str(workspace))
+            results = self.planted_results(tmp)
             with redirect_stdout(StringIO()):
-                pipeline.main(["--env", str(ROOT / "ollama.env"), "grade", str(workspace), "--model", "qwen3:8b"])
-            self.assertTrue((workspace / "grades" / "qwen3_8b").is_dir())
+                pipeline.main(["--env", str(ROOT / "ollama.env"), "--results", str(results), "grade", str(SYNTHETIC),
+                               "--model", "qwen3:8b"])
+            self.assertTrue((results / EXAM_ID / "grades" / "qwen3_8b").is_dir())
 
-    def test_steps_without_their_input_say_which_step_comes_first(self):
+    def test_steps_refuse_folders_without_exams(self):
         with tempfile.TemporaryDirectory() as tmp:
-            for step, extra in (("solve", ["--models", "fake/a", "--course", "X"]), ("grade", ["--model", "fake/g"]),
+            for step, extra in (("solve", ["--models", "fake/a"]), ("grade", ["--model", "fake/g"]),
                                 ("report", []), ("view", ["--solver", "fake/a"])):
                 with redirect_stdout(StringIO()), self.assertRaises(SystemExit) as caught:
-                    pipeline.main(["--fake", step, tmp, *extra])
-                self.assertIn("not found. Run check first.", str(caught.exception.code), step)
+                    pipeline.main(["--fake", "--results", str(Path(tmp) / "results"), step, tmp, *extra])
+                self.assertIn("No items to use", str(caught.exception.code), step)
+
+    def test_solve_sends_only_what_the_solver_may_see(self):
+        sent = []
+
+        def chat(self_, model, messages, task, meta=None, **kwargs):
+            sent.append(json.dumps(messages))
+            return llm._fake_reply(model, task, meta or {}), reply_info()
+
+        def mark(problem):
+            part = problem["parts"][0]
+            part["solution"] += " LEAK-SOLUTION"
+            part["rubric"][0]["criterion"] += " LEAK-CRITERION"
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", chat):
+            exam = copied_exam(tmp)
+            edit_json(exam / "problems" / "1.json", mark)
+            edit_json(exam / "exam.json", lambda e: e.update(notes="LEAK-NOTES", instructions="Show your work."))
+            self.run_pipeline(Path(tmp) / "results", "solve", str(exam), "--models", "fake/solver")
+        self.assertEqual(len(sent), 3)
+        self.assertTrue(all("Show your work." in messages for messages in sent))  # the instructions do reach it
+        self.assertFalse(any("LEAK-" in messages for messages in sent))
+
+    def test_answers_to_changed_questions_are_not_graded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results = self.planted_results(tmp)
+            exam = copied_exam(tmp)
+            edit_json(exam / "problems" / "2.json",
+                      lambda problem: problem["parts"][0].update(prompt=problem["parts"][0]["prompt"] + " Be brief."))
+            output = self.run_pipeline(results, "grade", str(exam), "--model", "fake/grader")
+        self.assertIn("planted-errors run1 synthetic-ml_2026_hs 2: the question has changed", output)
+        self.assertIn("4 graded, 0 already there, 1 answers to changed questions", output)
 
     def test_grader_gets_the_schema_unless_switched_off(self):
         sent, limits = [], set()
@@ -471,29 +550,30 @@ class LaterSteps(WorkspaceTest):
             return llm._fake_reply(model, task, meta or {}), info
 
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", chat):
-            workspace = self.planted_workspace(tmp)
-            self.run_pipeline("check", str(workspace))
-            self.run_pipeline("grade", str(workspace), "--model", "fake/grader")
-            self.run_pipeline("grade", str(workspace), "--model", "fake/other-grader", "--no-schema")
+            results = self.planted_results(tmp)
+            self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", "fake/grader")
+            self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", "fake/other-grader", "--no-schema")
 
             self.assertEqual(sent, [exam_items.GRADE_SCHEMA] * 5 + [None] * 5)
             self.assertEqual(limits, {16000})  # room for the grader's reasoning by default
-            grade = json.loads((workspace / "grades" / "fake_grader" / "planted-errors" / "run1" / "1a.json").read_text())
+            grade = json.loads((results / EXAM_ID / "grades" / "fake_grader" / "planted-errors" / "run1" /
+                                "1.a.json").read_text())
             self.assertEqual((grade["schema"], grade["reasoning_chars"], grade["usage"]),
                              (True, 42, {"completion_tokens": 7}))
+            self.assertEqual(grade["answer_hash"], common.text_hash(json.loads(
+                (results / EXAM_ID / "answers" / "planted-errors" / "run1" / "1.a.json").read_text())["answer"]))
 
     def test_grades_of_two_graders_are_kept_apart(self):
         with tempfile.TemporaryDirectory() as tmp:
-            workspace = self.planted_workspace(tmp)
-            self.run_pipeline("check", str(workspace))
-            self.run_pipeline("grade", str(workspace), "--model", "fake/grader")
-            second = self.run_pipeline("grade", str(workspace), "--model", "fake/other-grader")
-            self.run_pipeline("report", str(workspace))
+            results = self.planted_results(tmp)
+            self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", "fake/grader")
+            second = self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", "fake/other-grader")
+            self.run_pipeline(results, "report", str(SYNTHETIC))
 
             self.assertIn("5 graded, 0 already there", second)
-            self.assertEqual(sorted(p.name for p in (workspace / "grades").iterdir()),
+            self.assertEqual(sorted(p.name for p in (results / EXAM_ID / "grades").iterdir()),
                              ["fake_grader", "fake_other-grader"])
-            with (workspace / "report_summary.csv").open(encoding="utf-8") as f:
+            with (results / "_reports" / EXAM_ID / "summary.csv").open(encoding="utf-8") as f:
                 summary = list(csv.DictReader(f))
             solvers = ["planted-errors", "planted-self-correction", "planted-unsupported-result"]
             self.assertEqual(sorted((row["grader_model"], row["solver_model"]) for row in summary),
@@ -501,14 +581,13 @@ class LaterSteps(WorkspaceTest):
 
     def test_report_gives_no_percentage_for_incomplete_gradings(self):
         with tempfile.TemporaryDirectory() as tmp:
-            workspace = self.planted_workspace(tmp)
-            self.run_pipeline("check", str(workspace))
-            self.run_pipeline("grade", str(workspace), "--model", "fake/grader")
-            output = self.run_pipeline("report", str(workspace))
+            results = self.planted_results(tmp)
+            self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", "fake/grader")
+            output = self.run_pipeline(results, "report", str(SYNTHETIC))
 
-            with (workspace / "report_summary.csv").open(encoding="utf-8") as f:
+            with (results / "_reports" / EXAM_ID / "summary.csv").open(encoding="utf-8") as f:
                 summary = {row["solver_model"]: row for row in csv.DictReader(f)}
-            # planted-errors answered all three items; the other two planted solvers answered only item 1a.
+            # planted-errors answered all three items; the other two planted solvers answered only item 1.a.
             self.assertEqual((summary["planted-errors"]["items_graded"], summary["planted-errors"]["percent"]),
                              ("3/3", "62.5"))
             self.assertEqual((summary["planted-self-correction"]["items_graded"],
@@ -517,35 +596,33 @@ class LaterSteps(WorkspaceTest):
 
     def test_a_second_grader_can_check_one_solver(self):
         with tempfile.TemporaryDirectory() as tmp:
-            workspace = self.planted_workspace(tmp)
-            self.run_pipeline("check", str(workspace))
-            output = self.run_pipeline("grade", str(workspace), "--model", "fake/grader",
+            results = self.planted_results(tmp)
+            output = self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", "fake/grader",
                                        "--solvers", "planted-self-correction")
 
             self.assertIn("1 graded, 0 already there", output)
-            self.assertEqual([p.name for p in (workspace / "grades" / "fake_grader").iterdir()],
+            self.assertEqual([p.name for p in (results / EXAM_ID / "grades" / "fake_grader").iterdir()],
                              ["planted-self-correction"])
 
-            self.run_pipeline("grade", str(workspace), "--model", "fake/grader")  # the other models' answers
-            again = self.run_pipeline("grade", str(workspace), "--model", "fake/grader",
+            self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", "fake/grader")  # the other models' answers
+            again = self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", "fake/grader",
                                       "--solvers", "planted-self-correction")
             self.assertIn("0 graded, 1 already there", again)  # not the other models' grades as well
 
     def test_view_shows_answers_and_hides_grades_unless_asked(self):
         with tempfile.TemporaryDirectory() as tmp:
-            workspace = self.planted_workspace(tmp)
-            self.run_pipeline("check", str(workspace))
-            self.run_pipeline("grade", str(workspace), "--model", "fake/grader")
-            path = workspace / "answers" / "planted-errors" / "run1" / "1b.json"
+            results = self.planted_results(tmp)
+            self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", "fake/grader")
+            path = results / EXAM_ID / "answers" / "planted-errors" / "run1" / "1.b.json"
             answer = json.loads(path.read_text(encoding="utf-8"))
             answer["answer"] += " Note: <b>x</b> < y."
             path.write_text(json.dumps(answer), encoding="utf-8")
-            self.run_pipeline("view", str(workspace), "--solver", "planted-errors")
-            self.run_pipeline("view", str(workspace), "--solver", "planted-errors", "--grades")
+            self.run_pipeline(results, "view", str(SYNTHETIC), "--solver", "planted-errors")
+            self.run_pipeline(results, "view", str(SYNTHETIC), "--solver", "planted-errors", "--grades")
 
-            blind = (workspace / "view" / "planted-errors-run1.html").read_text(encoding="utf-8")
-            graded = (workspace / "view" / "planted-errors-run1-grades.html").read_text(encoding="utf-8")
-            self.assertEqual(re.findall(r"<h2>Item (\S+) ", blind), ["1a", "1b", "2"])
+            blind = (results / EXAM_ID / "view" / "planted-errors-run1.html").read_text(encoding="utf-8")
+            graded = (results / EXAM_ID / "view" / "planted-errors-run1-grades.html").read_text(encoding="utf-8")
+            self.assertEqual(re.findall(r"<h2>Item (\S+) ", blind), ["1.a", "1.b", "2"])
             self.assertIn("mathjax@3.2.2", blind)
             self.assertIn("&lt;b&gt;x&lt;/b&gt; &lt; y.", blind)
             self.assertNotIn("Grade by", blind)
@@ -553,24 +630,21 @@ class LaterSteps(WorkspaceTest):
 
     def test_synthetic_exam_runs_through_every_step(self):
         with tempfile.TemporaryDirectory() as tmp:
-            workspace = Path(tmp) / "synthetic"
-            workspace.mkdir()
-            shutil.copyfile(FIXTURES / "items.txt", workspace / "items.txt")
-
-            self.run_pipeline("check", str(workspace))
-            self.run_pipeline("solve", str(workspace), "--models", "fake/solver-a,fake/solver-b",
-                              "--runs", "2", "--course", "Synthetic ML")
-            rerun = self.run_pipeline("solve", str(workspace), "--models", "fake/solver-a,fake/solver-b",
-                                      "--runs", "2", "--course", "Synthetic ML")
-            self.run_pipeline("grade", str(workspace), "--model", "fake/grader")
-            self.run_pipeline("report", str(workspace))
+            results = Path(tmp) / "results"
+            self.run_pipeline(results, "solve", str(SYNTHETIC), "--models", "fake/solver-a,fake/solver-b",
+                              "--runs", "2")
+            rerun = self.run_pipeline(results, "solve", str(SYNTHETIC), "--models", "fake/solver-a,fake/solver-b",
+                                      "--runs", "2")
+            self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", "fake/grader")
+            self.run_pipeline(results, "report", str(SYNTHETIC))
 
             self.assertIn("0 answered, 12 already there", rerun)
-            self.assertEqual(len(list((workspace / "answers").glob("*/run*/*.json"))), 12)
-            self.assertEqual(len(list((workspace / "grades" / "fake_grader").glob("*/run*/*.json"))), 12)
-            answer = json.loads((workspace / "answers" / "fake_solver-a" / "run1" / "1a.json").read_text())
+            self.assertEqual(len(list((results / EXAM_ID / "answers").glob("*/run*/*.json"))), 12)
+            self.assertEqual(len(list((results / EXAM_ID / "grades" / "fake_grader").glob("*/run*/*.json"))), 12)
+            answer = json.loads((results / EXAM_ID / "answers" / "fake_solver-a" / "run1" / "1.a.json").read_text())
             self.assertNotIn("<think>", answer["answer"])
-            with (workspace / "report_summary.csv").open(encoding="utf-8") as f:
+            self.assertEqual(answer["course"], "Synthetic Machine Learning")  # taken from exam.json
+            with (results / "_reports" / EXAM_ID / "summary.csv").open(encoding="utf-8") as f:
                 summary = list(csv.DictReader(f))
             self.assertEqual(len(summary), 4)
             # The fake grader withholds the last step of each item, which loses 3 of the 8 points.

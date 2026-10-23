@@ -1,0 +1,17 @@
+{
+  "exam_id": "synthetic-ml_2026_hs",
+  "course": "Synthetic Machine Learning",
+  "year": 2026,
+  "term": "hs",
+  "language": "en",
+  "declared_total": 8,
+  "sources": {
+    "handout": null,
+    "solution": {
+      "file": "synthetic-ml_2026_hs_solution.pdf",
+      "sha256": "8aa860e14bd3dc2dcbbecf28a4c9041c16d7f9560972c15c5c82fa864dbf8e78"
+    }
+  },
+  "instructions": "",
+  "notes": ""
+}

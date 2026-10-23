@@ -174,8 +174,7 @@ graders and solvers do not depend on them.
 
 Problems are written with `status: "draft"`. Before the human review, every exam goes through:
 
-1. **Checks:** `format_json.py --check`, `validate.py` with 0 errors (every warning looked at), and the export
-   passed through the exam pipeline's `pipeline.py check`.
+1. **Checks:** `format_json.py --check`, and `validate.py` with 0 errors (every warning looked at).
 2. **Independent review** against both PDFs, by someone (or an agent) who did not convert the exam.
 3. **Blind re-solve:** the exam is solved from the solver view alone (`problemdb.solver_view`), before the
    solutions are read; then every difference is resolved, and every correction in `notes` is confirmed.

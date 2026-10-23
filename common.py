@@ -1,7 +1,8 @@
-"""Helpers shared by the main steps in pipeline.py and the helper commands in tools.py: the exam workspace,
-JSON and CSV files, and cleaning up model replies."""
+"""Helpers shared by the main steps in pipeline.py and the helper commands in tools.py: the results folder, JSON
+and CSV files, and cleaning up model replies."""
 
 import csv
+import hashlib
 import json
 import re
 import sys
@@ -10,21 +11,16 @@ from pathlib import Path
 from typing import Any
 
 SYNCED_FOLDERS = [Path.home() / "Documents", Path.home() / "Desktop"]
+DEFAULT_RESULTS = Path.home() / "dslab-private" / "results"  # answers, grades and reports of every exam
 
 
-def open_workspace(path: str | Path, fake: bool) -> Path:
-    """Resolve the workspace and refuse folders that sync to iCloud, unless running on synthetic data."""
-    workspace = Path(path).expanduser().resolve()
-    if not fake and any(workspace.is_relative_to(folder.resolve()) for folder in SYNCED_FOLDERS):
-        sys.exit(f"Refusing {workspace}: Documents and Desktop sync to iCloud. Use a folder in ~/dslab-private.")
-    workspace.mkdir(parents=True, exist_ok=True)
-    return workspace
-
-
-def require_file(path: Path, hint: str) -> None:
-    """Exit with a hint, instead of a traceback, when a file that an earlier step writes is missing."""
-    if not path.exists():
-        sys.exit(f"{path.name} not found. {hint}")
+def open_results(path: str | Path, fake: bool) -> Path:
+    """Resolve the results folder and refuse folders that sync to iCloud, unless running on synthetic data."""
+    results = Path(path).expanduser().resolve()
+    if not fake and any(results.is_relative_to(folder.resolve()) for folder in SYNCED_FOLDERS):
+        sys.exit(f"Refusing {results}: Documents and Desktop sync to iCloud. Use a folder in ~/dslab-private.")
+    results.mkdir(parents=True, exist_ok=True)
+    return results
 
 
 def read_json(path: Path) -> Any:
@@ -45,6 +41,11 @@ def write_csv(path: Path, rows: list[dict]) -> None:
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
+
+
+def text_hash(text: str) -> str:
+    """A fingerprint of a text, such as an answer: a grade records the one of the answer it graded."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def now() -> str:

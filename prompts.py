@@ -1,9 +1,9 @@
 """Prompts for the two model roles: models under test and grader. Changing a prompt changes the experiment, so bump
 PROMPT_VERSION, which every answer and grade records."""
 
-from exam_items import Item, Question
+from exam_items import ExamItem, Question
 
-PROMPT_VERSION = "2026-10-13.1"
+PROMPT_VERSION = "2026-10-23.1"
 
 SOLVE_SYSTEM = """You are taking a written exam in the university course {course}. Answer the question as a strong student would during the exam, without asking for clarification. Show the main steps of your reasoning and state the final result clearly. Write mathematics in LaTeX."""
 
@@ -15,20 +15,27 @@ Reply with JSON only, in this form, with one entry in steps for each step of the
 {"steps": [{"index": 1, "awarded": 1, "reason": "<one sentence>"}], "total": <sum of awarded>, "flag_for_review": false, "comment": "<one sentence>"}"""
 
 
-def solve_user(question: Question) -> str:
-    parts = [question["context"]] if question["context"] else []
-    parts.append(f"Question {question['id']} ({question['max_points']:g} points):\n{question['question']}")
+def solve_user(item_id: str, question: Question) -> str:
+    """The question of one part, with the exam's instructions and the problem's context before it. Built from the
+    Question only, which exams.py fills from problemdb's solver view."""
+    parts = [f"Exam instructions:\n{question['instructions']}"] if question["instructions"] else []
+    if question["context"]:
+        parts.append(question["context"])
+    parts.append(f"Question {item_id} ({question['points']:g} points):\n{question['prompt']}")
     return "\n\n".join(parts)
 
 
-def grade_user(item: Item, answer: str) -> str:
+def grade_user(item: ExamItem, answer: str) -> str:
+    question, grading = item["question"], item["grading"]
     steps = "\n".join(
-        f"Step {n} ({step['points']:g} points): {step['description']}" for n, step in enumerate(item["rubric"], 1)
+        f"Step {n} ({c['points']:g} points): {c['criterion']}" for n, c in enumerate(grading["rubric"], 1)
     )
-    context = f"Context:\n{item['context']}\n\n" if item["context"] else ""
+    instructions = f"Exam instructions:\n{question['instructions']}\n\n" if question["instructions"] else ""
+    context = f"Context:\n{question['context']}\n\n" if question["context"] else ""
+    notes = f"Grading conventions for this exam:\n{grading['notes']}\n\n" if grading["notes"] else ""
     return (
-        f"{context}Question {item['id']} ({item['max_points']:g} points):\n{item['question']}\n\n"
-        f"Official solution:\n{item['solution']}\n\n"
+        f"{instructions}{context}Question {item['item_id']} ({question['points']:g} points):\n{question['prompt']}\n\n"
+        f"Official solution:\n{grading['solution']}\n\n{notes}"
         f"Points breakdown:\n{steps}\n\n"
         f"Answer to grade:\n<answer>\n{answer.strip() or '(empty answer)'}\n</answer>"
     )

@@ -1,7 +1,4 @@
 import json
-import os
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -533,23 +530,3 @@ def test_export_writes_items(exam_dir, tmp_path):
     assert (out / "figures" / "solution" / "1_sol1.png").exists()
     assert not (out / "figures" / "question" / "1_sol1.png").exists()
     assert any("left out" in note for note in notes)
-
-
-# The exam pipeline's code is in the repository root, two folders above this file.
-PIPELINE = Path(__file__).resolve().parents[2]
-
-
-def test_exam_pipeline_check_accepts_export(exam_dir, tmp_path):
-    out = tmp_path / "ws"
-    export_pipeline.export(exam_dir, out)
-    result = subprocess.run(
-        [sys.executable, str(Path(PIPELINE) / "pipeline.py"), "check", str(out)],
-        capture_output=True,
-        text=True,
-        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "3 items, 7 points" in result.stdout
-    questions = json.loads((out / "questions.json").read_text())["items"]
-    assert [item["id"] for item in questions] == ["1.a", "1.b", "2.a"]
-    assert "19.6" not in json.dumps(questions)

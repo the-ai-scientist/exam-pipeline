@@ -1,0 +1,62 @@
+{
+  "label": "1",
+  "points": 5,
+  "status": "reviewed",
+  "context": "**Problem 1 (5 points)**\n\nLet $x_1, \\dots, x_n$ be independent samples from $\\mathcal{N}(\\mu, \\sigma^2)$, where $\\sigma^2$ is known.",
+  "figures": [],
+  "parts": [
+    {
+      "label": "a",
+      "prompt": "Derive the maximum likelihood estimator $\\hat{\\mu}$ of $\\mu$.",
+      "points": 3,
+      "answer_type": [
+        "derivation"
+      ],
+      "figures": [],
+      "solution_figures": [],
+      "solution": "The log-likelihood is $\\ell(\\mu) = -\\frac{1}{2\\sigma^2} \\sum_{i=1}^n (x_i - \\mu)^2 + \\text{const}$. Setting $\\ell'(\\mu) = \\frac{1}{\\sigma^2} \\sum_{i=1}^n (x_i - \\mu) = 0$ gives $\\hat{\\mu} = \\frac{1}{n} \\sum_{i=1}^n x_i$.",
+      "rubric": [
+        {
+          "id": "loglik",
+          "points": 1,
+          "criterion": "Writes down the log-likelihood"
+        },
+        {
+          "id": "derivative",
+          "points": 1,
+          "criterion": "Sets its derivative with respect to mu to zero"
+        },
+        {
+          "id": "mean",
+          "points": 1,
+          "criterion": "Obtains the sample mean"
+        }
+      ],
+      "rubric_source": "official"
+    },
+    {
+      "label": "b",
+      "prompt": "Is $\\hat{\\mu}$ unbiased? Justify your answer.",
+      "points": 2,
+      "answer_type": [
+        "explanation"
+      ],
+      "figures": [],
+      "solution_figures": [],
+      "solution": "Yes. By linearity of expectation, $\\mathbb{E}[\\hat{\\mu}] = \\frac{1}{n} \\sum_{i=1}^n \\mathbb{E}[x_i] = \\mu$.",
+      "rubric": [
+        {
+          "id": "unbiased",
+          "points": 1,
+          "criterion": "States that the estimator is unbiased"
+        },
+        {
+          "id": "linearity",
+          "points": 1,
+          "criterion": "Justifies it with linearity of expectation"
+        }
+      ],
+      "rubric_source": "official"
+    }
+  ]
+}

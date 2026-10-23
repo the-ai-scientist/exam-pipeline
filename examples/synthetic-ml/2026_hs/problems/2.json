@@ -1,0 +1,38 @@
+{
+  "label": "2",
+  "points": 3,
+  "status": "reviewed",
+  "context": "**Problem 2 (3 points)**",
+  "figures": [],
+  "parts": [
+    {
+      "label": "",
+      "prompt": "Explain the bias-variance trade-off, and how the regularisation strength $\\lambda$ in ridge regression affects it.",
+      "points": 3,
+      "answer_type": [
+        "explanation"
+      ],
+      "figures": [],
+      "solution_figures": [],
+      "solution": "The expected squared error of a model splits into squared bias, variance and irreducible noise. Flexible models have low bias but high variance, rigid models the opposite. Increasing $\\lambda$ shrinks the weights, which increases the bias and decreases the variance.",
+      "rubric": [
+        {
+          "id": "decomposition",
+          "points": 1,
+          "criterion": "Names the decomposition into bias, variance and noise"
+        },
+        {
+          "id": "flexibility",
+          "points": 1,
+          "criterion": "Relates model flexibility to bias and variance"
+        },
+        {
+          "id": "lambda",
+          "points": 1,
+          "criterion": "Increasing lambda raises bias and lowers variance"
+        }
+      ],
+      "rubric_source": "official"
+    }
+  ]
+}

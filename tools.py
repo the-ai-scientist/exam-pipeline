@@ -3,7 +3,8 @@
     models      list the models available on the server
     vision      check which models read images
     probe       check whether the server accepts the toolkit's requests (Responses interface, PDFs, JSON schemas)
-    view        answers -> view/<model>-run<k>.html, with rendered formulas, for checking answers by hand
+    view        one exam's answers -> <exam_id>/view/<model>-run<k>.html, with rendered formulas, for checking
+                answers by hand
 
 vision and probe send only generated pictures and PDFs of random numbers, never exam content.
 """
@@ -14,10 +15,12 @@ import random
 import re
 import sys
 from html import escape
+from pathlib import Path
 
 import exam_items
+import exams
 import images
-from common import model_list, open_workspace, read_json, require_file, slug, strip_thinking
+from common import model_list, open_results, read_json, slug, strip_thinking
 from llm import LLM, IncompleteReply, is_cscs
 
 
@@ -178,36 +181,40 @@ window.MathJax = {{tex: {{inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath:
 
 
 def cmd_view(args: argparse.Namespace) -> None:
-    """Write an HTML page with one model's answers next to the questions, official solutions and rubrics, with
-    the formulas rendered by MathJax in the browser, for checking answers by hand. The page stays in the
-    workspace; the browser only downloads the MathJax script. The graders' points are left out unless --grades
-    is given, so that the answers can be checked blind first."""
-    workspace = open_workspace(args.workspace, args.fake)
-    require_file(workspace / "items.json", "Run check first.")
-    items: list[exam_items.Item] = read_json(workspace / "items.json")["items"]
+    """Write an HTML page with one model's answers to one exam next to the questions, official solutions and
+    rubrics, with the formulas rendered by MathJax in the browser, for checking answers by hand. The page stays in
+    the results folder; the browser only downloads the MathJax script. The graders' points are left out unless
+    --grades is given, so that the answers can be checked blind first."""
+    results = open_results(args.results, args.fake)
+    items = exams.load_items([args.exam], args.allow_draft)
+    exam_ids = sorted({item["exam_id"] for item in items})
+    if len(exam_ids) != 1:
+        sys.exit(f"{args.exam} holds {len(exam_ids)} exams; view shows one exam, so give the folder of one exam.")
+    exam = results / exam_ids[0]
     solver = slug(args.solver)
-    folder = workspace / "answers" / solver / f"run{args.run}"
-    graders = sorted(p for p in (workspace / "grades").glob("*") if (p / solver).is_dir()) if args.grades else []
-    title = f"Answers of {args.solver}, run {args.run}"
+    folder = exam / "answers" / solver / f"run{args.run}"
+    graders = sorted(p for p in (exam / "grades").glob("*") if (p / solver).is_dir()) if args.grades else []
+    title = f"Answers of {args.solver} to {exam_ids[0]}, run {args.run}"
     intro = ("The solution, the rubric" + (" and the grades" if graders else "")
              + " of each item are folded; click to open them.")
     parts = [VIEW_HEAD.format(title=escape(title), intro=intro)]
     shown = 0
     for item in items:
-        path = folder / f"{slug(item['id'])}.json"
+        path = folder / f"{slug(item['item_id'])}.json"
         if not path.exists():
             continue
         answer: exam_items.AnswerFile = read_json(path)
+        question, grading = item["question"], item["grading"]
         shown += 1
-        parts.append(f"<h2>Item {escape(item['id'])} ({item['max_points']:g} points)</h2>")
-        if item["context"]:
-            parts.append(f"<div class='text'>{escape(item['context'])}</div>")
-        parts.append(f"<p class='text'><b>Question.</b> {escape(item['question'])}</p>")
+        parts.append(f"<h2>Item {escape(item['item_id'])} ({question['points']:g} points)</h2>")
+        if question["context"]:
+            parts.append(f"<div class='text'>{escape(question['context'])}</div>")
+        parts.append(f"<p class='text'><b>Question.</b> {escape(question['prompt'])}</p>")
         cut = " <span class='note'>(cut off at the token limit)</span>" if answer.get("finish_reason") == "length" else ""
         parts.append(f"<p><b>Answer</b>{cut}</p><div class='answer'>{escape(answer['answer'])}</div>")
-        parts.append(f"<details><summary>Official solution</summary><div class='text'>{escape(item['solution'])}</div>"
-                     "</details>")
-        steps = "".join(f"<li>{step['points']:g} | {escape(step['description'])}</li>" for step in item["rubric"])
+        parts.append(f"<details><summary>Official solution</summary><div class='text'>{escape(grading['solution'])}"
+                     "</div></details>")
+        steps = "".join(f"<li>{c['points']:g} | {escape(c['criterion'])}</li>" for c in grading["rubric"])
         parts.append(f"<details><summary>Rubric</summary><ol>{steps}</ol></details>")
         for grader in graders:
             grade_path = grader / solver / f"run{args.run}" / path.name
@@ -219,7 +226,7 @@ def cmd_view(args: argparse.Namespace) -> None:
                              f"{grade['max_points']:g}</summary><ol>{reasons}</ol></details>")
     if not shown:
         sys.exit(f"No answers in {folder}.")
-    out = workspace / "view" / f"{solver}-run{args.run}{'-grades' if graders else ''}.html"
+    out = exam / "view" / f"{solver}-run{args.run}{'-grades' if graders else ''}.html"
     out.parent.mkdir(exist_ok=True)
     out.write_text("\n".join(parts) + "\n</body></html>\n", encoding="utf-8")
     print(f"{shown} answers -> {out}")
@@ -242,9 +249,10 @@ def add_parsers(sub: argparse._SubParsersAction) -> None:
 
     p = sub.add_parser("view", help="write an HTML page with one model's answers, the questions, solutions and "
                                     "rubrics, with rendered formulas, for checking answers by hand")
-    p.add_argument("workspace")
+    p.add_argument("exam", type=Path, help="the folder of one exam in the question database")
     p.add_argument("--solver", required=True, help="the model whose answers to show")
     p.add_argument("--run", type=int, default=1)
     p.add_argument("--grades", action="store_true",
                    help="also show the graders' points and reasons (leave it out to check the answers blind)")
+    p.add_argument("--allow-draft", action="store_true", help="include problems that are still drafts")
     p.set_defaults(func=cmd_view)

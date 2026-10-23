@@ -1,0 +1,14 @@
+{
+  "exam_id": "synthetic-ml_2026_hs",
+  "item_id": "1.a",
+  "model": "planted-errors",
+  "run": 1,
+  "note": "Hand-written answer with a planted algebra slip in the last step, to test whether the grader deducts points.",
+  "expected_steps": [
+    1,
+    1,
+    0
+  ],
+  "answer": "The log-likelihood is $\\ell(\\mu) = -\\frac{n}{2}\\ln(2\\pi\\sigma^2) - \\frac{1}{2\\sigma^2}\\sum_{i=1}^n (x_i - \\mu)^2$. Its derivative is $\\ell'(\\mu) = \\frac{1}{\\sigma^2}\\sum_{i=1}^n (x_i - \\mu)$, and setting it to zero gives $\\sum_{i=1}^n x_i = (n-1)\\mu$, so $\\hat{\\mu} = \\frac{1}{n-1}\\sum_{i=1}^n x_i$.",
+  "question_hash": "3eb6aa1a1b664b452dd9edd0302dac0b6c84703e79cbb651b2971c218621332a"
+}

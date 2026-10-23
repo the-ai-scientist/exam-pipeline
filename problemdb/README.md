@@ -47,9 +47,6 @@ The exam data is kept in a private Hugging Face dataset and synced into `data/` 
    uv run python scripts/hf_sync.py pull
    ```
 
-One test runs the exam pipeline's own checker (`pipeline.py check` in the repository root) on an export, so that
-a change on either side that breaks the other shows up in `uv run pytest -q`.
-
 ## 2. Scripts
 
 | Script | What it does |
@@ -94,11 +91,7 @@ uv run python scripts/export_pipeline.py data/hydrology/2019_hs --out ~/dslab-pr
 Each part becomes one item `<problem>.<part>`. Excluded criteria are left out and the part's points reduced
 accordingly. The exam must pass `validate.py`, and problems with `status: "draft"` are refused unless
 `--allow-draft` is given, which is meant only for testing before a review. The script refuses to overwrite an
-existing `items.txt`. Check the result with the pipeline's own checker:
-
-```sh
-cd .. && python3 pipeline.py check ~/dslab-private/hydrology_2019_hs
-```
+existing `items.txt`.
 
 ### hf_sync.py
 
