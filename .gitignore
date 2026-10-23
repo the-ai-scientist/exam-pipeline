@@ -3,8 +3,10 @@
 *.env
 !ollama.env
 
-# Exam data, which problemdb/scripts/hf_sync.py pulls into problemdb/data/ (also ignored there)
+# Exam data, which problemdb/scripts/hf_sync.py pulls into problemdb/data/ (also ignored there), and the pipeline's
+# answers, grades, reports and logs
 data/
+/results/
 
 # Python environment and caches
 .venv/

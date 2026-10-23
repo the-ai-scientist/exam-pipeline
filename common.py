@@ -5,7 +5,6 @@ import csv
 import hashlib
 import json
 import re
-import sys
 import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -13,16 +12,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-SYNCED_FOLDERS = [Path.home() / "Documents", Path.home() / "Desktop"]
-DEFAULT_RESULTS = Path.home() / "dslab-private" / "results"  # answers, grades and reports of every exam
+DEFAULT_RESULTS = Path(__file__).resolve().parent / "results"  # answers, grades and reports; ignored by git
 IMAGES_SUFFIX = "-images"  # ends the folder of a model that was sent the figures (--images)
 
 
-def open_results(path: str | Path, fake: bool) -> Path:
-    """Resolve the results folder and refuse folders that sync to iCloud, unless running on synthetic data."""
+def open_results(path: str | Path) -> Path:
+    """The results folder, created if it does not exist yet."""
     results = Path(path).expanduser().resolve()
-    if not fake and any(results.is_relative_to(folder.resolve()) for folder in SYNCED_FOLDERS):
-        sys.exit(f"Refusing {results}: Documents and Desktop sync to iCloud. Use a folder in ~/dslab-private.")
     results.mkdir(parents=True, exist_ok=True)
     return results
 

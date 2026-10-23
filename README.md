@@ -33,7 +33,7 @@ answers/ ───────────────────────�
                                     _reports/<selection>/
 ```
 
-Each step is a command of `pipeline.py` that takes one exam folder, a subject folder or the whole data folder of the database, and writes into a results folder, by default `~/dslab-private/results`. Before anything is sent, every exam goes through the database's own checks (`validate.check_exam`), and an exam with errors stops the command. Only problems marked as reviewed are used, unless `--allow-draft` is given. Every answer and grade is a file of its own, so a command that is run again continues where it stopped, and a broader run later reuses what is already there.
+Each step is a command of `pipeline.py` that takes one exam folder, a subject folder or the whole data folder of the database, and writes into a results folder, by default `results/` in the repository, which Git ignores. Before anything is sent, every exam goes through the database's own checks (`validate.check_exam`), and an exam with errors stops the command. Only problems marked as reviewed are used, unless `--allow-draft` is given. Every answer and grade is a file of its own, so a command that is run again continues where it stopped, and a broader run later reuses what is already there.
 
 `solve` sends each part to each model under test in its own request, with the exam's instructions, the problem's introduction, the question and its points, and with `--images` also the question's figures. `grade` sends the grader the same question together with the official solution, the exam's grading notes, the rubric criteria with the scores each may receive, and the answer, and the grader replies with the score and a reason for every criterion. `report` adds up the points per grader, model and run, and per type of answer (derivation, explanation, choice, drawing). The filters `--type`, `--exclude-type`, `--no-figures`, `--no-solution-figures` and `--language` choose the parts in all three commands, and `--parallel` sends several requests at the same time. To check the grader, `view` writes a page with one model's answers to one exam next to the questions and official solutions, with the formulas rendered in the browser, so that a person can grade the answers by hand and compare with the graders' points. Each command is described in [docs/steps.md](docs/steps.md).
 
@@ -55,7 +55,7 @@ Each step is a command of `pipeline.py` that takes one exam folder, a subject fo
 
 ## Data protection
 
-The project's rules forbid sending solutions and rubrics to closed-model APIs, and keep exams, solutions and results out of public repositories, chats and other cloud tools. The exams are kept in a private Hugging Face dataset and pulled into `problemdb/data`, which Git ignores. Answers, grades and reports go to `~/dslab-private/results`, and the pipeline refuses a results folder in Documents or Desktop, which sync to iCloud. `grade`, the only step that sends solutions and rubrics, refuses any model whose name does not start with `CSCS-Inference/`, which CSCS runs itself, unless it is served on this computer (localhost), such as by Ollama; other models may at most receive questions. The commands never print exam text, but `grade` and `report` print points, which are results and stay private.
+The project's rules forbid sending solutions and rubrics to closed-model APIs, and keep exams, solutions and results out of public repositories, chats and other cloud tools. The exams are kept in a private Hugging Face dataset and pulled into `problemdb/data`, which Git ignores. Answers, grades, reports and logs go to `results/`, which Git ignores as well, and the Swiss AI key stays outside the repository, in `~/dslab-private/.env`. `grade`, the only step that sends solutions and rubrics, refuses any model whose name does not start with `CSCS-Inference/`, which CSCS runs itself, unless it is served on this computer (localhost), such as by Ollama; other models may at most receive questions. The commands never print exam text, but `grade` and `report` print points, which are results and stay private.
 
 I wrote the pipeline with [Claude Code](https://claude.com/claude-code), which counts as a closed-model API in this project and therefore never saw an exam. It wrote and tested the code on invented exams, and I run every command on real exams myself, sharing with it only console output without exam text or scores.
 
@@ -115,7 +115,7 @@ uv run python pipeline.py grade problemdb/data --model $G --no-figures
 uv run python pipeline.py report problemdb/data --no-figures
 ```
 
-`caffeinate -is` before a command keeps the Mac awake during a long run, as long as it is plugged in and its lid stays open. The options of each command, the helper commands and the use of local models in Ollama are described in [docs/steps.md](docs/steps.md).
+`caffeinate -is` before a command keeps the Mac awake during a long run, as long as it is plugged in and its lid stays open. The scripts of whole benchmark runs are kept in `runs/`, so that each run can be repeated exactly; the first, over all exams of the database, is started from the repository with `caffeinate -is zsh runs/2026-10-23_night.sh`. The options of each command, the helper commands and the use of local models in Ollama are described in [docs/steps.md](docs/steps.md).
 
 ## Repository structure
 
@@ -135,6 +135,8 @@ docs/experiments.md       the tests of 11 to 23 October 2026 and their results
 docs/figures/decomposer/  charts of the comparison of decomposers, shown in experiments.md
 examples/                 an invented exam in the database's format, and hand-written answers to it
 tests/test_pipeline.py    offline tests
+runs/                     the scripts of benchmark runs, with their models and settings
+results/                  answers, grades, reports and logs (ignored by Git)
 problemdb/                the question database: format, conversion rules, checks and sync with Hugging Face,
                           with its own README and tests
 env.example, ollama.env   settings for the Swiss AI server and for Ollama
