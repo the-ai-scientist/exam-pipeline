@@ -53,7 +53,6 @@ The exam data is kept in a private Hugging Face dataset and synced into `data/` 
 |---|---|
 | `validate.py` | Checks exam folders against the schemas and the conversion rules, and rebuilds `data/index.jsonl` |
 | `format_json.py` | Rewrites every JSON file in the standard layout, or only lists unformatted files |
-| `export_pipeline.py` | Exports one exam into a workspace of the exam pipeline (`items.txt`, `export.json`, figures) |
 | `hf_sync.py` | Pulls and pushes `data/` from and to the private Hugging Face dataset |
 | `problemdb.py` | Shared library: loading exams and problems, and the solver and grader views (not run directly) |
 | `exam.schema.json`, `problem.schema.json` | JSON Schemas for `exam.json` and `problems/<label>.json` |
@@ -82,17 +81,6 @@ uv run python scripts/format_json.py --check         # only list them; exit code
 Content, key order and LaTeX backslashes are kept as they are. A file that does not parse or repeats a key is
 reported and left untouched. Run it before every push.
 
-### export_pipeline.py
-
-```sh
-uv run python scripts/export_pipeline.py data/hydrology/2019_hs --out ~/dslab-private/hydrology_2019_hs
-```
-
-Each part becomes one item `<problem>.<part>`. Excluded criteria are left out and the part's points reduced
-accordingly. The exam must pass `validate.py`, and problems with `status: "draft"` are refused unless
-`--allow-draft` is given, which is meant only for testing before a review. The script refuses to overwrite an
-existing `items.txt`.
-
 ### hf_sync.py
 
 ```sh
@@ -105,8 +93,8 @@ It works like a careful git without branches. `.hf_state.json` (git-ignored) rem
 `pull` keeps your own edits and stops at a file both sides changed (`--force` takes the dataset's version).
 `push` refuses unless the dataset is private, `validate.py` passes and your last pull is the dataset's latest
 commit, so a teammate's upload is never overwritten. `--repo <id>` overrides `HF_DATASET`. Problems need not be
-reviewed to be pushed: their `status` travels with them, and the export refuses drafts. Always `pull` before you
-edit, then `push`.
+reviewed to be pushed: their `status` travels with them, and the exam pipeline leaves drafts out. Always `pull`
+before you edit, then `push`.
 
 ### problemdb.py
 

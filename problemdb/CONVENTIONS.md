@@ -179,6 +179,6 @@ Problems are written with `status: "draft"`. Before the human review, every exam
 3. **Blind re-solve:** the exam is solved from the solver view alone (`problemdb.solver_view`), before the
    solutions are read; then every difference is resolved, and every correction in `notes` is confirmed.
 
-A person then compares each file with both PDFs and sets `"reviewed"`. Only reviewed problems are exported
-(`export_pipeline.py` without `--allow-draft`). Drafts may be pushed to the dataset; the status travels with
+A person then compares each file with both PDFs and sets `"reviewed"`. The exam pipeline uses only reviewed
+problems, unless its `--allow-draft` is given for testing. Drafts may be pushed to the dataset; the status travels with
 them.

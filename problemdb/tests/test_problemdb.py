@@ -3,7 +3,6 @@ from pathlib import Path
 
 import pytest
 
-import export_pipeline
 import problemdb as db
 import validate
 
@@ -135,10 +134,6 @@ def test_exam_rules(exam_dir, change, expected):
             lambda p: p["parts"][0].update(solution="$\\beta$".replace("\\b", "\b")),
             "backspace",
         ),
-        (
-            lambda p: p["parts"][0].update(prompt="text\n--- solution ---\nmore"),
-            "items.txt marker",
-        ),
     ],
 )
 def test_problem_rules(exam_dir, change, expected):
@@ -161,7 +156,7 @@ def test_non_ascii_path_is_rejected(exam_dir):
     assert "not plain ASCII" in errors(exam_dir)
 
 
-def test_single_unlabelled_part(exam_dir, tmp_path):
+def test_single_unlabelled_part(exam_dir):
     edit(
         problem(exam_dir, "2"),
         lambda p: (
@@ -172,8 +167,8 @@ def test_single_unlabelled_part(exam_dir, tmp_path):
     )
     edit(exam_dir / "exam.json", lambda e: e.update(declared_total=8))
     assert errors(exam_dir) == ""
-    export_pipeline.export(exam_dir, tmp_path / "ws")
-    assert "=== item 2 ===" in (tmp_path / "ws" / "items.txt").read_text()
+    two = db.load_json(problem(exam_dir, "2"))
+    assert db.item_id(two, two["parts"][0]) == "2"
     edit(problem(exam_dir), lambda p: p["parts"][0].update(label=""))
     assert "only a problem with a single part" in errors(exam_dir)
 
@@ -326,68 +321,18 @@ def test_text_printed_on_the_handout_is_not_a_leak(exam_dir, monkeypatch):
     assert "sequence(s) of the solution" not in warnings(exam_dir)
 
 
-def test_instructions_reach_the_solver_and_every_exported_item(exam_dir, tmp_path):
+def test_instructions_reach_the_solver(exam_dir):
     edit(
         exam_dir / "exam.json",
         lambda e: e.update(instructions="Resultate mit Einheiten versehen."),
     )
     view = db.solver_view(db.load_exam(exam_dir), db.load_json(problem(exam_dir)))
     assert view["instructions"] == "Resultate mit Einheiten versehen."
-    export_pipeline.export(exam_dir, tmp_path / "ws")
-    text = (tmp_path / "ws" / "items.txt").read_text()
-    assert (
-        text.count(
-            "--- context ---\nExam instructions:\nResultate mit Einheiten versehen."
-        )
-        == 3
-    )
-
-
-def test_numbers_keep_their_precision(exam_dir, tmp_path):
-    third = 1 / 3
-    edit(
-        problem(exam_dir),
-        lambda p: p["parts"][1].update(
-            rubric=[
-                {"id": f"t{n}", "points": third, "criterion": f"third {n}"}
-                for n in range(3)
-            ]
-            + [{"id": "rest", "points": 1, "criterion": "rest"}]
-        ),
-    )
-    export_pipeline.export(exam_dir, tmp_path / "ws")
-    text = (tmp_path / "ws" / "items.txt").read_text()
-    assert f"{third!r} | third 0" in text and "0.333333 |" not in text
 
 
 def test_choice_without_key_is_one_error(exam_dir):
     edit(problem(exam_dir), lambda p: p["parts"][1].update(solution=""))
     assert errors(exam_dir).count("problems/1.json part b") == 1
-
-
-def test_export_appends_exam_notes_to_every_solution(exam_dir, tmp_path):
-    edit(exam_dir / "exam.json", lambda e: e.update(notes="Accept the decimal comma."))
-    export_pipeline.export(exam_dir, tmp_path / "ws")
-    text = (tmp_path / "ws" / "items.txt").read_text()
-    assert (
-        text.count("Grading conventions for this exam: Accept the decimal comma.") == 3
-    )
-
-
-def test_export_takes_questions_from_the_solver_view(exam_dir, tmp_path, monkeypatch):
-    real = db.solver_view
-
-    def marked(exam, problem):
-        view = real(exam, problem)
-        for part in view["parts"]:
-            part["prompt"] = "FROM-VIEW " + part["prompt"]
-        return view
-
-    monkeypatch.setattr(db, "solver_view", marked)
-    export_pipeline.export(exam_dir, tmp_path / "ws")
-    assert (tmp_path / "ws" / "items.txt").read_text().count(
-        "--- question ---\nFROM-VIEW "
-    ) == 3
 
 
 def test_solution_figure_used_by_no_part_is_warned(exam_dir):
@@ -405,22 +350,6 @@ def test_grader_view_lists_solution_figures_per_part(exam_dir):
 def test_solver_view_never_shows_solution_figures(exam_dir):
     view = db.solver_view(db.load_exam(exam_dir), db.load_json(problem(exam_dir)))
     assert "1_sol1" not in json.dumps(view)
-
-
-def test_export_json_maps_rubric_lines_and_figures(exam_dir, tmp_path):
-    export_pipeline.export(exam_dir, tmp_path / "ws")
-    sidecar = json.loads((tmp_path / "ws" / "export.json").read_text())
-    assert sidecar["items"]["1.a"] == {
-        "criteria": [
-            {"id": "formula", "points": 1, "allowed": [0, 0.5, 1]},
-            {"id": "result", "points": 2, "allowed": [0, 2]},
-        ],
-        "question_figures": ["figures/question/1_fig1.png"],
-        "solution_figures": ["figures/solution/1_sol1.png"],
-    }
-    # the excluded sketch is not a rubric line
-    assert [c["id"] for c in sidecar["items"]["2.a"]["criteria"]] == ["why"]
-    assert "2.b" not in sidecar["items"]
 
 
 def test_empty_solution_needs_every_criterion_excluded(exam_dir):
@@ -492,41 +421,3 @@ def test_index_lists_problems(exam_dir):
         ("2", 2),
     ]
     assert rows[1]["answer_types"] == ["drawing", "explanation"]
-
-
-# --- export -----------------------------------------------------------------------------------------------
-
-
-def test_export_refuses_drafts(exam_dir, tmp_path):
-    edit(problem(exam_dir), lambda p: p.update(status="draft"))
-    with pytest.raises(SystemExit, match="still drafts"):
-        export_pipeline.export(exam_dir, tmp_path / "ws")
-    count, total, _ = export_pipeline.export(
-        exam_dir, tmp_path / "ws", allow_draft=True
-    )
-    assert (count, total) == (3, 7)
-    assert (tmp_path / "ws" / "items.txt").read_text().startswith("# DRAFT EXPORT")
-
-
-def test_export_refuses_invalid_exam(exam_dir, tmp_path):
-    edit(problem(exam_dir), lambda p: p.update(points=6))
-    with pytest.raises(SystemExit, match="validation error"):
-        export_pipeline.export(exam_dir, tmp_path / "ws")
-
-
-def test_export_writes_items(exam_dir, tmp_path):
-    out = tmp_path / "ws"
-    count, total, notes = export_pipeline.export(exam_dir, out)
-    text = (out / "items.txt").read_text()
-    assert (count, total) == (3, 7)
-    assert "total_points: 7" in text and "=== item 2.b ===" not in text
-    assert (
-        "=== item 2.a ===\nmax_points: 2\ntype: derivation" in text
-    )  # sketch criterion excluded
-    assert "the sketch" not in text and "explains the linear growth" in text
-    assert "2 | p = 19.6 kPa (only 0, 2 points)" in text
-    assert "\\rho g h" in text  # single backslashes, as LaTeX
-    assert (out / "figures" / "question" / "1_fig1.png").exists()
-    assert (out / "figures" / "solution" / "1_sol1.png").exists()
-    assert not (out / "figures" / "question" / "1_sol1.png").exists()
-    assert any("left out" in note for note in notes)
