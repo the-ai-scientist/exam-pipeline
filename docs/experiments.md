@@ -1,6 +1,6 @@
 # Experiments and results
 
-This document records the tests that shaped the pipeline between 11 and 22 October 2026, in the order in which they were run. The scores of the models under test on the AML exam are not included, because they are results and stay private.
+This document records the tests that shaped the pipeline between 11 and 23 October 2026, in the order in which they were run. The scores of the models under test on the AML exam are not included, because they are results and stay private.
 
 ## Invented exam (11 October)
 
@@ -93,3 +93,11 @@ On the AML exam, the drafts of Kimi and Gemma both had the item points of the re
 For the outline, GLM-5.3 found the exercises with covering pages and the right points for 92 per cent of the reference's exercises on average, Gemma for 80, Nemotron for 78 and Kimi for 70 per cent, while both Apertus models stayed below 10 per cent. Kimi lost most on the Lineare Algebra exam, where it gave none of the five exercises its right points, although its outline of the same exam had been correct in a trial run a few hours earlier. Gemma lost most on Chemie, where only 3 of its labels matched the exam's 15 exercises. On the Baurecht exams, all four models found every exercise with its points and differed from the reference only in the page ranges, which are less clear-cut on these pages, where several short questions share a page. Gemma needed the fewest tokens, 3,600 for all six outlines, and GLM-5.3 about 32,000.
 
 These results come from a single run per model, and the reference outlines were drafted by Kimi before they were checked, so small differences should not be over-read. They support keeping Kimi with page images as the decomposer. Gemma's drafts from the text cost little and could serve as a second draft that shows where a review should look first, and GLM-5.3 is the strongest candidate for the outline, alone or compared with a second model's outline.
+
+## The question database replaces the decomposer (23 October)
+
+By 23 October, Théo had built the question database (problem-db): a format for exams in JSON, rules for converting an exam into it, checks, a review status for each problem and a private Hugging Face dataset for the data. It was merged into this repository with its history (pull request 3). His format holds more than the items the decomposer drafted: the exam's instructions and grading notes, the answer type of each part, rubric criteria with stable IDs and the scores each may receive, criteria that cannot be graded, and the figures of the questions and of the solutions as separate files.
+
+The database's export into this pipeline's `items.txt` format lost most of this, so we decided to make the database the only source of exams and to read it directly. Extract, outline, decompose and the comparison of decomposers were removed, together with `items.txt`, `check` and the export's test against `check`, and the two parts now share one uv environment. `solve`, `grade` and `report` take exam folders of the database, send the instructions and notes as separate blocks, check every score against the criterion's allowed scores, send figures with `--images`, filter by answer type, figures and language, and record fingerprints of what each model saw, so that a correction in the database shows which answers and grades it affects. The prompts changed with this, so their version became 2026-10-23.1, and answers and grades made before are not comparable with later ones.
+
+The invented exam was converted into the database's format and passes its checks without errors or warnings. With the fake grader, which withholds the last step of each item, every run still came to 5 of 8 points, and the scores that a correct grader should give the planted answers (5 of 8, 3 of 3 and 1 of 3) still fit the converted rubrics. No real exam of the database has been run yet.

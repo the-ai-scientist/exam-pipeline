@@ -2,185 +2,132 @@
 
 This document describes the commands of `pipeline.py` in detail. The [README](../README.md) gives the overview and the reasons behind the main choices.
 
-Each step is a command that works on an exam workspace, a folder in `~/dslab-private`. The steps communicate only through files in that folder, so the pipeline can be stopped after any step, a file checked or corrected, and the next step run. Steps that make one request per item skip the items whose output file already exists, so an interrupted run continues where it stopped when the same command is run again, and deleting an output file is the way to request it again. The code of each command is the function `cmd_<command>`: the main steps are in [`pipeline.py`](../pipeline.py), the helper commands in [`tools.py`](../tools.py), the comparison of decomposers in [`bench.py`](../bench.py), and the helpers they share in [`common.py`](../common.py).
+Each step takes exam folders of the question database and writes into a results folder, by default `~/dslab-private/results` (`--results` before the command changes it). Steps that make one request per item skip the items whose output file already exists, so an interrupted run continues where it stopped when the same command is run again, and deleting an output file is the way to request it again. The code of each command is the function `cmd_<command>`: the main steps are in [`pipeline.py`](../pipeline.py), the helper commands in [`tools.py`](../tools.py), the reading of the database in [`exams.py`](../exams.py), and the helpers they share in [`common.py`](../common.py).
 
 ## Code map
 
-The diagram follows one exam through the pipeline and shows, for each step, the function that does the work, the instructions sent to the model and the files that are read and written. After `check`, the left branch carries only the questions and is the only part that the models under test receive, while the right branch carries the solutions and rubrics, which only the grader sees.
+The diagram follows the exams through the pipeline and shows, for each step, the function that does the work, the instructions sent to the model and the files that are read and written. The left branch carries only what a model under test may see, while the right branch carries the solutions and rubrics, which only the grader sees.
 
 ```text
-exam PDF, in ~/dslab-private/sources/<course>/<year>/
+problemdb/data/<subject>/<exam>/: exam.json, problems/<label>.json, figures/
   │
-  │ extract       cmd_extract: the text with pypdf, the page images with images.render_pages
-  ▼
-extracted.txt, pages/page_NN.png, source.json
-  │
-  │ outline       cmd_outline → ask_outline → LLM.chat
-  │               one request with the whole text, with OUTLINE_SYSTEM, outline_user and OUTLINE_SCHEMA;
-  │               check_outline checks each reply, with up to three attempts
-  ▼
-outline.txt       one line per exercise, such as 2=5-6:8, compared with the exam by a person
-  │
-  │ decompose     cmd_decompose → exercise_parts → decompose_by_exercise → ask_decomposer → LLM.chat
-  │               one request per exercise (outline.txt or --part), with DECOMPOSE_IMAGES_SYSTEM and exercise_images_user
-  │               (DECOMPOSE_SYSTEM and exercise_user without --images); the reply is cleaned by
-  │               strip_thinking, strip_fence, drop_notes and items_of_exercise
-  ▼
-draft_parts/<model>[-images]/exercise_<n>.txt  →  items.draft.txt
-  │
-  │ review        a person compares the draft with the exam PDF (review.md)
-  ▼
-items.txt
-  │
-  │ check         cmd_check: parse_items_text and check_items; nothing is written while a problem remains
+  │ exams.selected_items → load_items → validate.check_exam, items_of_exam, then select (the filters)
+  │ one ExamItem per part with something left to grade
   ├──────────────────────────────────┐
   ▼                                  ▼
-questions.json                       items.json
-question_view: ID, context,          ExamItems: everything, including
-question and points only             solutions and rubrics
+item["question"]                     item["grading"]
+from problemdb.solver_view:          the official solution, the exam's notes,
+course, instructions, context,       the criteria that are not excluded with
+prompt, points, question figures     their allowed scores, solution figures
   │                                  │
   │ solve                            │
   │ cmd_solve → LLM.chat             │
   │ one request per model, run       │
-  │ and question, with               │
-  │ SOLVE_SYSTEM and solve_user      │
+  │ and part, with SOLVE_SYSTEM      │
+  │ and solve_user                   │
   ▼                                  │
-answers/<model>/run<k>/<item>.json   │
-(AnswerFile)                         │
+<exam_id>/answers/<model>[-images]/  │
+run<k>/<item>.json (AnswerFile)      │
   └─────────────────┬────────────────┘
                     │ grade      cmd_grade → ask_grader → LLM.chat
                     │            one request per answer, with GRADE_SYSTEM, grade_user and GRADE_SCHEMA;
                     │            check_grade checks each reply, with up to three attempts
                     ▼
-grades/<grader>/<model>/run<k>/<item>.json (GradeFile)
+<exam_id>/grades/<grader>[-images]/<model>[-images]/run<k>/<item>.json (GradeFile)
                     │
-                    │ report     cmd_report: the points added up per grader, model and run
+                    │ report     cmd_report → summarize: the points per grader, model and run, and per answer type
                     ▼
-report_items.csv, report_summary.csv
+_reports/<exams>_<filters>/: items.csv, summary.csv, by_type.csv, selection.json
 ```
 
-All model requests go through `LLM.chat` in [`llm.py`](../llm.py), which reads the server address and the key from the `.env` file and receives the reply as a stream. The instructions for the three roles are in [`prompts.py`](../prompts.py), and the item format, its checks and the check of the grader's replies are in [`exam_items.py`](../exam_items.py). The helper commands in `tools.py` and `bench.py` are not part of this sequence: `models`, `vision` and `probe` test the server and the models with generated images and PDFs, `drafts` compares the exercise drafts of two models, `view` writes the answers of one model as a web page for grading by hand, and `decomposer-bench` and `decomposer-report` compare models in the decomposer's role, on `outline` and `decompose` (see [Comparing decomposers](#comparing-decomposers)).
+All model requests go through `LLM.chat` in [`llm.py`](../llm.py), which reads the server address and the key from the `.env` file and receives the reply as a stream. The instructions for the two roles are in [`prompts.py`](../prompts.py), and the shape of the items, the check of the grader's replies and the fields of each answer and grade file are in [`exam_items.py`](../exam_items.py). The helper commands in `tools.py` are not part of this sequence: `models`, `vision` and `probe` test the server and the models with generated images and PDFs, and `view` writes the answers of one model as a web page for grading by hand.
 
-## Workspace
-
-```
-<workspace>/
-  source.json                                  path and checksum of the exam PDF (extract)
-  extracted.txt                                text of each page, after a marker line (extract)
-  pages/page_01.png …                          page images (extract --images)
-  outline.txt                                  the exercises with their pages and points (outline)
-  outline.json                                 what the outline cost: requests, tokens, seconds (outline)
-  outline.failed.txt                           the last reply, if it contained no outline (outline)
-  draft_parts/<model>[-images]/exercise_<n>.txt   each exercise's draft (decompose)
-  draft_parts/<model>[-images]/exercise_<n>.json  its pages, and what drafting it cost over all runs (decompose)
-  items.draft.txt                              the combined draft (decompose)
-  items.txt                                    the reviewed items, written by a person
-  items.json                                   everything, for the grader (check)
-  questions.json                               the questions only, for the models under test (check)
-  answers/<model>/run<k>/<item>.json           one answer per file (solve)
-  grades/<grader>/<model>/run<k>/<item>.json   one grade per file (grade)
-  report_items.csv, report_summary.csv         the totals (report)
-  view/<model>-run<k>.html                     one model's answers with rendered formulas (view)
-```
-
-The fields of `items.json`, `questions.json` and of each answer and grade file are defined as TypedDicts in [`exam_items.py`](../exam_items.py) (`ExamItems`, `QuestionView`, `AnswerFile` and `GradeFile`). The code is type-annotated and passes Pylance's basic type checking, which VS Code can show while editing.
-
-## 1. Extract
-
-`extract` reads the text of each page of the exam PDF with pypdf and writes it to `extracted.txt`, with a marker line before each page. It also writes `source.json` with the path and checksum of the PDF. Pages with almost no text are reported, because they are either blank sheets or scanned images, which text extraction cannot read. With `--images`, it also renders each page as a PNG file into `pages/` with pypdfium2, the PDF engine of Chrome, at 150 dpi unless `--dpi` says otherwise.
-
-## 2. Outline
-
-`outline` finds the exercises of the exam, so that their pages do not have to be read off the PDF before `decompose`. It sends the whole of `extracted.txt` to a model in one request (`OUTLINE_SYSTEM` in [`prompts.py`](../prompts.py)) and asks for the label, the first and last page and the points of each exercise, and for the exam's total. This works for the whole exam, unlike in `decompose`, because the reply is a short list. The page numbers are those of the marker lines in `extracted.txt`, which count the pages of the PDF and can differ from the numbers printed on them.
-
-The server enforces the shape of the reply (`OUTLINE_SCHEMA` in [`exam_items.py`](../exam_items.py); `--no-schema` leaves it out), and `check_outline` checks its content: unique, short labels such as 3, A1 or IV, page ranges within the exam and in order, and exercise points that add up to the total when the exam states both. A reply with problems is sent back with the list of problems, for up to three attempts (`--attempts`).
-
-The result is written to `outline.txt`, one line per exercise in the syntax of `--part`, with the exercise's points after a colon when the exam gives them:
+## Results folder
 
 ```
-total_points: 60
-1=2-4:12
-2=5-6:8
+<results>/
+  <exam_id>/answers/<model>[-images]/run<k>/<item>.json               one answer per file (solve)
+  <exam_id>/grades/<grader>[-images]/<model>[-images]/run<k>/<item>.json   one grade per file (grade)
+  <exam_id>/view/<model>[-images]-run<k>.html                          one model's answers to one exam (view)
+  _reports/<exams>_<filters>/items.csv                                 one row per grade (report)
+  _reports/<exams>_<filters>/summary.csv, by_type.csv                  the totals (report)
+  _reports/<exams>_<filters>/selection.json                            the selection the report covers (report)
 ```
 
-If problems remain after the last attempt, the file is still written and the problems are listed for a person to correct, and `decompose` refuses it until then. If no reply lists any exercise, the last reply is kept as `outline.failed.txt`. On the console, a label or page that fails the checks is shown only as `#1` or `?`, because a model may have written exam text into it.
+The exam ID is `<subject>_<exam folder>`, such as `hydrology_2019_hs`, and the item ID is the problem's label followed by the part's, such as `1.a`, or the problem's label alone for a problem with one unlabelled part; the database checks that both are unique. A folder ending in `-images` holds the answers or grades of a run with `--images`, so that runs with and without figures stay apart. `_reports` cannot clash with an exam, since every exam ID contains an underscore after the subject. The fields of each item, answer and grade are defined as TypedDicts in [`exam_items.py`](../exam_items.py) (`ExamItem`, `AnswerFile` and `GradeFile`). The code is type-annotated and passes Pylance's basic type checking, which VS Code can show while editing.
 
-Once the outline passes its checks, the command lists the pages a person should look at: pages with text before the first exercise other than the cover, pages with text that no exercise covers, and pages with almost no text between the exercises, which may hold only a figure. `decompose` reads the page images of each exercise's whole range, so such a figure is lost only if its page lies outside every range. An exam in which most pages have no text is probably scanned and is refused; its exercises have to be given with `--part`. Comparing `outline.txt` with the exam takes a minute and is worth doing before `decompose`, since a wrong page range leads to a wrong draft.
+## Choosing the items
 
-## 3. Decompose
+`solve`, `grade` and `report` take one or more paths: an exam folder such as `problemdb/data/hydrology/2019_hs`, a subject folder such as `problemdb/data/hydrology`, or the whole `problemdb/data`. `exams.py` finds the exams under them the way the database's own scripts do, and runs the database's `validate.check_exam` on each, which checks the files against the schemas and the conversion rules. If any exam has errors, they are printed (they name files, labels and counts, never exam text) and the command stops before any request; `problemdb/scripts/validate.py` also shows the warnings. Folders with PDFs but no `exam.json` have not been converted yet and are skipped.
 
-`decompose` asks a model to split the exam into items, one for each part that has its own points. Each item has a context (the introduction of the problem it belongs to), the question as the students saw it, the official solution, and a rubric with one line per step of the official points breakdown, in the form `points | what the answer must contain`. The instructions are `DECOMPOSE_SYSTEM` and `DECOMPOSE_IMAGES_SYSTEM` in [`prompts.py`](../prompts.py), and the format is described in [review.md](review.md).
+Each part with something left to grade becomes one item. Criteria marked as excluded in the database, which cannot be graded, are left out, and the part's points are reduced accordingly; a part whose criteria are all excluded is left out. Problems still marked as drafts are left out unless `--allow-draft` is given, which is meant for testing before the review.
 
-The exercises and their pages come from `outline.txt` or from `--part`, which is given once for each exercise and replaces the outline. Both are checked with `check_outline` before any request, so that duplicate labels, pages outside the exam or points that do not add up to `--total-points` stop the command. With `--part 2=6-7`, one request contains only pages 6 and 7 and asks only for exercise 2. Neighbouring exercises may share a page, and models do not always respect the instruction, so only items whose ID starts with the exercise's label are kept (`items_of_exercise`): for exercise 1 that means `1`, `1a` or `1.b`, but not `2a` or `10`. When the outline or `--part` gives an exercise's points, as in `--part 2=6-7:8`, `decompose` reports every exercise whose items add up to a different number, which shows a merged or dropped part right after decomposing and in which exercise it is. With `--images`, the request contains the page images instead of the extracted text, which keeps formulas, tables and figures as the students saw them but needs a model that reads several images per request (see `vision` below); `extracted.txt` is then not used.
+The filters then choose among these items:
 
-Each exercise's items are saved in `draft_parts/<model>/`, or `draft_parts/<model>-images/` in image mode, so that two models' drafts of the same exercise can be compared, and running the command again only requests the exercises that are still missing. A reply that ends without any item, or that stops before the model is done, is requested once more (`--attempts`), unless it was cut off at the token limit, where a second request would cost as much for probably the same result. A reply that stopped early is never saved, so a later run cannot reuse half a draft. `exercise_<n>.json` records the pages each draft was made from, so when an exercise's pages have been corrected in the outline since, its draft is requested again instead of reused. A reply without any item is kept as `exercise_<n>.failed.txt`, and the command reports how many of its lines are distinct, which shows whether the model got stuck repeating itself.
+| Option | Keeps |
+|---|---|
+| `--type choice,derivation` | the parts with any of these answer types |
+| `--exclude-type drawing` | the parts with none of these answer types |
+| `--no-figures` | the parts without figures in the question or in the solution |
+| `--language de` | the parts of exams in this language |
 
-Notes that a model writes before the draft are removed (`drop_notes`), and the items of all exercises are combined into `items.draft.txt`, which is checked straight away. `--total-points` writes the exam's total from the cover page into the draft, so that the check can compare it with the sum of the items; without it, the total in `outline.txt` is used. `--force` replaces an existing `items.draft.txt`. `--no-thinking` asks the server to switch the model's reasoning off where its chat template supports it; GLM-5.3 accepts it but then writes planning notes into the reply, which is one reason for `drop_notes`.
+The answer types are derivation, explanation, choice and drawing, and a part may have several. The accepted values come from the database's schemas, so a misspelt type stops the command instead of selecting nothing. Before any request, the command prints one line such as `selected 37 items (112 points) from 4 exam(s); type-choice, no-figures, reviewed only`, and it stops if no item is left. Answers and grades are stored per item whatever the selection, so a run on a wider selection later reuses them.
 
-## 4. Review
+Each item carries two fingerprints (SHA-256 hashes): `question_hash` of everything the model under test sees, including the bytes of the question's figures, and `grading_hash` of everything the grader sees in addition, including the solution's figures. Answers and grades record them, so that a later correction in the database shows which results it affects.
 
-A person compares `items.draft.txt` with the exam, corrects it and saves the result as `items.txt`. What to check is described in [review.md](review.md).
+## Solve
 
-## 5. Check
+For each model, each run (`--runs`) and each item, `solve` sends one request, with `SOLVE_SYSTEM` (which names the course from `exam.json`) as instructions and, as the message, the exam's instructions, the problem's introduction, the question's ID and points, and the question itself (`solve_user`). Everything in the message comes from `item["question"]`, which `exams.py` fills from the database's solver view, so the official solution, the rubric, the grading notes and the solution's figures never reach a model under test.
 
-`check` parses `items.txt` (`parse_items_text` in [`exam_items.py`](../exam_items.py)) and validates it with `check_items`. The rubric points of each item must add up to its maximum, no context may repeat its question, no item may still be marked `needs_review`, no item may contain characters from writing systems that do not occur in ETH exams (an Arabic letter inside an English word was one of Gemma's glitches), and the items must add up to `total_points`. The total is required because it is the only check that is independent of the decomposer: when a model drops or merges a part together with its points, each item stays consistent with itself, and only the difference to the total on the cover page shows it.
+With `--images`, the question's figures are sent as images before the text, with a line saying that they are the question's figures, and the answers go to `<model>-images/`. This needs a model that reads images (see `vision` below). Without `--images`, the command first says how many selected items have figures that the models will not see.
 
-When nothing is left to fix, `check` writes `items.json`, with everything, and `questions.json`, with only the ID, context, question and points of each item (`question_view`). From this point on, the solutions travel only in `items.json`.
+The answer is saved in `<exam_id>/answers/<model>/run<k>/<item>.json` together with the raw reply and the settings used: temperature, token limit, prompt version, whether figures were sent and which, the question's fingerprint, the time taken and the tokens. An answer cut off at `--max-tokens` (8,000 by default) is saved and reported as cut off, so it has to be deleted to be requested again with a higher limit.
 
-## 6. Solve
+## Grade
 
-`solve` reads `questions.json` and refuses to run if the file contains any other field. For each model, each run (`--runs`) and each question it sends one request, with `SOLVE_SYSTEM` as instructions and the context, question and points as the message (`solve_user`). The answer is saved in `answers/<model>/run<k>/<item>.json` together with the raw reply and the settings used: temperature, token limit, prompt version, time taken and tokens. An answer cut off at `--max-tokens` (8,000 by default) is saved and reported as cut off, so it has to be deleted to be requested again with a higher limit.
+`grade` goes through every answer to the selected items and sends one request per answer to the grader, with `GRADE_SYSTEM` as instructions and, as the message, the exam's instructions, the problem's introduction, the question, the official solution, the exam's grading notes, the criteria with their points and allowed scores, and the answer (`grade_user`). The grader replies with JSON giving the score for each criterion, with a one-sentence reason.
 
-## 7. Grade
+The request also carries the shape of that JSON as a schema (`GRADE_SCHEMA` in `exam_items.py`), and the server then only lets the grader write JSON of that shape; `--no-schema` leaves it out for servers that do not support it. The schema fixes only the fields and their types, because the number of criteria and the scores allowed differ from item to item. `check_grade` checks those: it rejects a reply with the wrong number of steps, with a score that is not among the criterion's allowed scores, or with a total that differs from the sum of the steps. By default a criterion allows every multiple of 0.5 up to its points, and its points themselves (0 or 0.25 for a criterion worth 0.25); the database can list other scores, such as only 0 and 2. A rejected reply is sent back to the grader with the list of problems, for up to three attempts (`--attempts`).
 
-`grade` goes through every answer file, looks up its item in `items.json`, and sends one request per answer to the grader, with `GRADE_SYSTEM` as instructions and the context, question, official solution, rubric and answer as the message (`grade_user`). The grader replies with JSON giving the points awarded for each rubric step, with a one-sentence reason.
+An answer whose question has changed since it was answered (its `question_hash` differs from today's) is not graded; the command names it and counts it, and deleting the answer makes `solve` ask again. Without `--images`, items whose official solution has figures are left out and counted, since the grader would not see what the solution shows. With `--images`, the question's figures and then the solution's are sent before the text, with a line saying which is which, and the grades go to `<grader>-images/`.
 
-The request also carries the shape of that JSON as a schema (`GRADE_SCHEMA` in `exam_items.py`), and the server then only lets the grader write JSON of that shape; `--no-schema` leaves it out for servers that do not support it. As in the toolkit, the schema fixes only the fields and their types, because the number of steps and the points allowed differ from item to item. `check_grade` checks those: it rejects a reply with the wrong number of steps, with points outside a step's range or not in halves, or with a total that differs from the sum of the steps. A rejected reply is sent back to the grader with the list of problems, for up to three attempts (`--attempts`).
+The accepted grade is saved in `<exam_id>/grades/<grader>/<model>/run<k>/<item>.json`, together with the IDs of the criteria in the order of the steps, the fingerprints of the grading and of the answer, the number of attempts, the tokens used and the length of the grader's reasoning. Since grades are filed by grader first, a second grader can grade the same answers, and `--solvers` limits it to the answers of some models, with or without images, for example to check one model's results. The grader's reasoning counts towards `--max-tokens`, whose default of 16,000 leaves room for it on long answers.
 
-The accepted grade is saved in `grades/<grader>/<model>/run<k>/<item>.json`, together with the number of attempts, the tokens used and the length of the grader's reasoning. Since grades are filed by grader first, a second grader can grade the same answers in the same workspace, and `--solvers` limits it to the answers of some models, for example to check one model's results. The grader's reasoning counts towards `--max-tokens`, whose default of 16,000 leaves room for it on long answers.
+## Report
 
-## 8. Report
+`report` collects the grades of the selected items and compares the fingerprints of each grade with today's items. A grade is stale when its answer has changed or answers a question that has changed (`stale` is `answer` in `items.csv`), or when the solution, the rubric or the notes it was graded with have changed (`grade`). Stale grades are listed but not counted.
 
-`report` adds up the points per grader, model under test and run. It writes `report_items.csv`, with one row per graded answer, and `report_summary.csv`, with the total, the percentage and a linear grade from 1 to 6. The linear grade is only a placeholder, since ETH examiners set their own grading scales. When a grader has graded only some of a model's answers, for example as a second grader on a sample, the row is marked as incomplete and has no percentage or grade, because a share of the whole exam would look like a low score.
+It writes into `_reports/<exams>_<filters>/`, where the first part is the exam ID for one exam, the subjects for up to three, or the number of exams, and the second part names the filters:
+
+- `items.csv`: one row per grade, with the exam, item, answer type, number of figures, points, maximum, flag and staleness;
+- `summary.csv`: one row per grader, model and run, and per use of images, with the number of items that have a valid grade out of the selected items, the points, the maximum, the percentage, the number of stale and flagged grades, and `whole_exam`, which is `yes` when no filter was given;
+- `by_type.csv`: the same per combination of answer types, such as `drawing+explanation`, so that the groups do not overlap and add up to the summary;
+- `selection.json`: the paths and filters, whether drafts were included, the commit of the Hugging Face dataset last pulled, and the IDs of the selected items.
+
+The percentage refers to the selected items and is given only when every one of them has a valid grade. When a grader has graded only some of a model's answers, for example as a second grader on a sample, the row has no percentage, because a share of the whole selection would look like a low score.
 
 ## Requests
 
-All model calls of the main steps go through `LLM.chat` in [`llm.py`](../llm.py), which reads the server address and the key from a `.env` file (by default `~/dslab-private/.env`) and receives the reply as a stream, so that the timeout applies to silence rather than to the whole reply. A progress line shows how many characters of reasoning and of answer have arrived; reasoning is counted but not stored, and it counts towards the token limit. A reply is complete only if it ends with the finish reason `stop`, or `length` at the token limit. Any other ending, such as a stream that stopped in transit, raises `IncompleteReply`, whose message gives the seconds since the request was sent, and each step treats it like a failed request: `outline`, `decompose` and `grade` ask again, and `solve` leaves the question for its next run.
+All model calls go through `LLM.chat` in [`llm.py`](../llm.py), which reads the server address and the key from a `.env` file (by default `~/dslab-private/.env`) and receives the reply as a stream, so that the timeout applies to silence rather than to the whole reply. A progress line shows how many characters of reasoning and of answer have arrived; reasoning is counted but not stored, and it counts towards the token limit. A reply is complete only if it ends with the finish reason `stop`, or `length` at the token limit. Any other ending, such as a stream that stopped in transit, raises `IncompleteReply`, whose message gives the seconds since the request was sent: `grade` then asks again, and `solve` leaves the item for its next run.
 
-`outline`, `decompose` and `grade` send the official solutions, so they refuse any model whose name does not start with `CSCS-Inference/`, except a model served on localhost, such as by Ollama, and the fake models of the tests. `decomposer-bench` is stricter and accepts only models run by CSCS. Outlines and drafts record the version of the preparation prompts (`PREPARE_PROMPT_VERSION` in [`prompts.py`](../prompts.py)), answers and grades the version of the prompts for answering and grading (`PROMPT_VERSION`), so that a change in how exams are prepared does not make answers and grades look incomparable. No temperature is sent unless one is given, so each model runs with the sampling settings recommended for it.
+`grade` sends the official solutions, so it refuses any model whose name does not start with `CSCS-Inference/`, except a model served on localhost, such as by Ollama, and the fake models of the tests. Answers and grades record the version of the prompts (`PROMPT_VERSION` in [`prompts.py`](../prompts.py)), which changes whenever the instructions or messages change; results made with different versions are not comparable. No temperature is sent unless one is given, so each model runs with the sampling settings recommended for it.
 
 | Step | Content of one request | Model |
 |---|---|---|
-| outline | the text of the whole exam | a model run by CSCS, such as the decomposer |
-| decompose | the page images or the text of one exercise | decomposer |
-| solve | one question with its context and points | each model under test |
-| grade | one question, its solution and rubric, and one answer | grader |
+| solve | one part with the exam's instructions and the problem's introduction, and its figures with `--images` | each model under test |
+| grade | the same part, its solution, rubric and grading notes, and one answer, and its figures with `--images` | grader |
 
 ## Helper commands
 
 `models` lists the models available on the server. Their names start with the provider: only those starting with `CSCS-Inference/` are run by CSCS itself and may receive solutions and rubrics.
 
-`drafts <workspace>` compares the exercise drafts in `draft_parts/` by their structure only: the points of each item and of each rubric step, the review flags, the lengths of context, question and solution, and the number of formulas. Its output contains no exam text, so it can be shared, and differences between two models' drafts show where a review should look first.
-
-`vision` checks which models read images, with a generated picture of a random four-digit number. `vision --detailed` runs five variants per model: the image after the question, the image first, a system message, three images in one request, and one image the size of a page with small digits.
+`vision` checks which models read images, with a generated picture of a random four-digit number. `vision --detailed` runs five variants per model: the image after the question, the image first, a system message, three images in one request, and one image the size of a page with small digits. Models that pass are the ones to use with `--images`.
 
 `probe --models <names>` checks whether the server accepts what the toolkit's scorer sends. It makes six requests per model about a random number: one through OpenAI's Responses interface, which the toolkit uses, two with a PDF attached in the toolkit's format, the same two PDFs through the chat interface, and one that requires a JSON schema for the reply. One PDF contains the number as text and the other only as an image, like a scanned page, so the output shows whether a server reads the pages or only extracts their text.
 
-`view <workspace> --solver <model>` writes an HTML page into `view/` with all of one model's answers, each after its context and question, and with the official solution and the rubric folded underneath, so that the answers can be checked by hand. The formulas are rendered in the browser by MathJax, which the page loads from a CDN; only the script is downloaded, and the page itself stays in the workspace. The graders' points and reasons are added only with `--grades`, so that the answers can be checked blind first. The page should be opened in a browser, not in an editor that shares open files with an AI assistant.
+`view <exam> --solver <model>` writes an HTML page into `<exam_id>/view/` with all of one model's answers to one exam, each after the problem's introduction, the question and its figures, with the official solution, its figures and the rubric with the allowed scores folded underneath, so that the answers can be checked by hand. The exam's instructions are shown once at the top. The formulas are rendered in the browser by MathJax, which the page loads from a CDN; only the script is downloaded, and the page itself, with the figures embedded, stays in the results folder. The graders' points and reasons are added only with `--grades`, so that the answers can be checked blind first, and `--images` shows the answers of a run with figures. The page should be opened in a browser, not in an editor that shares open files with an AI assistant.
 
-`python pipeline.py <command> --help` lists the options of each command.
-
-## Comparing decomposers
-
-`decomposer-bench <folder> --exams <workspace> … --models <names> --text-models <names>` compares models in the decomposer's role, on `outline` and `decompose`. It measures how well a model prepares an exam for the benchmark, not how well it answers one, which is what the benchmark itself measures. It copies what the two steps need from each exam's workspace into `<folder>/<exam>/`: the extracted text, a link to the page images, the exam's own `outline.txt`, and its reviewed `items.txt` as `reference.txt` if it has one. That outline is the reference for every model, so `decomposer-bench` checks it first and refuses an exam whose outline still has problems or whose page images are missing. It also refuses models not run by CSCS, names that are not on the server, and two workspaces with the same name, since each exam's folder is named after its workspace. `bench.json` records which models each exam was given to.
-
-Each model works in its own thread, so the models run in parallel while each model's requests go one after another. A model first outlines every exam in its own folder, `outlines/<model>/`, and then decomposes every exam with `decompose --parts-only`, which keeps the exercise drafts in `draft_parts/<model>[-images]/` without combining them into `items.draft.txt`. The models given with `--models` decompose from the page images, those given with `--text-models` from the extracted text, and those given with `--outline-models` only outline the exams, with one request per exam, which suits models that would take too long to decompose them all. All of them decompose with the exam's own outline, so that a mistake in a model's outline does not count a second time against its drafts. A reply that stops before the model is done is requested again (`--attempts`, three by default), and after all exams a second round (`--passes`) requests what is still missing. A reply cut off at the token limit is not requested again, since a second one would cost as much; its draft is kept, and the report counts it as cut off. Each step is a run of `pipeline.py` whose output goes to `logs/<model>.log`, and running the same command again continues where it stopped. `outline.json` and `exercise_<n>.json` record what each step cost over all runs, including those that produced nothing.
-
-`decomposer-report <folder>` scores the models, which `decomposer-bench` also does at the end. For the outline, it gives the share of the reference's exercises that a model found, with exactly the same pages, with pages that cover the reference's, and with the same points; a wider range only costs tokens, while a narrower one loses part of the exercise. A usable line has the right exercise, covering pages and the same points. For `decompose`, an exercise is usable when it was drafted without being cut off, its items add up to the outline's points and `check_items` finds no format problem, and the agreement is the share of the other models (not the same model in its other mode) whose items have the same points in the same order. Every exercise of an exam that a model was given counts, so one it never drafted counts as missing. Where a reviewed `items.txt` exists, each of its items is given to the exercise with the longest label its ID starts with, so that exercise I does not take the items of II, and the items of each exercise are compared with the model's, aligned by their order so that naming an item 1.1 instead of 1a does not count against a model. The report gives the share of exercises with the same item points, of items with the same rubric steps and the same ID, and the mean similarity of their words, and it says how many reviewed items belong to no exercise of the outline.
-
-The report prints one table per exam and a ranking for each step, by the mean share per exam, so that each exam counts once however many exercises it has. It writes `results/outline.csv`, `decompose.csv` and `decompose_exercises.csv`, which contain names and numbers only, and three charts drawn by [`figures.py`](../figures.py): the usable exercises per exam and model (`decompose.svg`), the usable exercises against the tokens per exercise (`decompose_cost.svg`), and the usable outline lines per exam and model (`outline.svg`).
-
-Some measures come from the exam itself and do not depend on how the references were made: the labels, points and totals, whether an exercise was drafted and usable, and the agreement between models. Others take over choices made by whoever drafted the reference: page ranges where several exercises share a page, the split of a rubric into steps, the item IDs and the wording. The references so far were made by correcting Kimi K2.7 Code's output, so these measures favour that model.
+`uv run python pipeline.py <command> --help` lists the options of each command.
 
 ## Local models
 
@@ -188,4 +135,4 @@ To use models in Ollama instead of the Swiss AI server, start Ollama with `OLLAM
 
 ## Tests
 
-`tests/test_pipeline.py` holds offline tests that use fake models and need no key or network, grouped by format and by step: outline, decompose, the later steps and the comparison of decomposers. One of them runs every step on the invented exam in `examples/synthetic_exam/`. That exam has three questions worth 8 points, its reviewed `items.txt`, and hand-written answers with planted mistakes whose correct scores are known, so that a real grader can be tested on it as well.
+`uv run pytest -q` runs the tests of both parts: `tests/test_pipeline.py` for the pipeline and `problemdb/tests/` for the database. The pipeline's tests use fake models and need no key, network or real exam data. They run on the invented exam in `examples/synthetic-ml/2026_hs/`, which is in the database's format and passes its checks: three parts worth 8 points, with hand-written answers in `examples/planted_answers/` whose planted mistakes have known correct scores, so that a real grader can be tested on it as well. Other tests change a copy of it, for example to add figures, to mark a problem as a draft or to change a solution, and one places marker words in the solution, a criterion and the grading notes and checks that none of them reaches a request of `solve`.
