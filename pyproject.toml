@@ -1,0 +1,22 @@
+[project]
+name = "problem-db"
+version = "0.1.0"
+description = "Add your description here"
+requires-python = ">=3.12"
+dependencies = [
+    "huggingface-hub>=2.2.0",
+    "jsonschema>=4.26.0",
+    "pillow>=13.0.0",
+    "pypdf>=6.21.2",
+    "pypdfium2>=5.14.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+    "ruff>=0.17.1",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["scripts"]
