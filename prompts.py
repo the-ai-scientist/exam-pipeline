@@ -1,9 +1,12 @@
 """Prompts for the three model roles: decomposer (with the outline of the exam before it), models under test and
-grader. Changing a prompt changes the experiment, so bump PROMPT_VERSION."""
+grader. Changing a prompt changes the experiment, so bump its version: PROMPT_VERSION for the prompts of solve and
+grade, which every answer and grade records, and PREPARE_PROMPT_VERSION for those of outline and decompose. Keeping
+them apart means that a change in how exams are prepared does not make answers and grades look incomparable."""
 
 from exam_items import Item, Question
 
 PROMPT_VERSION = "2026-10-13.1"
+PREPARE_PROMPT_VERSION = "2026-10-21.1"
 
 OUTLINE_SYSTEM = """You receive the text of a university exam, extracted from its PDF page by page. Each page starts with a line such as "===== page 4 =====". The PDF contains the questions and the official solutions.
 

@@ -18,15 +18,18 @@ DEFAULT_ENV = Path.home() / "dslab-private" / ".env"
 FIXTURES = Path(__file__).resolve().parent / "examples" / "synthetic_exam"
 BASE_URL_VAR = "API_BASE_URL"
 KEY_VAR = "SWISSAI_RESEARCH_API_KEY"
-RENAMED = {  # names used until 11 October 2026
-    "OPENAI_BASE_URL": BASE_URL_VAR, "OPENAI_API_KEY": KEY_VAR, "OPENAI_TIMEOUT_SECONDS": "API_TIMEOUT_SECONDS",
-}
 LOCAL_HOSTS = ("localhost", "127.0.0.1")
+CSCS_PREFIX = "CSCS-Inference/"  # models run by CSCS itself, the only ones that may receive official solutions
 
 # A chat message such as {"role": "user", "content": "..."}, whose content may also be a list of parts (text and
 # images). Typed Any: the openai library describes each kind of message with its own TypedDict, and plain dicts
 # with the same keys work at run time but would not satisfy the type checker.
 Message = Any
+
+
+def is_cscs(model: str) -> bool:
+    """True for a model run by CSCS itself, the only kind that may receive official solutions on the server."""
+    return model.startswith(CSCS_PREFIX)
 
 
 class IncompleteReply(Exception):
@@ -44,6 +47,7 @@ class ReplyInfo(TypedDict):
 class LLM:
     def __init__(self, env_path: str | Path = DEFAULT_ENV, fake: bool = False) -> None:
         self.fake = fake
+        self.local = False  # True for a server on localhost, such as Ollama on this Mac
         if fake:
             return
         from dotenv import dotenv_values
@@ -53,19 +57,25 @@ class LLM:
         if not env_path.is_file():
             raise SystemExit(f"No .env file at {env_path}. Create it from env.example.")
         env = dotenv_values(env_path)
-        old = [f"{name} to {new}" for name, new in RENAMED.items() if name in env]
-        if old:
-            raise SystemExit(f"{env_path} uses old variable names. Rename {' and '.join(old)} (see env.example).")
         base_url = env.get(BASE_URL_VAR)
         if not base_url:
             raise SystemExit(f"{BASE_URL_VAR} missing in {env_path}.")
+        self.local = urlparse(base_url).hostname in LOCAL_HOSTS
         key = env.get(KEY_VAR)
         if not key:
-            if urlparse(base_url).hostname not in LOCAL_HOSTS:
+            if not self.local:
                 raise SystemExit(f"{KEY_VAR} missing in {env_path}.")
             key = "local"  # a local server such as Ollama ignores the key, but the client needs a string
         timeout = float(env.get("API_TIMEOUT_SECONDS") or 600)  # local models may need much longer
         self.client = OpenAI(base_url=base_url, api_key=key, timeout=timeout)
+
+    def require_cscs(self, model: str) -> None:
+        """Exit unless the model may receive the official solutions, which outline, decompose and grade send: a
+        model run by CSCS, a model served on localhost (such as Ollama on this Mac, though also anything tunnelled
+        to localhost), or a fake one in the tests."""
+        if not (is_cscs(model) or self.local or self.fake):
+            sys.exit(f"{model} is not run by CSCS. This step sends the official solutions, which only models whose "
+                     f"names start with {CSCS_PREFIX} may receive.")
 
     def list_models(self) -> list[str]:
         if self.fake:

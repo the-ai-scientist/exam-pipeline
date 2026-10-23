@@ -23,6 +23,7 @@ from xml.etree import ElementTree
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+import bench as decomposer_bench  # noqa: E402
 import common  # noqa: E402
 import exam_items  # noqa: E402
 import images  # noqa: E402
@@ -43,6 +44,11 @@ def blank_pdf(path, pages=2):
         writer.add_blank_page(width=72, height=144)
     with open(path, "wb") as f:
         writer.write(f)
+
+
+def reply_info(finish="stop"):
+    """What LLM.chat returns next to the reply text, for a reply that ended as given and had no token count."""
+    return {"usage": {}, "finish_reason": finish, "reasoning_chars": 0}
 
 
 def parsed_fixture():
@@ -247,6 +253,17 @@ class OutlineFormat(unittest.TestCase):
                          set(exam_items.Part.__annotations__))
 
 
+    def test_part_values_are_parsed(self):
+        self.assertEqual(pipeline.exercise_part("2=5-9"),
+                         {"label": "2", "first_page": 5, "last_page": 9, "points": None})
+        self.assertEqual(pipeline.exercise_part("3=10"),
+                         {"label": "3", "first_page": 10, "last_page": 10, "points": None})
+        self.assertEqual(pipeline.exercise_part("A1=8-9:12.5")["points"], 12.5)
+        for wrong in ("2", "2=", "=5-9", "2=9-5", "2=a-b", "two words=1-2", "2=0", "2=5-9:x"):
+            with self.assertRaises(pipeline.argparse.ArgumentTypeError, msg=wrong):
+                pipeline.exercise_part(wrong)
+
+
 class Helpers(unittest.TestCase):
     """The helpers in common.py that clean up model replies, turn names into file names and write JSON files."""
 
@@ -284,6 +301,11 @@ class Helpers(unittest.TestCase):
             self.assertEqual(common.read_json(path), {"comment": "Lösung über die Ableitung"})
             self.assertIn("ö", path.read_text(encoding="utf-8"))
             self.assertEqual([p.name for p in path.parent.iterdir()], ["1a.json"])
+
+
+    def test_workspace_in_documents_is_refused(self):
+        with self.assertRaises(SystemExit):
+            common.open_workspace(Path.home() / "Documents" / "exam_workspace", fake=False)
 
 
 class Images(unittest.TestCase):
@@ -423,11 +445,6 @@ class EnvFile(unittest.TestCase):
         self.assertEqual(client.api_key, "test-key")
         self.assertEqual(client.base_url.host, "api.swissai.svc.cscs.ch")
 
-    def test_old_names_are_reported(self):
-        with self.assertRaises(SystemExit) as caught:
-            self.load("OPENAI_BASE_URL=https://api.swissai.svc.cscs.ch/v1\nOPENAI_API_KEY=test-key\n")
-        self.assertIn("OPENAI_API_KEY to SWISSAI_RESEARCH_API_KEY", str(caught.exception.code))
-
     def test_remote_server_needs_a_key(self):
         with self.assertRaises(SystemExit) as caught:
             self.load("API_BASE_URL=https://api.swissai.svc.cscs.ch/v1\n")
@@ -443,6 +460,14 @@ class Streaming(unittest.TestCase):
     """chat() on a made-up stream, shaped like the chunks an OpenAI-compatible server sends."""
 
     @staticmethod
+    def client(chunks):
+        """An LLM whose server streams the given chunks, and the mock that stands for the request."""
+        client = llm.LLM(ROOT / "ollama.env")
+        create = mock.Mock(return_value=iter(chunks))
+        client.client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+        return client, create
+
+    @staticmethod
     def chunk(content=None, reasoning=None, finish=None):
         delta = SimpleNamespace(content=content, model_extra={"reasoning": reasoning} if reasoning else {})
         return SimpleNamespace(choices=[SimpleNamespace(delta=delta, finish_reason=finish)], usage=None)
@@ -455,9 +480,7 @@ class Streaming(unittest.TestCase):
             self.chunk(content="world", finish="stop"),
             SimpleNamespace(choices=[], usage=SimpleNamespace(model_dump=lambda: usage)),
         ]
-        client = llm.LLM(ROOT / "ollama.env")
-        create = mock.Mock(return_value=iter(chunks))
-        client.client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+        client, create = self.client(chunks)
 
         text, info = client.chat("some-model", [], "solve")
 
@@ -470,9 +493,7 @@ class Streaming(unittest.TestCase):
 
     def test_stream_that_stops_without_a_finish_reason_is_not_a_reply(self):
         chunks = [self.chunk(reasoning="let me think"), self.chunk(content="=== item 1f ===\nSECRET")]  # no finish
-        client = llm.LLM(ROOT / "ollama.env")
-        create = mock.Mock(return_value=iter(chunks))
-        client.client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+        client, create = self.client(chunks)
 
         with self.assertRaises(llm.IncompleteReply) as caught:
             client.chat("some-model", [], "decompose")
@@ -484,27 +505,21 @@ class Streaming(unittest.TestCase):
         usage = {"prompt_tokens": 10, "completion_tokens": 5}
         chunks = [self.chunk(content="partial", finish="abort"),
                   SimpleNamespace(choices=[], usage=SimpleNamespace(model_dump=lambda: usage))]
-        client = llm.LLM(ROOT / "ollama.env")
-        create = mock.Mock(return_value=iter(chunks))
-        client.client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+        client, create = self.client(chunks)
 
         with self.assertRaises(llm.IncompleteReply) as caught:
             client.chat("some-model", [], "solve")
         self.assertIn("finish reason 'abort' and 5 tokens counted by the server", str(caught.exception))
 
     def test_response_format_reaches_the_server(self):
-        client = llm.LLM(ROOT / "ollama.env")
-        create = mock.Mock(return_value=iter([self.chunk(content="{}", finish="stop")]))
-        client.client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+        client, create = self.client([self.chunk(content="{}", finish="stop")])
 
         client.chat("some-model", [], "grade", response_format=exam_items.GRADE_SCHEMA)
 
         self.assertEqual(create.call_args.kwargs["response_format"], exam_items.GRADE_SCHEMA)
 
     def test_thinking_can_be_switched_off(self):
-        client = llm.LLM(ROOT / "ollama.env")
-        create = mock.Mock(return_value=iter([self.chunk(content="draft", finish="stop")]))
-        client.client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+        client, create = self.client([self.chunk(content="draft", finish="stop")])
 
         client.chat("some-model", [], "decompose", thinking=False)
 
@@ -512,36 +527,14 @@ class Streaming(unittest.TestCase):
                          {"chat_template_kwargs": {"enable_thinking": False}})
 
 
-class EndToEnd(unittest.TestCase):
+class WorkspaceTest(unittest.TestCase):
+    """Helpers that build workspaces from the invented exam and run commands with fake models; no tests."""
+
     @staticmethod
     def run_pipeline(*args):
         with redirect_stdout(StringIO()) as out:
             pipeline.main(["--fake", *args])
         return out.getvalue()
-
-    def test_reply_cut_off_while_thinking_writes_no_draft(self):
-        reply = ("<think>wait, let me reconsider</think>", {"usage": {}, "finish_reason": "length", "reasoning_chars": 0})
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", return_value=reply):
-            workspace = Path(tmp)
-            (workspace / "extracted.txt").write_text((FIXTURES / "extracted.txt").read_text(encoding="utf-8"))
-            out = StringIO()
-            with redirect_stdout(out), self.assertRaises(SystemExit) as caught:
-                pipeline.main(["--fake", "decompose", str(workspace), "--model", "fake/decomposer", "--part", "1=1"])
-            self.assertIn("used all 16000 tokens before answering", out.getvalue())
-            self.assertNotIn("no complete reply", out.getvalue())  # complete, just empty: kept for diagnosis
-            self.assertIn("No items for exercise(s) 1", str(caught.exception.code))
-            self.assertFalse((workspace / "items.draft.txt").exists())
-            self.assertTrue((workspace / "draft_parts" / "fake_decomposer" / "exercise_1.failed.txt").exists())
-
-    def test_part_values_are_parsed(self):
-        self.assertEqual(pipeline.exercise_part("2=5-9"),
-                         {"label": "2", "first_page": 5, "last_page": 9, "points": None})
-        self.assertEqual(pipeline.exercise_part("3=10"),
-                         {"label": "3", "first_page": 10, "last_page": 10, "points": None})
-        self.assertEqual(pipeline.exercise_part("A1=8-9:12.5")["points"], 12.5)
-        for wrong in ("2", "2=", "=5-9", "2=9-5", "2=a-b", "two words=1-2", "2=0", "2=5-9:x"):
-            with self.assertRaises(pipeline.argparse.ArgumentTypeError, msg=wrong):
-                pipeline.exercise_part(wrong)
 
     @staticmethod
     def extracted_workspace(tmp, extra=""):
@@ -551,6 +544,29 @@ class EndToEnd(unittest.TestCase):
         text = (FIXTURES / "extracted.txt").read_text(encoding="utf-8") + extra
         (workspace / "extracted.txt").write_text(text, encoding="utf-8")
         return workspace
+
+    @staticmethod
+    def planted_workspace(tmp):
+        """A workspace with the reviewed synthetic items and the five planted answers, ready for check and grade."""
+        workspace = Path(tmp) / "synthetic"
+        workspace.mkdir()
+        (workspace / "items.txt").write_text((FIXTURES / "items.txt").read_text(encoding="utf-8"), encoding="utf-8")
+        shutil.copytree(FIXTURES / "planted_answers", workspace / "answers")
+        return workspace
+
+    def bench_exam(self, tmp):
+        """An exam workspace for bench: the invented exam's text, page images, outline and reviewed items."""
+        exam = self.extracted_workspace(tmp)
+        shutil.copyfile(FIXTURES / "items.txt", exam / "items.txt")
+        (exam / "pages").mkdir()
+        for n in (1, 2):
+            (exam / "pages" / f"page_{n:02d}.png").write_bytes(images.number_png(n))
+        self.run_pipeline("outline", str(exam), "--model", "fake/decomposer")
+        return exam
+
+
+class OutlineSteps(WorkspaceTest):
+    """outline: finding the exercises, its checks and what it reports."""
 
     def test_outline_feeds_decompose(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -578,7 +594,7 @@ class EndToEnd(unittest.TestCase):
 
         def chat(self_, model, messages, task, meta=None, **kwargs):
             sent.append((messages, kwargs.get("response_format")))
-            return next(replies), {"usage": {}, "finish_reason": "stop", "reasoning_chars": 0}
+            return next(replies), reply_info()
 
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", chat):
             workspace = self.extracted_workspace(tmp)
@@ -595,7 +611,7 @@ class EndToEnd(unittest.TestCase):
     def test_outline_with_remaining_problems_is_written_for_correction(self):
         wrong = {"total_points": 10, "exercises": [{"label": "1", "first_page": 1, "last_page": 1, "points": 5},
                                                    {"label": "2", "first_page": 2, "last_page": 2, "points": 3}]}
-        reply = (json.dumps(wrong), {"usage": {}, "finish_reason": "stop", "reasoning_chars": 0})
+        reply = (json.dumps(wrong), reply_info())
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.object(pipeline.LLM, "chat", return_value=reply) as chat:
             workspace = self.extracted_workspace(tmp)
@@ -607,7 +623,7 @@ class EndToEnd(unittest.TestCase):
             self.assertIn("1 problem(s) in outline.txt", str(caught.exception.code))
 
     def test_reply_without_an_outline_is_kept_for_diagnosis(self):
-        reply = ("I could not find any exercises.", {"usage": {}, "finish_reason": "stop", "reasoning_chars": 0})
+        reply = ("I could not find any exercises.", reply_info())
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", return_value=reply):
             workspace = self.extracted_workspace(tmp)
             with redirect_stdout(StringIO()), self.assertRaises(SystemExit) as caught:
@@ -629,7 +645,7 @@ class EndToEnd(unittest.TestCase):
         bodies = [fixture[1], "", fixture[2], "", sheet, ""]  # page 2 could hold a figure of exercise 1 or 2
         outline = {"total_points": 8, "exercises": [{"label": "1", "first_page": 1, "last_page": 1, "points": 5},
                                                     {"label": "2", "first_page": 3, "last_page": 3, "points": 3}]}
-        reply = (json.dumps(outline), {"usage": {}, "finish_reason": "stop", "reasoning_chars": 0})
+        reply = (json.dumps(outline), reply_info())
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", return_value=reply):
             workspace = Path(tmp)
             text = "".join(f"\n===== page {n} =====\n{body}" for n, body in enumerate(bodies, 1))
@@ -646,43 +662,11 @@ class EndToEnd(unittest.TestCase):
             self.assertIn("Only 2 of 5 pages have text, so the exam is probably scanned", str(caught.exception.code))
             chat.assert_not_called()
 
-    def test_exercise_points_are_compared_after_decomposing(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            workspace = self.extracted_workspace(tmp)
-            output = self.run_pipeline("decompose", str(workspace), "--model", "fake/decomposer",
-                                       "--part", "1=1:4", "--part", "2=1-2:3")
-            self.assertIn("exercise 1: the items add up to 5 points, not the exercise's 4", output)
-            self.assertNotIn("exercise 2: the items", output)
-
-    def test_part_values_are_checked_like_an_outline(self):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat") as chat:
-            workspace = self.extracted_workspace(tmp)
-            for parts in (["--part", "1=1", "--part", "1=2"], ["--part", "1=1:5", "--part", "2=2:3", "--total-points", "9"],
-                          ["--part", "1=1", "--part", "2=3"]):
-                with redirect_stdout(StringIO()), self.assertRaises(SystemExit) as caught:
-                    pipeline.main(["--fake", "decompose", str(workspace), "--model", "fake/decomposer", *parts])
-                self.assertIn("problem(s) in the --part values", str(caught.exception.code), parts)
-            chat.assert_not_called()
-
-    def test_part_and_total_points_replace_the_outline(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            workspace = self.extracted_workspace(tmp)
-            (workspace / "outline.txt").write_text("total_points: 8\n1=1\n2=2\n", encoding="utf-8")
-            output = self.run_pipeline("decompose", str(workspace), "--model", "fake/decomposer", "--total-points", "9")
-            self.assertIn("2 exercises from outline.txt", output)
-            self.assertIn("total_points: 9", (workspace / "items.draft.txt").read_text(encoding="utf-8"))
-
-            output = self.run_pipeline("decompose", str(workspace), "--model", "fake/decomposer", "--force",
-                                       "--part", "1=1")
-            self.assertNotIn("outline.txt", output)
-            data, _ = exam_items.parse_items_text((workspace / "items.draft.txt").read_text(encoding="utf-8"))
-            self.assertEqual([item["id"] for item in data["items"]], ["1a", "1b"])
-
     def test_text_in_a_label_never_reaches_the_console(self):
         wrong = {"total_points": 8, "exercises": [
             {"label": "Aufgabe 1 (Eigenwerte der Matrix A)", "first_page": 1, "last_page": "Seite eins", "points": 5},
             {"label": "2", "first_page": 2, "last_page": 2, "points": 3}]}
-        reply = (json.dumps(wrong), {"usage": {}, "finish_reason": "stop", "reasoning_chars": 0})
+        reply = (json.dumps(wrong), reply_info())
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", return_value=reply):
             workspace = self.extracted_workspace(tmp)
             output = self.run_pipeline("outline", str(workspace), "--model", "fake/decomposer")
@@ -695,7 +679,7 @@ class EndToEnd(unittest.TestCase):
         wrong_total = {"total_points": 10, "exercises": [{"label": "1", "first_page": 1, "last_page": 1, "points": 5},
                                                          {"label": "2", "first_page": 2, "last_page": 2, "points": 3}]}
         replies = iter([json.dumps(wrong_total), json.dumps(wrong_total), json.dumps({"exercises": []})])
-        info = {"usage": {}, "finish_reason": "stop", "reasoning_chars": 0}
+        info = reply_info()
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.object(pipeline.LLM, "chat", side_effect=lambda *a, **k: (next(replies), info)):
             workspace = self.extracted_workspace(tmp)
@@ -715,12 +699,25 @@ class EndToEnd(unittest.TestCase):
 
     def test_text_pages_before_the_first_exercise_are_reported(self):
         outline = {"total_points": None, "exercises": [{"label": "2", "first_page": 3, "last_page": 3, "points": None}]}
-        reply = (json.dumps(outline), {"usage": {}, "finish_reason": "stop", "reasoning_chars": 0})
+        reply = (json.dumps(outline), reply_info())
         sheet = "\n===== page 3 =====\n" + "Problem 2 again, with enough text to count as a page. " * 2
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", return_value=reply):
             workspace = self.extracted_workspace(tmp, sheet)
             output = self.run_pipeline("outline", str(workspace), "--model", "fake/decomposer")
             self.assertIn("Pages [2] have text but come before the first exercise", output)  # page 1 is the cover
+
+    def test_outline_records_what_it_cost(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = self.extracted_workspace(tmp)
+            self.run_pipeline("outline", str(workspace), "--model", "fake/decomposer")
+            record = json.loads((workspace / "outline.json").read_text(encoding="utf-8"))
+            self.assertEqual((record["model"], record["written"], record["requests"], record["problems"]),
+                             ("fake/decomposer", True, 1, 0))
+            self.assertEqual(record["prompt_version"], prompts.PREPARE_PROMPT_VERSION)
+
+
+class DecomposeSteps(WorkspaceTest):
+    """decompose: one request per exercise, retries, the saved drafts and their cost."""
 
     def test_decompose_one_exercise_per_request(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -754,7 +751,7 @@ class EndToEnd(unittest.TestCase):
 
         def chat(self_, model, messages, task, meta=None, **kwargs):
             sent.append(messages)
-            return llm._fake_reply(model, task, meta or {}), {"usage": {}, "finish_reason": "stop", "reasoning_chars": 0}
+            return llm._fake_reply(model, task, meta or {}), reply_info()
 
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", chat):
             workspace = Path(tmp)  # no extracted.txt: image mode only needs the page images
@@ -771,11 +768,50 @@ class EndToEnd(unittest.TestCase):
             data, problems = exam_items.parse_items_text((workspace / "items.draft.txt").read_text(encoding="utf-8"))
             self.assertEqual(problems + exam_items.check_items(data), [])
 
+    def test_exercises_come_from_part_or_outline(self):
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(StringIO()):
+            with self.assertRaises(SystemExit) as caught:
+                pipeline.main(["--fake", "decompose", tmp, "--model", "fake/reader"])
+            self.assertIn("Run outline to write outline.txt, or give each exercise with --part",
+                          str(caught.exception.code))
+
+    def test_part_values_are_checked_like_an_outline(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat") as chat:
+            workspace = self.extracted_workspace(tmp)
+            for parts in (["--part", "1=1", "--part", "1=2"], ["--part", "1=1:5", "--part", "2=2:3", "--total-points", "9"],
+                          ["--part", "1=1", "--part", "2=3"]):
+                with redirect_stdout(StringIO()), self.assertRaises(SystemExit) as caught:
+                    pipeline.main(["--fake", "decompose", str(workspace), "--model", "fake/decomposer", *parts])
+                self.assertIn("problem(s) in the --part values", str(caught.exception.code), parts)
+            chat.assert_not_called()
+
+    def test_part_and_total_points_replace_the_outline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = self.extracted_workspace(tmp)
+            (workspace / "outline.txt").write_text("total_points: 8\n1=1\n2=2\n", encoding="utf-8")
+            output = self.run_pipeline("decompose", str(workspace), "--model", "fake/decomposer", "--total-points", "9")
+            self.assertIn("2 exercises from outline.txt", output)
+            self.assertIn("total_points: 9", (workspace / "items.draft.txt").read_text(encoding="utf-8"))
+
+            output = self.run_pipeline("decompose", str(workspace), "--model", "fake/decomposer", "--force",
+                                       "--part", "1=1")
+            self.assertNotIn("outline.txt", output)
+            data, _ = exam_items.parse_items_text((workspace / "items.draft.txt").read_text(encoding="utf-8"))
+            self.assertEqual([item["id"] for item in data["items"]], ["1a", "1b"])
+
+    def test_exercise_points_are_compared_after_decomposing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = self.extracted_workspace(tmp)
+            output = self.run_pipeline("decompose", str(workspace), "--model", "fake/decomposer",
+                                       "--part", "1=1:4", "--part", "2=1-2:3")
+            self.assertIn("exercise 1: the items add up to 5 points, not the exercise's 4", output)
+            self.assertNotIn("exercise 2: the items", output)
+
     def test_reply_that_ends_without_items_is_asked_again(self):
         replies = iter([
-            ("Please upload the images.", {"usage": {}, "finish_reason": "stop", "reasoning_chars": 0}),
+            ("Please upload the images.", reply_info()),
             (llm._fake_reply("fake/reader", "decompose", {"exercise": "1"}),
-             {"usage": {}, "finish_reason": "stop", "reasoning_chars": 0}),
+             reply_info()),
         ])
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.object(pipeline.LLM, "chat", side_effect=lambda *a, **k: next(replies)) as chat:
@@ -786,9 +822,38 @@ class EndToEnd(unittest.TestCase):
             self.assertIn("asking again", output)
             self.assertTrue((workspace / "draft_parts" / "fake_reader" / "exercise_1.txt").exists())
 
+    def test_reply_without_items_is_kept_for_diagnosis(self):
+        looping = ("The same line again.\n" * 3, {"usage": {"completion_tokens": 30}, "finish_reason": "length",
+                                                  "reasoning_chars": 0})
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(pipeline.LLM, "chat", return_value=looping) as chat:
+            workspace = Path(tmp)
+            (workspace / "extracted.txt").write_text((FIXTURES / "extracted.txt").read_text(encoding="utf-8"))
+            out = StringIO()
+            with redirect_stdout(out), self.assertRaises(SystemExit):
+                pipeline.main(["--fake", "decompose", str(workspace), "--model", "fake/decomposer", "--part", "1=1"])
+            self.assertEqual(chat.call_count, 1)  # cut off at the token limit: not asked again
+            self.assertIn("3 non-empty lines, 1 of them distinct", out.getvalue())
+            self.assertTrue((workspace / "draft_parts" / "fake_decomposer" / "exercise_1.failed.txt").exists())
+            self.assertFalse((workspace / "items.draft.txt").exists())
+
+    def test_reply_cut_off_while_thinking_writes_no_draft(self):
+        reply = ("<think>wait, let me reconsider</think>", reply_info("length"))
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", return_value=reply):
+            workspace = Path(tmp)
+            (workspace / "extracted.txt").write_text((FIXTURES / "extracted.txt").read_text(encoding="utf-8"))
+            out = StringIO()
+            with redirect_stdout(out), self.assertRaises(SystemExit) as caught:
+                pipeline.main(["--fake", "decompose", str(workspace), "--model", "fake/decomposer", "--part", "1=1"])
+            self.assertIn("used all 16000 tokens before answering", out.getvalue())
+            self.assertNotIn("no complete reply", out.getvalue())  # complete, just empty: kept for diagnosis
+            self.assertIn("No items for exercise(s) 1", str(caught.exception.code))
+            self.assertFalse((workspace / "items.draft.txt").exists())
+            self.assertTrue((workspace / "draft_parts" / "fake_decomposer" / "exercise_1.failed.txt").exists())
+
     def test_incomplete_reply_is_asked_again_and_never_saved(self):
         complete = (llm._fake_reply("fake/reader", "decompose", {"exercise": "1"}),
-                    {"usage": {}, "finish_reason": "stop", "reasoning_chars": 0})
+                    reply_info())
         replies = iter([llm.IncompleteReply("the reply stopped after 300s"), complete])
 
         def chat(*args, **kwargs):
@@ -834,6 +899,20 @@ class EndToEnd(unittest.TestCase):
             cost = json.loads((workspace / "draft_parts" / "fake_reader" / "exercise_1.json").read_text())
             self.assertEqual((cost["requests"], cost["runs"]), (4, 2))
 
+    def test_cost_record_adds_up_the_attempts_of_one_run(self):
+        first = ("no items here", {"usage": {"completion_tokens": 5}, "finish_reason": "stop", "reasoning_chars": 7})
+        second = (llm._fake_reply("fake/reader", "decompose", {"exercise": "1"}),
+                  {"usage": {"completion_tokens": 11}, "finish_reason": "stop", "reasoning_chars": 3})
+        replies = iter([first, second])
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(pipeline.LLM, "chat", side_effect=lambda *a, **k: next(replies)):
+            workspace = self.extracted_workspace(tmp)
+            self.run_pipeline("decompose", str(workspace), "--model", "fake/reader", "--parts-only", "--part", "1=1")
+            cost = json.loads((workspace / "draft_parts" / "fake_reader" / "exercise_1.json").read_text())
+            self.assertEqual((cost["requests"], cost["completion_tokens"], cost["reasoning_chars"], cost["saved"]),
+                             (2, 16, 10, True))
+            self.assertEqual(cost["prompt_version"], prompts.PREPARE_PROMPT_VERSION)
+
     def test_draft_from_other_pages_is_requested_again(self):
         with tempfile.TemporaryDirectory() as tmp:
             workspace = self.extracted_workspace(tmp)
@@ -854,175 +933,39 @@ class EndToEnd(unittest.TestCase):
             self.assertFalse((workspace / "items.draft.txt").exists())
             self.assertTrue((workspace / "draft_parts" / "fake_decomposer" / "exercise_2.json").exists())
 
-    def test_outline_records_what_it_cost(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            workspace = self.extracted_workspace(tmp)
-            self.run_pipeline("outline", str(workspace), "--model", "fake/decomposer")
-            record = json.loads((workspace / "outline.json").read_text(encoding="utf-8"))
-            self.assertEqual((record["model"], record["written"], record["requests"], record["problems"]),
-                             ("fake/decomposer", True, 1, 0))
 
-    def bench_exam(self, tmp):
-        """An exam workspace for bench: the invented exam's text, page images, outline and reviewed items."""
-        exam = self.extracted_workspace(tmp)
-        shutil.copyfile(FIXTURES / "items.txt", exam / "items.txt")
-        (exam / "pages").mkdir()
-        for n in (1, 2):
-            (exam / "pages" / f"page_{n:02d}.png").write_bytes(images.number_png(n))
-        self.run_pipeline("outline", str(exam), "--model", "fake/decomposer")
-        return exam
+class LaterSteps(WorkspaceTest):
+    """The guard for solutions, check, solve, grade, report and view, and a run of every step."""
 
-    def test_decomposer_bench_compares_models_and_continues_where_it_stopped(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            exam, bench = self.bench_exam(tmp), Path(tmp) / "decomposer-bench"
-            models = ["--models", "fake/reader", "--text-models", "fake/texter"]
-            output = self.run_pipeline("decomposer-bench", str(bench), "--exams", str(exam), *models)
-            self.assertIn("fake/reader: complete", output)
-            self.assertIn("fake/texter: complete", output)
-            copy = bench / "synthetic"
-            self.assertTrue((copy / "reference.txt").exists() and (copy / "pages").is_symlink())
-            self.assertTrue((copy / "outlines" / "fake_reader" / "outline.json").exists())
-            self.assertEqual(sorted(p.name for p in (copy / "draft_parts").iterdir()),
-                             ["fake_reader-images", "fake_texter"])
-            with (bench / "results" / "outline.csv").open(encoding="utf-8") as f:
-                self.assertEqual({row["usable"] for row in csv.DictReader(f)}, {"1.0"})
-            for chart in ("decompose.svg", "decompose_cost.svg", "outline.svg"):
-                svg = (bench / "results" / chart).read_text(encoding="utf-8")
-                ElementTree.fromstring(svg)  # well-formed, so that browsers and GitHub show it
-                self.assertIn("reader", svg)
-                self.assertNotIn("likelihood", svg)  # names and numbers only
-            self.assertIn("reader (images)", (bench / "results" / "decompose.svg").read_text(encoding="utf-8"))
-
-            # A draft whose items no longer add up to the exercise's 5 points.
-            draft = copy / "draft_parts" / "fake_texter" / "exercise_1.txt"
-            text = draft.read_text(encoding="utf-8").replace("max_points: 3", "max_points: 2", 1)
-            draft.write_text(text.replace("1 | Writes down the log-likelihood\n", "", 1), encoding="utf-8")
-            report = self.run_pipeline("decomposer-report", str(bench))
-            self.assertNotIn("likelihood", report)  # names and numbers only
-            with (bench / "results" / "decompose_exercises.csv").open(encoding="utf-8") as f:
-                rows = {(row["model"], row["exercise"]): row for row in csv.DictReader(f)}
-            self.assertEqual((rows["fake_texter", "1"]["status"], rows["fake_texter", "1"]["points"],
-                              rows["fake_texter", "1"]["same_structure_as_reference"]), ("points differ", "4", "no"))
-            self.assertEqual(rows["fake_reader", "1"]["status"], "ok")
-            with (bench / "results" / "decompose.csv").open(encoding="utf-8") as f:
-                usable = {row["model"]: row["usable"] for row in csv.DictReader(f)}
-            self.assertEqual(usable, {"fake_reader": "2", "fake_texter": "1"})
-
-            # A draft cut off at the token limit is kept, but not counted as usable.
-            cost_file = copy / "draft_parts" / "fake_reader-images" / "exercise_2.json"
-            cost = json.loads(cost_file.read_text(encoding="utf-8"))
-            cost_file.write_text(json.dumps(cost | {"finish_reason": "length"}), encoding="utf-8")
-            self.run_pipeline("decomposer-report", str(bench))
-            with (bench / "results" / "decompose.csv").open(encoding="utf-8") as f:
-                reader = {row["model"]: row for row in csv.DictReader(f)}["fake_reader"]
-            self.assertEqual((reader["usable"], reader["cut_off"]), ("1", "1"))
-
-            # The pages link is made again when the exam's workspace has moved, instead of failing.
-            (copy / "pages").unlink()
-            (copy / "pages").symlink_to(Path(tmp) / "gone", target_is_directory=True)
-            self.run_pipeline("decomposer-bench", str(bench), "--exams", str(exam), *models)  # nothing left to request
-            self.assertEqual((copy / "pages").readlink(), (exam / "pages").resolve())  # /tmp is a link on macOS
-            log = (bench / "logs" / "fake_reader.log").read_text(encoding="utf-8")
-            self.assertEqual(log.count("outline of synthetic"), 1)
-            self.assertEqual(log.count("reusing"), 2)
-
-    def test_a_model_that_never_ran_counts_as_missing(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            exam, bench = self.bench_exam(tmp), Path(tmp) / "decomposer-bench"
-            self.run_pipeline("decomposer-bench", str(bench), "--exams", str(exam), "--models", "fake/reader")
-            plan = json.loads((bench / "bench.json").read_text(encoding="utf-8"))
-            plan["models"]["fake/stopped"] = ["images"]  # as if its thread had stopped before this exam
-            (bench / "bench.json").write_text(json.dumps(plan), encoding="utf-8")
-            self.run_pipeline("decomposer-report", str(bench))
-            with (bench / "results" / "decompose.csv").open(encoding="utf-8") as f:
-                rows = {row["model"]: row for row in csv.DictReader(f)}
-            self.assertEqual((rows["fake_stopped"]["drafted"], rows["fake_stopped"]["exercises"]), ("0", "2"))
-            with (bench / "results" / "outline.csv").open(encoding="utf-8") as f:
-                self.assertEqual({row["model"]: row["written"] for row in csv.DictReader(f)},
-                                 {"fake_reader": "yes", "fake_stopped": "no"})
-
-    def test_outline_models_only_outline(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            exam, bench = self.bench_exam(tmp), Path(tmp) / "decomposer-bench"
-            output = self.run_pipeline("decomposer-bench", str(bench), "--exams", str(exam), "--models", "fake/reader",
-                                       "--outline-models", "fake/outliner")
-            self.assertIn("fake/outliner: complete", output)
-            self.assertTrue((bench / "synthetic" / "outlines" / "fake_outliner" / "outline.txt").exists())
-            self.assertEqual([p.name for p in (bench / "synthetic" / "draft_parts").iterdir()], ["fake_reader-images"])
-            with (bench / "results" / "outline.csv").open(encoding="utf-8") as f:
-                self.assertEqual({row["model"] for row in csv.DictReader(f)}, {"fake_reader", "fake_outliner"})
-            with (bench / "results" / "decompose.csv").open(encoding="utf-8") as f:
-                self.assertEqual({row["model"] for row in csv.DictReader(f)}, {"fake_reader"})
-
-    def test_reference_items_go_to_the_longest_matching_exercise(self):
-        block = ("=== item {} ===\nmax_points: 1\ntype: explanation\nneeds_review: no\n--- question ---\nq\n"
-                 "--- solution ---\ns\n--- rubric ---\n1 | r\n")
-        text = "".join(block.format(item_id) for item_id in ("I", "Ia", "IIa", "IIIb", "IV", "10a", "1b", "Q2"))
-        found, unmatched = tools.reference_by_exercise(text, ["I", "II", "III", "IV", "1", "10", "7"])
-        self.assertEqual({label: [item["id"] for item in items] for label, items in found.items()},
-                         {"I": ["I", "Ia"], "II": ["IIa"], "III": ["IIIb"], "IV": ["IV"], "1": ["1b"], "10": ["10a"]})
-        self.assertEqual(unmatched, 1)  # Q2; exercise 7 has no reviewed items and is left out
-
-    def test_decomposer_bench_refuses_models_not_run_by_cscs(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            exam, bench = self.bench_exam(tmp), Path(tmp) / "decomposer-bench"
-            for option in ("--models", "--text-models", "--outline-models"):
-                with redirect_stdout(StringIO()), self.assertRaises(SystemExit) as caught:
-                    pipeline.main(["decomposer-bench", str(bench), "--exams", str(exam), option, "RCP-AIaaS/some-model"])
-                self.assertIn("RCP-AIaaS/some-model refused", str(caught.exception.code))
-            self.assertFalse((bench / "logs").exists())
-
-    def test_decomposer_bench_refuses_exams_with_the_same_name(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            first = self.bench_exam(tmp)
-            second = Path(tmp) / "other" / "synthetic"
-            shutil.copytree(first, second)
-            with redirect_stdout(StringIO()), self.assertRaises(SystemExit) as caught:
-                pipeline.main(["--fake", "decomposer-bench", str(Path(tmp) / "decomposer-bench"), "--exams", str(first), str(second),
-                               "--models", "fake/reader"])
-            self.assertIn("the names must differ", str(caught.exception.code))
-
-    def test_decomposer_bench_refuses_an_exam_without_a_checked_outline(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            exam, bench = self.extracted_workspace(tmp), Path(tmp) / "decomposer-bench"
-            for outline, expected in ((None, "no outline.txt"), ("1=1:5\n2=9:3\n", "outline.txt has 1 problem(s)")):
-                if outline:
-                    (exam / "outline.txt").write_text(outline, encoding="utf-8")
-                with redirect_stdout(StringIO()), self.assertRaises(SystemExit) as caught:
-                    pipeline.main(["--fake", "decomposer-bench", str(bench), "--exams", str(exam), "--text-models", "fake/x"])
-                self.assertIn(expected, str(caught.exception.code))
-            self.assertFalse((bench / "logs").exists())
-
-    def test_exercises_come_from_part_or_outline(self):
-        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(StringIO()):
-            with self.assertRaises(SystemExit) as caught:
-                pipeline.main(["--fake", "decompose", tmp, "--model", "fake/reader"])
-            self.assertIn("Run outline to write outline.txt, or give each exercise with --part",
-                          str(caught.exception.code))
-
-    def test_reply_without_items_is_kept_for_diagnosis(self):
-        looping = ("The same line again.\n" * 3, {"usage": {"completion_tokens": 30}, "finish_reason": "length",
-                                                  "reasoning_chars": 0})
-        with tempfile.TemporaryDirectory() as tmp, \
-                mock.patch.object(pipeline.LLM, "chat", return_value=looping) as chat:
-            workspace = Path(tmp)
+    def test_steps_that_send_solutions_refuse_models_not_run_by_cscs(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat") as chat:
+            env = Path(tmp) / "remote.env"
+            env.write_text("API_BASE_URL=https://serving.example.org/v1\nSWISSAI_RESEARCH_API_KEY=x\n")
+            workspace = self.planted_workspace(tmp)
             (workspace / "extracted.txt").write_text((FIXTURES / "extracted.txt").read_text(encoding="utf-8"))
-            out = StringIO()
-            with redirect_stdout(out), self.assertRaises(SystemExit):
-                pipeline.main(["--fake", "decompose", str(workspace), "--model", "fake/decomposer", "--part", "1=1"])
-            self.assertEqual(chat.call_count, 1)  # cut off at the token limit: not asked again
-            self.assertIn("3 non-empty lines, 1 of them distinct", out.getvalue())
-            self.assertTrue((workspace / "draft_parts" / "fake_decomposer" / "exercise_1.failed.txt").exists())
-            self.assertFalse((workspace / "items.draft.txt").exists())
+            self.run_pipeline("check", str(workspace))
+            for step in (["outline"], ["decompose", "--part", "1=1"], ["grade"]):
+                with redirect_stdout(StringIO()), self.assertRaises(SystemExit) as caught:
+                    pipeline.main(["--env", str(env), step[0], str(workspace), "--model", "RCP-AIaaS/some-model",
+                                   *step[1:]])
+                self.assertIn("RCP-AIaaS/some-model is not run by CSCS", str(caught.exception.code), step)
+            chat.assert_not_called()
 
-    @staticmethod
-    def planted_workspace(tmp):
-        """A workspace with the reviewed synthetic items and the five planted answers, ready for check and grade."""
-        workspace = Path(tmp) / "synthetic"
-        workspace.mkdir()
-        (workspace / "items.txt").write_text((FIXTURES / "items.txt").read_text(encoding="utf-8"), encoding="utf-8")
-        shutil.copytree(FIXTURES / "planted_answers", workspace / "answers")
-        return workspace
+    def test_a_model_on_this_mac_may_receive_solutions(self):
+        outline = (llm._fake_reply("fake/x", "outline", {}), reply_info())
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", return_value=outline):
+            workspace = self.extracted_workspace(tmp)
+            with redirect_stdout(StringIO()):
+                pipeline.main(["--env", str(ROOT / "ollama.env"), "outline", str(workspace), "--model", "qwen3:8b"])
+            self.assertTrue((workspace / "outline.txt").exists())
+
+    def test_steps_without_their_input_say_which_step_comes_first(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for step, extra in (("solve", ["--models", "fake/a", "--course", "X"]), ("grade", ["--model", "fake/g"]),
+                                ("report", []), ("view", ["--solver", "fake/a"])):
+                with redirect_stdout(StringIO()), self.assertRaises(SystemExit) as caught:
+                    pipeline.main(["--fake", step, tmp, *extra])
+                self.assertIn("not found. Run check first.", str(caught.exception.code), step)
 
     def test_grader_gets_the_schema_unless_switched_off(self):
         sent, limits = [], set()
@@ -1089,6 +1032,11 @@ class EndToEnd(unittest.TestCase):
             self.assertEqual([p.name for p in (workspace / "grades" / "fake_grader").iterdir()],
                              ["planted-self-correction"])
 
+            self.run_pipeline("grade", str(workspace), "--model", "fake/grader")  # the other models' answers
+            again = self.run_pipeline("grade", str(workspace), "--model", "fake/grader",
+                                      "--solvers", "planted-self-correction")
+            self.assertIn("0 graded, 1 already there", again)  # not the other models' grades as well
+
     def test_view_shows_answers_and_hides_grades_unless_asked(self):
         with tempfile.TemporaryDirectory() as tmp:
             workspace = self.planted_workspace(tmp)
@@ -1108,10 +1056,6 @@ class EndToEnd(unittest.TestCase):
             self.assertIn("&lt;b&gt;x&lt;/b&gt; &lt; y.", blind)
             self.assertNotIn("Grade by", blind)
             self.assertIn("Grade by fake/grader", graded)
-
-    def test_workspace_in_documents_is_refused(self):
-        with self.assertRaises(SystemExit):
-            common.open_workspace(Path.home() / "Documents" / "exam_workspace", fake=False)
 
     def test_synthetic_exam_runs_through_every_step(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1141,6 +1085,159 @@ class EndToEnd(unittest.TestCase):
             self.assertEqual(len(summary), 4)
             # The fake grader withholds the last step of each item, which loses 3 of the 8 points.
             self.assertEqual({row["points"] for row in summary}, {"5"})
+
+
+class DecomposerBench(WorkspaceTest):
+    """decomposer-bench and decomposer-report: comparing models as decomposer."""
+
+    def test_decomposer_bench_compares_models_and_continues_where_it_stopped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            exam, bench = self.bench_exam(tmp), Path(tmp) / "decomposer-bench"
+            models = ["--models", "fake/reader", "--text-models", "fake/texter"]
+            output = self.run_pipeline("decomposer-bench", str(bench), "--exams", str(exam), *models)
+            self.assertIn("fake/reader: complete", output)
+            self.assertIn("fake/texter: complete", output)
+            copy = bench / "synthetic"
+            self.assertTrue((copy / "reference.txt").exists() and (copy / "pages").is_symlink())
+            self.assertTrue((copy / "outlines" / "fake_reader" / "outline.json").exists())
+            self.assertEqual(sorted(p.name for p in (copy / "draft_parts").iterdir()),
+                             ["fake_reader-images", "fake_texter"])
+            with (bench / "results" / "outline.csv").open(encoding="utf-8") as f:
+                self.assertEqual({row["usable"] for row in csv.DictReader(f)}, {"1.0"})
+            for chart in ("decompose.svg", "decompose_cost.svg", "outline.svg"):
+                svg = (bench / "results" / chart).read_text(encoding="utf-8")
+                ElementTree.fromstring(svg)  # well-formed, so that browsers and GitHub show it
+                self.assertIn("reader", svg)
+                self.assertNotIn("likelihood", svg)  # names and numbers only
+            self.assertIn("reader (images)", (bench / "results" / "decompose.svg").read_text(encoding="utf-8"))
+
+            # A draft whose items no longer add up to the exercise's 5 points.
+            draft = copy / "draft_parts" / "fake_texter" / "exercise_1.txt"
+            text = draft.read_text(encoding="utf-8").replace("max_points: 3", "max_points: 2", 1)
+            draft.write_text(text.replace("1 | Writes down the log-likelihood\n", "", 1), encoding="utf-8")
+            report = self.run_pipeline("decomposer-report", str(bench))
+            self.assertNotIn("likelihood", report)  # names and numbers only
+            with (bench / "results" / "decompose_exercises.csv").open(encoding="utf-8") as f:
+                rows = {(row["model"], row["exercise"]): row for row in csv.DictReader(f)}
+            self.assertEqual((rows["fake_texter", "1"]["status"], rows["fake_texter", "1"]["points"],
+                              rows["fake_texter", "1"]["same_structure_as_reference"]), ("points differ", "4", "no"))
+            self.assertEqual(rows["fake_reader", "1"]["status"], "ok")
+            with (bench / "results" / "decompose.csv").open(encoding="utf-8") as f:
+                usable = {row["model"]: row["usable"] for row in csv.DictReader(f)}
+            self.assertEqual(usable, {"fake_reader": "2", "fake_texter": "1"})
+
+            # A draft cut off at the token limit is kept, but not counted as usable.
+            cost_file = copy / "draft_parts" / "fake_reader-images" / "exercise_2.json"
+            cost = json.loads(cost_file.read_text(encoding="utf-8"))
+            cost_file.write_text(json.dumps(cost | {"finish_reason": "length"}), encoding="utf-8")
+            self.run_pipeline("decomposer-report", str(bench))
+            with (bench / "results" / "decompose.csv").open(encoding="utf-8") as f:
+                reader = {row["model"]: row for row in csv.DictReader(f)}["fake_reader"]
+            self.assertEqual((reader["usable"], reader["cut_off"]), ("1", "1"))
+
+            # The pages link is made again when the exam's workspace has moved, instead of failing.
+            (copy / "pages").unlink()
+            (copy / "pages").symlink_to(Path(tmp) / "gone", target_is_directory=True)
+            self.run_pipeline("decomposer-bench", str(bench), "--exams", str(exam), *models)  # nothing left to request
+            self.assertEqual((copy / "pages").readlink(), (exam / "pages").resolve())  # /tmp is a link on macOS
+            log = (bench / "logs" / "fake_reader.log").read_text(encoding="utf-8")
+            self.assertEqual(log.count("outline of synthetic"), 1)
+            self.assertEqual(log.count("reusing"), 2)
+
+    def test_a_model_that_never_ran_counts_as_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            exam, bench = self.bench_exam(tmp), Path(tmp) / "decomposer-bench"
+            self.run_pipeline("decomposer-bench", str(bench), "--exams", str(exam), "--models", "fake/reader")
+            plan = json.loads((bench / "bench.json").read_text(encoding="utf-8"))
+            plan["synthetic"]["fake/stopped"] = ["images"]  # as if its thread had stopped before this exam
+            (bench / "bench.json").write_text(json.dumps(plan), encoding="utf-8")
+            self.run_pipeline("decomposer-report", str(bench))
+            with (bench / "results" / "decompose.csv").open(encoding="utf-8") as f:
+                rows = {row["model"]: row for row in csv.DictReader(f)}
+            self.assertEqual((rows["fake_stopped"]["drafted"], rows["fake_stopped"]["exercises"]), ("0", "2"))
+            with (bench / "results" / "outline.csv").open(encoding="utf-8") as f:
+                self.assertEqual({row["model"]: row["written"] for row in csv.DictReader(f)},
+                                 {"fake_reader": "yes", "fake_stopped": "no"})
+
+    def test_outline_models_only_outline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            exam, bench = self.bench_exam(tmp), Path(tmp) / "decomposer-bench"
+            output = self.run_pipeline("decomposer-bench", str(bench), "--exams", str(exam), "--models", "fake/reader",
+                                       "--outline-models", "fake/outliner")
+            self.assertIn("fake/outliner: complete", output)
+            self.assertTrue((bench / "synthetic" / "outlines" / "fake_outliner" / "outline.txt").exists())
+            self.assertEqual([p.name for p in (bench / "synthetic" / "draft_parts").iterdir()], ["fake_reader-images"])
+            with (bench / "results" / "outline.csv").open(encoding="utf-8") as f:
+                self.assertEqual({row["model"] for row in csv.DictReader(f)}, {"fake_reader", "fake_outliner"})
+            with (bench / "results" / "decompose.csv").open(encoding="utf-8") as f:
+                self.assertEqual({row["model"] for row in csv.DictReader(f)}, {"fake_reader"})
+
+    def test_models_count_only_on_the_exams_they_were_given(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first, bench = self.bench_exam(tmp), Path(tmp) / "decomposer-bench"
+            second = Path(tmp) / "other" / "second"
+            shutil.copytree(first, second)
+            self.run_pipeline("decomposer-bench", str(bench), "--exams", str(first), "--models", "fake/one")
+            self.run_pipeline("decomposer-bench", str(bench), "--exams", str(second), "--models", "fake/two")
+            with (bench / "results" / "decompose.csv").open(encoding="utf-8") as f:
+                self.assertEqual(sorted((row["exam"], row["model"]) for row in csv.DictReader(f)),
+                                 [("second", "fake_two"), ("synthetic", "fake_one")])
+
+            # A bench.json of the first version, which paired every model with every exam, is still read.
+            (bench / "bench.json").write_text(json.dumps({"exams": ["synthetic"], "models": {"fake/one": ["images"]}}))
+            self.assertEqual(decomposer_bench.read_bench_plan(bench), {"synthetic": {"fake/one": ["images"]}})
+
+    def test_ranking_counts_each_exam_once(self):
+        # Model a: all of a one-exercise exam and none of a ten-exercise one; b: half of each. Pooled over all
+        # exercises b would lead (5/12 against 1/11), but per exam a does (mean 0.5 against 0.45).
+        rows = [{"exam": exam, "model": model, "mode": "images", "exercises": n, "usable": usable, "drafted": n,
+                 "tokens": 0, "minutes": 0.0}
+                for model, exam, n, usable in (("a", "small", 1, 1), ("a", "large", 10, 0),
+                                               ("b", "small", 2, 1), ("b", "large", 10, 4))]
+        ranking = decomposer_bench.rank_decomposers(rows)
+        self.assertEqual([(entry["model"], entry["mean_share"]) for entry in ranking], [("a", 0.5), ("b", 0.45)])
+        self.assertEqual(decomposer_bench.rank_decomposers([]), [])
+
+    def test_reference_items_go_to_the_longest_matching_exercise(self):
+        block = ("=== item {} ===\nmax_points: 1\ntype: explanation\nneeds_review: no\n--- question ---\nq\n"
+                 "--- solution ---\ns\n--- rubric ---\n1 | r\n")
+        text = "".join(block.format(item_id) for item_id in ("I", "Ia", "IIa", "IIIb", "IV", "10a", "1b", "Q2"))
+        found, unmatched = decomposer_bench.reference_by_exercise(text, ["I", "II", "III", "IV", "1", "10", "7"])
+        self.assertEqual({label: [item["id"] for item in items] for label, items in found.items()},
+                         {"I": ["I", "Ia"], "II": ["IIa"], "III": ["IIIb"], "IV": ["IV"], "1": ["1b"], "10": ["10a"]})
+        self.assertEqual(unmatched, 1)  # Q2; exercise 7 has no reviewed items and is left out
+
+    def test_decomposer_bench_refuses_models_not_run_by_cscs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            exam, bench = self.bench_exam(tmp), Path(tmp) / "decomposer-bench"
+            for option in ("--models", "--text-models", "--outline-models"):
+                with redirect_stdout(StringIO()), self.assertRaises(SystemExit) as caught:
+                    pipeline.main(["decomposer-bench", str(bench), "--exams", str(exam), option, "RCP-AIaaS/some-model"])
+                self.assertIn("RCP-AIaaS/some-model refused", str(caught.exception.code))
+            self.assertFalse((bench / "logs").exists())
+
+    def test_decomposer_bench_refuses_exams_with_the_same_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            first = self.bench_exam(tmp)
+            second = Path(tmp) / "other" / "synthetic"
+            shutil.copytree(first, second)
+            with redirect_stdout(StringIO()), self.assertRaises(SystemExit) as caught:
+                pipeline.main(["--fake", "decomposer-bench", str(Path(tmp) / "decomposer-bench"),
+                               "--exams", str(first), str(second),
+                               "--models", "fake/reader"])
+            self.assertIn("the names must differ", str(caught.exception.code))
+
+    def test_decomposer_bench_refuses_an_exam_without_a_checked_outline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            exam, bench = self.extracted_workspace(tmp), Path(tmp) / "decomposer-bench"
+            for outline, expected in ((None, "no outline.txt"), ("1=1:5\n2=9:3\n", "outline.txt has 1 problem(s)")):
+                if outline:
+                    (exam / "outline.txt").write_text(outline, encoding="utf-8")
+                with redirect_stdout(StringIO()), self.assertRaises(SystemExit) as caught:
+                    pipeline.main(["--fake", "decomposer-bench", str(bench), "--exams", str(exam),
+                                   "--text-models", "fake/x"])
+                self.assertIn(expected, str(caught.exception.code))
+            self.assertFalse((bench / "logs").exists())
 
 
 if __name__ == "__main__":

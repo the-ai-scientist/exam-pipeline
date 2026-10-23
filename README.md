@@ -61,19 +61,19 @@ Each step is a command of `pipeline.py` that reads and writes files in an exam w
 
 ## Data protection
 
-The project's rules forbid sending solutions and rubrics to closed-model APIs, and keep exams, solutions and results out of public repositories, chats and other cloud tools. Real exams and results therefore stay in `~/dslab-private`, outside the folders synced to iCloud, and the pipeline refuses workspaces in Documents or Desktop. The steps that send solutions and rubrics, `outline`, `decompose` and `grade`, only use models whose names start with `CSCS-Inference/`, which CSCS runs itself; other models may at most receive questions. The commands never print exam text, but `grade` and `report` print points, which are results and stay private.
+The project's rules forbid sending solutions and rubrics to closed-model APIs, and keep exams, solutions and results out of public repositories, chats and other cloud tools. Real exams and results therefore stay in `~/dslab-private`, outside the folders synced to iCloud, and the pipeline refuses workspaces in Documents or Desktop. The steps that send solutions and rubrics, `outline`, `decompose` and `grade`, refuse any model whose name does not start with `CSCS-Inference/`, which CSCS runs itself, unless it is served on this computer (localhost), such as by Ollama; other models may at most receive questions. The commands never print exam text, but `grade` and `report` print points, which are results and stay private.
 
 I wrote the pipeline with [Claude Code](https://claude.com/claude-code), which counts as a closed-model API in this project and therefore never saw the exam. It wrote and tested the code on the invented exam, and I ran every command on the real exam myself, sharing with it only console output without exam text or scores.
 
 ## Results so far
 
-**Decomposition.** After decomposition by Kimi and review, the AML exam consists of 31 items whose points add up to the total on the cover page. Kimi marked 27 of them for review, so its flag did not show which items were doubtful, while the differences from Gemma's draft did.
+**Decomposition.** After decomposition by Kimi and review, the AML exam consists of 31 items whose points add up to the total on the cover page. The decomposer's own review flags did not show which items were doubtful, while the differences from a second model's draft did.
 
 **Exercises.** On the AML exam, `outline` found the ten exercises with the page ranges I had chosen by hand and points that add up to the cover total. On the multiple-choice Lineare Algebra exam of 2023, it found the exam's five exercises, where I had split it by hand into 20 separate exercises.
 
-**Comparing decomposers.** Overnight, `decomposer-bench` compared models in the decomposer's role, on how well they prepare the exams rather than how well they answer them: four models on `decompose` and six on `outline`, over the six exams decomposed so far. For decomposing, Kimi K2.7 Code with page images gave the most usable exercises, and Gemma 4 31B with the extracted text came second with a seventh of the tokens. For the outline, GLM-5.3 was the most accurate, while the Apertus models were not usable for either step.
+**Comparing decomposers.** In a comparison of models in the decomposer's role, on how well they prepare six exams rather than how well they answer them, Kimi K2.7 Code with page images had the highest mean share of usable exercises per exam (92 per cent), and Gemma 4 31B from the extracted text came second (82 per cent) with a seventh of the tokens. For the outline, GLM-5.3 was the most accurate, and the Apertus models were not usable for either step.
 
-**Grading.** On the invented exam, GLM-5.3 gave the answers with planted mistakes the expected 5 of 8 points. It first gave full marks to an answer by Apertus 70B that reached the correct result through a wrong derivative; after a rule against results that do not follow from the answer's own work, that answer received 1.5 of 3 points. With the JSON schema, both GLM-5.3 and Nemotron 3 Super still reasoned before replying, gave the planted mistakes 5 of 8, and gave full marks to an answer that corrects its own mistake. On a planted answer with a wrong derivative, they differed by half a point, because the rubric line did not say whether the derivative had to be correct. On the real answers, Nemotron needed about a tenth of GLM's tokens.
+**Grading.** On the invented exam, GLM-5.3 and Nemotron 3 Super gave the answers with planted mistakes the expected 5 of 8 points and full marks to an answer that corrects its own mistake. GLM-5.3 first gave 2.5 of 3 points to an answer by Apertus 70B that reached the correct result through a wrong derivative, and 1.5 once the grading prompt required every step to follow from the answer's own work. On a planted answer with a wrong derivative, the two graders differed by half a point, because the rubric line did not say whether the derivative had to be correct.
 
 **Toolkit.** The Swiss AI server rejected PDF files for all three models tested, in both of its interfaces, so the toolkit's scorer cannot run there unchanged. The server does enforce a JSON schema, which the grader now uses.
 
@@ -90,7 +90,7 @@ The details and dates of these tests are in [docs/experiments.md](docs/experimen
 - **Points in halves only.** Every rubric step accepts any multiple of 0.5 up to its maximum, so a grading scale with fixed levels can only be described in words. The toolkit lets each criterion list its allowed points, which the pipeline could adopt.
 - **Figures in words.** The models under test receive text only, so a question that needs a figure depends on the decomposer's description of it.
 - **No harness yet.** Each model answers once, without tools, retrieval or checking its own work, which is what the project eventually wants to compare.
-- **Single runs.** The comparison of decomposers ran each model once, and Kimi gave different outlines of the same exam in two runs a few hours apart, so small differences between models are uncertain.
+- **Single runs and model-made references.** The comparison of decomposers ran each model once, and Kimi gave different outlines of the same exam in two runs a few hours apart, so small differences between models are uncertain. Its references were made by correcting Kimi's output, which favours Kimi on the measures that do not come from the exam itself.
 - **Placeholder grade.** The 1–6 grade in the report maps the share of points linearly and does not follow any course's grading scale.
 
 ## How to run
@@ -131,18 +131,18 @@ To compare models as decomposer, on `outline` and `decompose`, `decomposer-bench
 caffeinate -is python pipeline.py decomposer-bench ~/dslab-private/decomposer_bench --exams ~/dslab-private/aml_2024 ~/dslab-private/linalg_2023fs --models $D
 ```
 
-Between `outline` and `decompose`, the page ranges in `outline.txt` are compared with the exam, and between `decompose` and `check`, `items.txt` is reviewed against the exam as described in [docs/review.md](docs/review.md). The grader's reasoning counts towards `--max-tokens`, whose default of 16,000 leaves room for it. `view` prints the path of the page it writes, which `open` shows in the browser; without `--grades` the page leaves out the graders' points, so that the answers can be checked blind first. The options of each command, the helper commands `models`, `drafts`, `vision`, `probe` and `view`, and the use of local models in Ollama are described in [docs/steps.md](docs/steps.md).
+Between `outline` and `decompose`, the page ranges in `outline.txt` are compared with the exam, and between `decompose` and `check`, `items.txt` is reviewed against the exam as described in [docs/review.md](docs/review.md). The options of each command, the helper commands and the use of local models in Ollama are described in [docs/steps.md](docs/steps.md).
 
 ## Repository structure
 
 ```
 pipeline.py               the main steps, one cmd_<command> function each, and the command line
-tools.py                  the helper commands models, drafts, vision, probe, view, decomposer-bench and
-                          decomposer-report
-common.py                 helpers shared by both: workspace, JSON and CSV files, cleaning up model replies
-exam_items.py             outline and item formats and their checks, the question-only view, the grade schema
-                          and its check, the outline schema,
-                          and the shape of each data file as a TypedDict
+tools.py                  the helper commands models, drafts, vision, probe and view
+bench.py                  the comparison of decomposers: decomposer-bench and decomposer-report
+common.py                 helpers shared by these: workspace, file names, JSON and CSV files, cleaning up
+                          model replies
+exam_items.py             outline and item formats and their checks, the question-only view, the outline and
+                          grade schemas and the check of a grade, and the shape of each data file as a TypedDict
 prompts.py                instructions for the decomposer, the models under test and the grader
 llm.py                    connection to the server, and fake models for the tests
 images.py                 page rendering, and the generated pictures and PDFs for vision and probe
