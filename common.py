@@ -6,6 +6,9 @@ import hashlib
 import json
 import re
 import sys
+import threading
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -42,6 +45,28 @@ def write_csv(path: Path, rows: list[dict]) -> None:
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
+
+
+_PRINT_LOCK = threading.Lock()
+
+
+def say(text: str) -> None:
+    """Print one line, also from several threads at once, without two lines running into each other."""
+    with _PRINT_LOCK:
+        print(text, flush=True)
+
+
+def run_parallel[T, R](function: Callable[[T], R], tasks: list[T], workers: int) -> list[R]:
+    """Call the function on every task, at most `workers` at the same time, and return the results in the order of
+    the tasks. Ctrl-C cancels the tasks that have not started; the requests already sent are finished first."""
+    pool = ThreadPoolExecutor(max_workers=max(1, workers))
+    try:
+        return list(pool.map(function, tasks))
+    except KeyboardInterrupt:
+        pool.shutdown(wait=False, cancel_futures=True)
+        raise
+    finally:
+        pool.shutdown()
 
 
 def text_hash(text: str) -> str:

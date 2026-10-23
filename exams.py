@@ -49,6 +49,9 @@ def add_selection_arguments(parser: argparse.ArgumentParser) -> None:
                         help="leave out the parts with any of these answer types, comma-separated")
     parser.add_argument("--no-figures", action="store_true",
                         help="leave out the parts with figures in the question or in the solution")
+    parser.add_argument("--no-solution-figures", action="store_true",
+                        help="leave out the parts whose solution has figures, which only a grader that reads images "
+                             "can grade")
     parser.add_argument("--language", choices=LANGUAGES, help="keep the exams in this language")
     parser.add_argument("--allow-draft", action="store_true",
                         help="include problems that are still drafts, which have not been reviewed yet")
@@ -146,6 +149,8 @@ def filters(args: argparse.Namespace) -> list[str]:
         words.append("not-" + "+".join(args.exclude_type))
     if args.no_figures:
         words.append("no-figures")
+    if args.no_solution_figures:
+        words.append("no-solution-figures")
     if args.language:
         words.append(f"language-{args.language}")
     return words
@@ -158,6 +163,7 @@ def select(items: list[ExamItem], args: argparse.Namespace) -> list[ExamItem]:
         if (not args.type or set(item["answer_type"]) & set(args.type))
         and not (args.exclude_type and set(item["answer_type"]) & set(args.exclude_type))
         and not (args.no_figures and has_figures(item))
+        and not (args.no_solution_figures and item["grading"]["solution_figures"])
         and (not args.language or item["language"] == args.language)
     ]
 
