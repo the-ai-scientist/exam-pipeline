@@ -19,7 +19,8 @@ uv sync                                           # creates .venv with all depen
 uv run pytest -q                                  # check that everything works
 ```
 
-Run every script with `uv run python scripts/<name>.py …` from the repository root.
+Run `uv sync` and every script with `uv run python scripts/<name>.py …` from this `problemdb/` folder; the exam
+pipeline itself is in the repository root, one folder up.
 
 ### 1.b Environment and Hugging Face
 
@@ -44,12 +45,8 @@ The exam data is kept in a private Hugging Face dataset and synced into `data/` 
    uv run python scripts/hf_sync.py pull
    ```
 
-The tests that run the exam pipeline's own checker also need `EXAM_PIPELINE_DIR`, the path to a copy of the
-exam pipeline code (`~/ethz/exam-pipeline`, branch `cleanup`). Without it those tests are skipped:
-
-```sh
-EXAM_PIPELINE_DIR=~/ethz/exam-pipeline uv run pytest -q
-```
+One test runs the exam pipeline's own checker (`pipeline.py check` in the repository root) on an export, so that
+a change on either side that breaks the other shows up in `uv run pytest -q`.
 
 ## 2. Scripts
 
@@ -98,7 +95,7 @@ accordingly. The exam must pass `validate.py`, and problems with `status: "draft
 existing `items.txt`. Check the result with the pipeline's own checker:
 
 ```sh
-cd ~/ethz/exam-pipeline && python3 pipeline.py check ~/dslab-private/hydrology_2019_hs
+cd .. && python3 pipeline.py check ~/dslab-private/hydrology_2019_hs
 ```
 
 ### hf_sync.py

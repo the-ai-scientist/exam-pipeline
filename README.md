@@ -8,6 +8,8 @@ A first model splits the exam into items, one for each part that has its own poi
 
 Our supervisor also provided an exam-scoring toolkit, in `../command_line_scoring`, which grades complete student submissions sent as PDF files. The pipeline does not use it, because the models' answers are text, one per question, and because the Swiss AI server, where the open models run, rejected PDF files in every test. It reuses the toolkit's Python environment and some of its ideas: every model reply is validated before it is used, and nothing is graded before a person has approved the items.
 
+The question database built by my teammate Théo Le Fur is in [`problemdb/`](problemdb/README.md). It stores each exam as JSON files in a fixed format, converted by the rules in [CONVENTIONS.md](problemdb/CONVENTIONS.md), checks them, records whether each problem has been reviewed and keeps the data in a private Hugging Face dataset. Its export writes a workspace that this pipeline's `check` reads. It started as a separate repository and was merged into this one with its history, so that both parts can be changed and tested together.
+
 ## How the pipeline works
 
 ```text
@@ -153,6 +155,8 @@ docs/experiments.md       the tests of 11 to 22 October 2026 and their results
 docs/figures/decomposer/  charts of the comparison of decomposers
 examples/synthetic_exam/  invented exam, its reviewed items.txt and the planted answers
 tests/test_pipeline.py    offline tests
+problemdb/                the question database: format, conversion rules, checks, export into a workspace
+                          and sync with Hugging Face, with its own README, tests and uv environment
 env.example, ollama.env   settings for the Swiss AI server and for Ollama
 requirements.txt          Python packages, as compatibility ranges
 ```

@@ -535,12 +535,10 @@ def test_export_writes_items(exam_dir, tmp_path):
     assert any("left out" in note for note in notes)
 
 
-PIPELINE = os.environ.get("EXAM_PIPELINE_DIR")
+# The exam pipeline's code is in the repository root, two folders above this file.
+PIPELINE = Path(__file__).resolve().parents[2]
 
 
-@pytest.mark.skipif(
-    not PIPELINE, reason="set EXAM_PIPELINE_DIR to a copy of the exam pipeline's code"
-)
 def test_exam_pipeline_check_accepts_export(exam_dir, tmp_path):
     out = tmp_path / "ws"
     export_pipeline.export(exam_dir, out)
