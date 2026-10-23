@@ -92,9 +92,12 @@ def cmd_solve(args: argparse.Namespace) -> None:
     llm.progress = args.parallel == 1  # one progress line per request would overwrite the others
     llm.rate = RateLimit(args.rate) if args.rate else None
     tasks, skipped = [], 0
-    for run in range(1, args.runs + 1):  # run by run, so that a run stopped early has every model's run 1
-        for model in args.models:
-            for item in items:
+    # Run by run, so that a command stopped early has every model's first run, and within a run part by part with the
+    # models in turn, so that the parallel requests are shared among the models' servers: all of them on one model
+    # slowed its answers down until many reached the server's limit of ten minutes per request.
+    for run in range(1, args.runs + 1):
+        for item in items:
+            for model in args.models:
                 folder = results / item["exam_id"] / "answers" / model_folder(model, args.images) / f"run{run}"
                 out = folder / f"{slug(item['item_id'])}.json"
                 if out.exists():

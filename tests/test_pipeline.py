@@ -603,6 +603,18 @@ class LaterSteps(PipelineTest):
                 self.assertIn("Not on the server: qwen3:8bb", str(caught.exception.code), step)
             chat.assert_not_called()
 
+    def test_solve_sends_the_models_in_turn_and_run_by_run(self):
+        order = []
+
+        def chat(self_, model, messages, task, meta=None, **kwargs):
+            order.append(model)
+            return llm._fake_reply(model, task, meta or {}), reply_info()
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", chat):
+            self.run_pipeline(Path(tmp) / "results", "solve", str(SYNTHETIC), "--models", "fake/a,fake/b",
+                              "--runs", "2")
+        self.assertEqual(order, ["fake/a", "fake/b"] * 6)  # 3 parts × 2 runs, the two models alternating
+
     def test_parallel_requests_write_the_same_answers_and_grades(self):
         with tempfile.TemporaryDirectory() as tmp:
             results = Path(tmp) / "results"
