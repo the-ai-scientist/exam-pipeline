@@ -269,7 +269,9 @@ def categories(scores: Scores, order: list[str], subset: list, out: Path, rows: 
     interval (filled dot), the score over the answers with text (ring), and how many parts a model was graded on
     when it is fewer than the panel has."""
     panels = [(title, [p for p in subset if keep(scores.parts[p])]) for title, keep in CATEGORIES]
-    panels = [(title, parts) for title, parts in panels if len(parts) >= MIN_PARTS]
+    # A small report, such as the invented exam, has no category of ten parts; then every category with a part is drawn.
+    panels = ([(title, parts) for title, parts in panels if len(parts) >= MIN_PARTS]
+              or [(title, parts) for title, parts in panels if parts])
     columns = 3
     lines = -(-len(panels) // columns)
     fig, axes = plt.subplots(lines, columns, figsize=(13.5, lines * (0.36 * len(order) + 1.1) + 1.6),
