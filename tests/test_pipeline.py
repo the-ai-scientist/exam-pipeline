@@ -22,6 +22,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+import analysis  # noqa: E402
 import common  # noqa: E402
 import exam_items  # noqa: E402
 import exams  # noqa: E402
@@ -924,6 +925,25 @@ class Reports(PipelineTest):
         self.assertEqual(summary["planted-self-correction"]["answers"], "1/3")  # it answered 1.a only
         empty = next(row for row in rows if row["solver_model"] == "planted-errors" and row["item_id"] == "1.b")
         self.assertEqual((empty["finish_reason"], empty["answer_chars"]), ("length", "0"))
+
+    def test_analysis_draws_the_charts_and_the_statistics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results = Path(tmp) / "results"
+            self.run_pipeline(results, "solve", str(SYNTHETIC), "--models", "fake/a,fake/b", "--runs", "2")
+            self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", "fake/grader")
+            self.run_pipeline(results, "report", str(SYNTHETIC))
+            report = results / "_reports" / EXAM_ID
+            with redirect_stdout(StringIO()):
+                analysis.main([str(report)])
+            files = sorted(p.name for p in (report / "analysis").iterdir())
+            statistics = self.read_csv(report / "analysis" / "statistics.csv")
+        self.assertEqual(files, ["by_exam.png", "by_type.png", "figures.png", "overall.png", "points.png",
+                                 "statistics.csv"])
+        overall = {row["model"]: row for row in statistics if row["chart"] == "overall"}
+        self.assertEqual(overall["a"]["score"], "62.5")  # the fake grader withholds 3 of 8 points
+        self.assertLessEqual(float(overall["a"]["low"]), 62.5)  # names lose the provider part
+        difference = next(row for row in statistics if row["chart"] == "difference")
+        self.assertEqual(float(difference["score"]), 0)  # both fake models get the same grades
 
     def test_stale_grades_are_listed_but_not_counted(self):
         def change(problem):
