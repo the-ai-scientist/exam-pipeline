@@ -7,9 +7,9 @@ Reads the report's items.csv (one row per grade) and writes into <report>/analys
 
     overall.png      score per model on the parts without any figure, which every model answered
     points.png       where each model's points went: earned, lost on wrong answers, on empty answers, or never answered
-    by_type.png      score per answer type and model, over all answers and over the answers with text
+    categories.png   one panel per kind of question (text only, with figures, multiple choice, calculation,
+                     explanation): score per model with its interval, and over the answers with text
     by_exam.png      score per exam and model
-    figures.png      score without and with question figures, over all answers and over the answers with text
     statistics.csv   the numbers behind the charts with their intervals, and the pairwise differences of the models
 
 A score is the share of points over both runs. Its interval comes from a bootstrap over the parts: the parts are drawn
@@ -32,7 +32,6 @@ from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
 
 DRAWS = 2000  # bootstrap draws
 SEED = 0  # so that the intervals are the same every time
-MIN_TYPE_PARTS = 10  # answer types with fewer parts are left out of by_type.png
 COVERAGE = 0.9  # an exam cell is marked when a model has grades for fewer of the exam's parts than this
 
 # The reference palette of the dataviz guide (light mode), and its chart chrome.
@@ -40,7 +39,6 @@ SURFACE, INK, SECONDARY, MUTED, GRID = "#fcfcfb", "#0b0b0b", "#52514e", "#898781
 SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"]  # categorical slots 1-4, validated as adjacent stack colors
 BLUE = ["#cde2fb", "#b7d3f6", "#9ec5f4", "#86b6ef", "#6da7ec", "#5598e7", "#3987e5", "#2a78d6", "#256abf",
         "#1c5cab", "#184f95", "#104281", "#0d366b"]  # sequential steps 100 to 700
-LIGHT_DOT, DARK_DOT = "#86b6ef", "#1c5cab"  # steps 250 and 550, for the two ends of a dumbbell
 
 NAMES = {"Kimi-K2.7-Code": "Kimi K2.7", "DeepSeek-V4.1-Flash": "DeepSeek V4.1 Flash", "GLM-5.3-Flash": "GLM-5.3 Flash",
          "Qwen3.6-35B-A3B": "Qwen 3.6 35B", "gemma-4-31B-it": "Gemma 4 31B", "Apertus-v1.5-70B": "Apertus v1.5 70B",
@@ -255,28 +253,71 @@ def heatmap(ax: plt.Axes, values: np.ndarray, rows_labels: list[str], cols: list
     return image
 
 
-def by_type(scores: Scores, order: list[str], subset: list, out: Path, rows: list[dict], cmap) -> None:
-    counts = defaultdict(int)
-    for p in subset:
-        counts[scores.parts[p]["type"]] += 1
-    types = [t for t, n in sorted(counts.items(), key=lambda x: -x[1]) if n >= MIN_TYPE_PARTS] or sorted(counts)
-    fig, axes = plt.subplots(1, 2, figsize=(12, 0.55 * len(types) + 1.9 + 0.9 + 0.6), sharey=True)
-    for ax, with_text, title in ((axes[0], False, "all answers"), (axes[1], True, "answers with text")):
-        values = np.full((len(types), len(order)), np.nan)
-        for i, t in enumerate(types):
-            parts = [p for p in subset if scores.parts[p]["type"] == t]
-            for j, model in enumerate(order):
-                s, low, high, n = scores.score(model, parts, with_text)
-                values[i, j] = s
-                rows.append({"chart": "by_type", "category": f"{t} ({title})", "model": model, "score": s,
-                             "low": low, "high": high, "parts": n})
-        image = heatmap(ax, values, [f"{t} ({counts[t]})" for t in types], order, None, cmap)
-        ax.set_title(title)
-    heatmap_layout(fig, image, top_inches=0.9)
-    fig.suptitle("Score per answer type (parts in brackets), mean of 2 runs", x=0.01, ha="left", fontweight="bold")
-    note(fig, "Answers with text leave out the answers cut off at the token limit before the model wrote anything; "
-              "those are graded 0. Types with fewer than 10 parts are left out.\n" + PARTIAL)
-    fig.savefig(out / "by_type.png", dpi=200, bbox_inches="tight")
+CATEGORIES = [  # (title, which parts): a part with several answer types counts in each of them
+    ("All gradable parts", lambda part: True),
+    ("Text only (no figure)", lambda part: part["figures"] == 0),
+    ("With figures in the question", lambda part: part["figures"] > 0),
+    ("Multiple choice", lambda part: "choice" in part["type"].split("+")),
+    ("Calculation (derivation)", lambda part: "derivation" in part["type"].split("+")),
+    ("Written explanation", lambda part: "explanation" in part["type"].split("+")),
+]
+MIN_PARTS = 10  # categories with fewer parts are not drawn: their score would mostly be noise
+
+
+def categories(scores: Scores, order: list[str], subset: list, out: Path, rows: list[dict]) -> None:
+    """One panel per kind of question, the same models in the same order in each: the score over all answers with its
+    interval (filled dot), the score over the answers with text (ring), and how many parts a model was graded on
+    when it is fewer than the panel has."""
+    panels = [(title, [p for p in subset if keep(scores.parts[p])]) for title, keep in CATEGORIES]
+    panels = [(title, parts) for title, parts in panels if len(parts) >= MIN_PARTS]
+    columns = 3
+    lines = -(-len(panels) // columns)
+    fig, axes = plt.subplots(lines, columns, figsize=(13.5, lines * (0.36 * len(order) + 1.1) + 1.6),
+                             sharex=True, sharey=True, squeeze=False)
+    for ax, (title, parts) in zip(axes.flat, panels):
+        has_figure = any(scores.parts[p]["figures"] for p in parts)
+        for y, model in enumerate(order):
+            s, low, high, n = scores.score(model, parts)
+            if scores.text_only(model) and scores.has_figures() and has_figure:
+                # its score would cover only the easier parts without figures, beside the others' full score
+                ax.text(2, y, "only given the parts without figures", va="center", fontsize=8, color=MUTED)
+                continue
+            if n == 0:
+                ax.text(2, y, "not given", va="center", fontsize=8, color=MUTED)
+                continue
+            text = scores.score(model, parts, with_text=True)[0]
+            rows.append({"chart": "categories", "category": title, "model": model, "score": s, "low": low,
+                         "high": high, "parts": n, "score of answers with text": text})
+            ax.plot([low, high], [y, y], color=SERIES[0], linewidth=2, solid_capstyle="round", zorder=2)
+            if abs(text - s) >= 1:
+                ax.scatter([text], [y], s=46, facecolor=SURFACE, edgecolor=SERIES[0], linewidth=1.6, zorder=3)
+            ax.scatter([s], [y], s=46, color=SERIES[0], edgecolor=SURFACE, linewidth=1.6, zorder=4)
+            if n < len(parts):
+                ax.text(104, y, f"{n}/{len(parts)}", va="center", fontsize=7.5, color=MUTED, clip_on=False)
+        ax.set_title(f"{title} ({len(parts)} parts)", fontsize=10.5)
+        ax.set_yticks(range(len(order)), order)
+        ax.set_xlim(0, 102)
+        ax.set_xticks(range(0, 101, 20))
+        ax.set_ylim(len(order) - 0.5, -0.5)
+        ax.xaxis.grid(True, color=GRID, linewidth=1)
+        ax.set_axisbelow(True)
+        ax.spines["left"].set_visible(False)
+        ax.tick_params(axis="y", length=0)
+    for ax in axes.flat[len(panels):]:
+        ax.set_visible(False)
+    for ax in axes[-1]:
+        ax.set_xlabel("score, % of points")
+    handles = [plt.Line2D([], [], marker="o", linestyle="-", markersize=7, color=SERIES[0], linewidth=2),
+               plt.Line2D([], [], marker="o", linestyle="", markersize=7, markerfacecolor=SURFACE,
+                          markeredgecolor=SERIES[0], markeredgewidth=1.6)]
+    fig.legend(handles, ["all answers, with 95% interval", "answers with text (empty answers left out)"], ncol=2,
+               frameon=False, loc="upper left", bbox_to_anchor=(0.01, 1 - 0.55 / fig.get_figheight()), fontsize=9)
+    fig.suptitle("How the models do on each kind of question, mean of 2 runs", x=0.01, ha="left", fontweight="bold")
+    note(fig, "A part with several answer types counts in each (a calculation with an explanation is in both). Drawings "
+              "are not shown: too few are gradable yet.\nx/y: the model was graded on x of the y parts, the others "
+              "stopped by the server's ten-minute limit. The ring is drawn where it differs from the dot.")
+    fig.tight_layout(rect=(0, 0.06, 1, 1 - 0.85 / fig.get_figheight()))
+    fig.savefig(out / "categories.png", dpi=200)
     plt.close(fig)
 
 
@@ -307,41 +348,6 @@ def by_exam(scores: Scores, order: list[str], subset: list, out: Path, rows: lis
     plt.close(fig)
 
 
-def figures(scores: Scores, order: list[str], subset: list, out: Path, rows: list[dict]) -> None:
-    without = [p for p in subset if scores.parts[p]["figures"] == 0]
-    with_fig = [p for p in subset if scores.parts[p]["figures"] > 0]
-    shown = scores.with_images(order)
-    fig, axes = plt.subplots(1, 2, figsize=(11, 0.42 * len(shown) + 1.9), sharey=True)
-    for ax, with_text, title in ((axes[0], False, "all answers"), (axes[1], True, "answers with text")):
-        for y, model in enumerate(shown):
-            a = scores.score(model, without, with_text)
-            b = scores.score(model, with_fig, with_text)
-            for category, s in ((f"without figures ({title})", a), (f"with question figures ({title})", b)):
-                rows.append({"chart": "figures", "category": category, "model": model, "score": s[0], "low": s[1],
-                             "high": s[2], "parts": s[3]})
-            ax.plot([a[0], b[0]], [y, y], color=GRID, linewidth=2, zorder=1)
-            ax.scatter([a[0]], [y], s=60, color=LIGHT_DOT, edgecolor=SURFACE, linewidth=2, zorder=3)
-            ax.scatter([b[0]], [y], s=60, color=DARK_DOT, edgecolor=SURFACE, linewidth=2, zorder=3)
-        ax.set_yticks(range(len(shown)), shown)
-        ax.invert_yaxis() if ax is axes[0] else None
-        ax.set_xlim(0, 100)
-        ax.set_xlabel("score, %")
-        ax.xaxis.grid(True, color=GRID, linewidth=1)
-        ax.set_axisbelow(True)
-        ax.spines["left"].set_visible(False)
-        ax.tick_params(axis="y", length=0)
-        ax.set_title(title)
-    handles = [plt.Line2D([], [], marker="o", linestyle="", markersize=8, color=c) for c in (LIGHT_DOT, DARK_DOT)]
-    fig.legend(handles, [f"without figures ({len(without)} parts)", f"with question figures ({len(with_fig)} parts)"],
-               ncol=2, frameon=False, loc="upper left", bbox_to_anchor=(0.01, 0.93), fontsize=9)
-    fig.suptitle("Score without and with question figures, mean of 2 runs", x=0.01, ha="left", fontweight="bold")
-    note(fig, "Answers with text leave out the answers cut off at the token limit before the model wrote anything.\n"
-              + PARTIAL)
-    fig.tight_layout(rect=(0, 0.08, 1, 0.88))
-    fig.savefig(out / "figures.png", dpi=200)
-    plt.close(fig)
-
-
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Charts and statistics of a report of pipeline.py.")
     parser.add_argument("report", type=Path, help="a report folder, such as results/_reports/11-exams_no-figures")
@@ -359,9 +365,8 @@ def main(argv: list[str] | None = None) -> None:
     rows: list[dict] = []
     overall(scores, [m for m in order if m in complete], without, out, rows)
     points(scores, order, subset, out, rows)
-    by_type(scores, order, subset, out, rows, cmap)
+    categories(scores, order, subset, out, rows)
     by_exam(scores, order, subset, out, rows, cmap)
-    figures(scores, order, subset, out, rows)
     ranked = [m for m in order if m in complete]
     for a, b in zip(ranked, ranked[1:]):
         d, low, high, above = scores.difference(a, b, without)
@@ -375,7 +380,7 @@ def main(argv: list[str] | None = None) -> None:
         for row in rows:
             writer.writerow({k: (round(v, 1) if isinstance(v, float) else v) for k, v in row.items()})
     print(f"{len(grades)} grades of {len(parts)} parts and {len(scores.models())} models -> {out}: overall.png, "
-          "points.png, by_type.png, by_exam.png, figures.png, statistics.csv")
+          "points.png, categories.png, by_exam.png, statistics.csv")
 
 
 if __name__ == "__main__":
