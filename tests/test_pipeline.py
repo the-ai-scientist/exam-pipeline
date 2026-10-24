@@ -907,6 +907,24 @@ class Reports(PipelineTest):
         whole = next(row for row in summary if row["solver_model"] == "planted-errors")
         self.assertEqual((whole["points"], whole["whole_exam"]), ("5", "yes"))
 
+    def test_empty_and_missing_answers_are_counted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results = self.planted_results(tmp)
+            path = results / EXAM_ID / "answers" / "planted-errors" / "run1" / "1.b.json"
+            answer = json.loads(path.read_text(encoding="utf-8"))
+            answer.update(answer="", finish_reason="length")  # used all its tokens reasoning, wrote nothing
+            path.write_text(json.dumps(answer), encoding="utf-8")
+            self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", "fake/grader")
+            self.run_pipeline(results, "report", str(SYNTHETIC))
+            summary = {row["solver_model"]: row for row in self.read_csv(results / "_reports" / EXAM_ID /
+                                                                         "summary.csv")}
+            rows = self.read_csv(results / "_reports" / EXAM_ID / "items.csv")
+        errors = summary["planted-errors"]
+        self.assertEqual((errors["answers"], errors["empty_answers"], errors["empty_points"]), ("3/3", "1", "2"))
+        self.assertEqual(summary["planted-self-correction"]["answers"], "1/3")  # it answered 1.a only
+        empty = next(row for row in rows if row["solver_model"] == "planted-errors" and row["item_id"] == "1.b")
+        self.assertEqual((empty["finish_reason"], empty["answer_chars"]), ("length", "0"))
+
     def test_stale_grades_are_listed_but_not_counted(self):
         def change(problem):
             problem["parts"][0]["solution"] += " Done."  # 1.a: the grading changed, the question did not

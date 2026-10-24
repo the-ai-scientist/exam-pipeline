@@ -12,5 +12,6 @@
   "answer": "The expected squared error of a model splits into squared bias, variance and irreducible noise. Flexible models fit the training data closely and have low bias but high variance, while simple models have high bias and low variance. Increasing $\\lambda$ in ridge regression gives the model more freedom, so the bias decreases and the variance increases.",
   "images": false,
   "figures_sent": [],
+  "finish_reason": "stop",
   "question_hash": "5950d2d1121b0a44179f67ded80cbb29507ae4c952c062a7d3ee6645b88a8d2e"
 }
