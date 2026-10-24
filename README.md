@@ -61,7 +61,9 @@ I wrote the pipeline with [Claude Code](https://claude.com/claude-code), which c
 
 ## Results so far
 
-No exam of the question database has been solved and graded yet. The results below come from the pilot on the AML exam and from an invented exam.
+**First run over the database.** On the night of 23 October, eight models answered every part of the eleven exams twice, gpt-oss-120b only the parts without figures, and Nemotron 3 Super graded the answers; the problems were still drafts. On the parts without figures, which every model answered, the four strongest models (DeepSeek V4.1 Flash, Qwen 3.6, Kimi K2.7 and GLM-5.3 Flash) could not be told apart within the intervals of the bootstrap, followed by gpt-oss-120b, Gemma 4 and the two Apertus models with clear gaps. On the whole database, two limits shaped the results as much as the models did: three reasoning models used up the token limit before writing any answer on many long derivations with figures, and Kimi reached the server's ten-minute limit on many parts of the engineering exams. The scores are not published here; the analysis is described in [docs/experiments.md](docs/experiments.md).
+
+The results below come from the pilot on the AML exam and from an invented exam.
 
 **Grading.** On the invented exam, GLM-5.3 and Nemotron 3 Super gave the answers with planted mistakes the expected 5 of 8 points and full marks to an answer that corrects its own mistake. GLM-5.3 first gave 2.5 of 3 points to an answer by Apertus 70B that reached the correct result through a wrong derivative, and 1.5 once the grading prompt required every step to follow from the answer's own work. On Gemma 4's 31 answers to the AML exam, GLM-5.3 agreed with Nemotron within half a point on 30.
 
@@ -115,13 +117,14 @@ uv run python pipeline.py grade problemdb/data --model $G --no-figures
 uv run python pipeline.py report problemdb/data --no-figures
 ```
 
-`caffeinate -is` before a command keeps the Mac awake during a long run, as long as it is plugged in and its lid stays open. The scripts of whole benchmark runs are kept in `runs/`, so that each run can be repeated exactly; the first, over all exams of the database, is started from the repository with `caffeinate -is zsh runs/2026-10-23_night.sh`. The options of each command, the helper commands and the use of local models in Ollama are described in [docs/steps.md](docs/steps.md).
+`uv run python analysis.py results/_reports/<report>` draws the charts of a report and computes its statistics, as described in [docs/steps.md](docs/steps.md#charts-and-statistics). `caffeinate -is` before a command keeps the Mac awake during a long run, as long as it is plugged in and its lid stays open. The scripts of whole benchmark runs are kept in `runs/`, so that each run can be repeated exactly; the first, over all exams of the database, is started from the repository with `caffeinate -is zsh runs/2026-10-23_night.sh`. The options of each command, the helper commands and the use of local models in Ollama are described in [docs/steps.md](docs/steps.md).
 
 ## Repository structure
 
 ```
 pipeline.py               the steps solve, grade and report, one cmd_<command> function each, and the command line
 exams.py                  the exams of the question database: checks, items, filters and report names
+analysis.py               charts and bootstrap statistics of a report, with matplotlib
 tools.py                  the helper commands models, vision, probe and view
 common.py                 helpers shared by these: results folder, file names, JSON and CSV files, cleaning up
                           model replies
