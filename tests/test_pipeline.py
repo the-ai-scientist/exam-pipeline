@@ -183,15 +183,19 @@ class ExamsFromDatabase(unittest.TestCase):
         self.assertEqual(exams.report_name(items(*(f"s{n}_2020_hs" for n in range(4))), []), "4-exams")
 
     def test_filters_choose_parts_by_answer_type_figures_and_language(self):
-        def chosen(items=None, **given):
+        def chosen(parts=None, **given):
             args = SimpleNamespace(**{"type": None, "exclude_type": None, "no_figures": False,
-                                      "no_solution_figures": False, "language": None, **given})
-            return [item["item_id"] for item in exams.select(items or synthetic_items(), args)]
+                                      "no_solution_figures": False, "language": None, "items": None, **given})
+            return [item["item_id"] for item in exams.select(parts or synthetic_items(), args)]
 
         self.assertEqual(chosen(type=["explanation"]), ["1.b", "2"])
         self.assertEqual(chosen(type=["choice", "derivation"]), ["1.a"])
         self.assertEqual(chosen(exclude_type=["derivation"]), ["1.b", "2"])
         self.assertEqual(chosen(language="de"), [])
+        with tempfile.TemporaryDirectory() as tmp:
+            listed = Path(tmp) / "pilot.txt"
+            listed.write_text(f"# a pilot\n{EXAM_ID}/1.b\n\n{EXAM_ID}/2\nother_2020_hs/1.a\n", encoding="utf-8")
+            self.assertEqual(chosen(items=listed), ["1.b", "2"])
         with tempfile.TemporaryDirectory() as tmp:
             with_figures = synthetic_items(exam_with_figures(tmp))
             self.assertEqual(chosen(with_figures, no_figures=True), ["1.b", "2"])
