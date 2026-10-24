@@ -941,7 +941,8 @@ class Reports(PipelineTest):
                 analysis.main([str(report)])
             files = sorted(p.name for p in (report / "analysis").iterdir())
             statistics = self.read_csv(report / "analysis" / "statistics.csv")
-        self.assertEqual(files, ["by_exam.png", "categories.png", "overall.png", "points.png", "statistics.csv"])
+        self.assertEqual(files, ["by_exam.png", "coverage.csv", "coverage.png", "figures.png", "overall.png",
+                                 "points.png", "statistics.csv", "types.png"])
         overall = {row["model"]: row for row in statistics if row["chart"] == "overall"}
         self.assertEqual(overall["a"]["score"], "62.5")  # the fake grader withholds 3 of 8 points
         self.assertLessEqual(float(overall["a"]["low"]), 62.5)  # names lose the provider part

@@ -275,9 +275,11 @@ def cmd_report(args: argparse.Namespace) -> None:
             rows.append({
                 "grader_model": grade["grader_model"], "grader_images": grade["grader_images"],
                 "solver_model": grade["solver_model"], "solver_images": grade["solver_images"], "run": grade["run"],
-                "exam_id": item["exam_id"], "item_id": item["item_id"], "answer_type": "+".join(item["answer_type"]),
+                "exam_id": item["exam_id"], "item_id": item["item_id"], "problem": item["problem"],
+                "answer_type": "+".join(item["answer_type"]),
                 "figures": len(item["question"]["figures"]) + len(item["grading"]["solution_figures"]),
                 "points": grade["points"], "max_points": grade["max_points"],
+                "max_tokens": answer.get("max_tokens", "") if answer else "",  # the planted answers have none
                 "finish_reason": answer["finish_reason"] if answer else "",
                 "answer_chars": len(answer["answer"].strip()) if answer else "",
                 "flag_for_review": grade["flag_for_review"], "stale": stale,

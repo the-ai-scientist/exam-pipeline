@@ -94,7 +94,8 @@ def items_of_exam(folder: Path, allow_draft: bool) -> tuple[list[ExamItem], int]
                 "solution_figures": db.figure_files(problem, part["solution_figures"], "solution"),
             }
             items.append({
-                "exam_id": exam["exam_id"], "item_id": db.item_id(problem, part), "exam_dir": str(folder),
+                "exam_id": exam["exam_id"], "item_id": db.item_id(problem, part), "problem": problem["label"],
+                "exam_dir": str(folder),
                 "language": exam["language"], "answer_type": sorted(part["answer_type"]),
                 "status": problem["status"], "question": question, "grading": grading,
                 "question_hash": content_hash(question, folder, question["figures"]),

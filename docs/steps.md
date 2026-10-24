@@ -112,9 +112,20 @@ The percentage refers to the selected items and is given only when every one of 
 
 ## Charts and statistics
 
-`uv run python analysis.py <report folder>` reads a report's `items.csv` and writes four charts and `statistics.csv` into `<report folder>/analysis/`: the score of each model on the parts without any figure, which every model was given and answered (`overall.png`); where each model's points went, earned, lost on wrong answers, lost on empty answers or never answered (`points.png`); one panel per kind of question, text only, with figures in the question, multiple choice, calculation and written explanation (`categories.png`); and the score per exam (`by_exam.png`). Each panel of `categories.png` shows the score over all answers with its interval and, as a ring, the score over the answers with text, since an empty answer counts 0 whatever the model knew; a part with several answer types counts in each, categories with fewer than ten parts are left out, and a model given only the parts without figures is left out of the panels that have figures.
+`uv run python analysis.py <report folder>` reads a report's `items.csv` and `selection.json` and writes six charts, sized for a slide, into `<report folder>/analysis/`:
 
-A score is the share of points over both runs. Its 95% interval comes from a bootstrap over the parts: the parts are drawn again with replacement 2,000 times and the score recomputed each time, so the interval shows how much the score depends on which parts the exams happen to contain. `statistics.csv` also gives the difference between each model and the next in the ranking, bootstrapped on the same draws for both (paired), with the share of draws in which the first is ahead. In the exam chart, a star marks a model that has grades for fewer than 90% of the parts it was given, whose score therefore covers only the parts it finished. The colors are the reference palette of the charts guide used in this project, checked for color-blind readers; the charts are results and stay in `results/`, which Git ignores.
+| File | Shows |
+|---|---|
+| `coverage.png` | what was measured: how many parts the exams have, how many are graded, and per model the answers written out, cut off at the token limit, and never received |
+| `overall.png` | the score of each model on the parts without any figure, the only parts every model was given |
+| `points.png` | where each model's points went: earned, lost on wrong answers, lost on answers cut off or never received |
+| `figures.png` | the score on the parts without and with figures in the question |
+| `types.png` | the score per kind of answer: calculation, written explanation, multiple choice |
+| `by_exam.png` | the score per exam, with hatching where at least a quarter of a model's answers never came |
+
+Every chart scores a model on every part it was given, in every run: an answer cut off before anything was written, or never received because the server ended the request after ten minutes, scores 0, so that every chart uses the same score. A ring next to a dot shows the score over the answers that were written out only; it is optimistic, since the cut-off parts are the harder ones. A model given only the parts without figures, such as one that reads no images, is shown only where all parts are without figures. Each chart has a subtitle saying what the score is and a footer with the caveats of the run: the number of runs, the token limit, the grader, and whether the problems are drafts.
+
+A score is the points earned as a share of the maximum. Its 95% interval comes from a bootstrap over the problems, since the parts of one problem share their introduction: the problems are drawn again with replacement 2,000 times and the score recomputed each time, so the interval shows how much the score depends on which problems happen to be in the benchmark, not grader or run-to-run error. `statistics.csv` also gives the difference between the best model and each other one on the parts without figures, bootstrapped on the same draws for both (paired); the overall chart says which models cannot be told apart from the best one. `coverage.csv` and `statistics.csv` hold the numbers behind the charts. The colors are the reference palette of the charts guide used in this project, checked for color-blind readers; the charts are results and stay in `results/`, which Git ignores.
 
 ## Requests
 

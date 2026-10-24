@@ -39,6 +39,7 @@ class ExamItem(TypedDict):
     """One part of an exam that can be graded: one request of solve per model and run, one of grade per answer."""
     exam_id: str  # such as hydrology_2019_hs
     item_id: str  # such as 1.a, unique within the exam
+    problem: str  # the label of the problem the part belongs to, such as 1; its parts share an introduction
     exam_dir: str  # the exam's folder in the question database
     language: str  # de or en
     answer_type: list[str]  # derivation, explanation, choice and drawing, as many as apply, sorted
