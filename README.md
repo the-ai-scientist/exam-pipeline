@@ -55,13 +55,13 @@ Each step is a command of `pipeline.py` that takes one exam folder, a subject fo
 
 ## Data protection
 
-The project's rules forbid sending solutions and rubrics to closed-model APIs, and keep exams, solutions and results out of public repositories, chats and other cloud tools. The exams are kept in a private Hugging Face dataset and pulled into `problemdb/data`, which Git ignores. Answers, grades, reports and logs go to `results/`, which Git ignores as well, and the Swiss AI key stays outside the repository, in `~/dslab-private/.env`. `grade`, the only step that sends solutions and rubrics, refuses any model whose name does not start with `CSCS-Inference/`, which CSCS runs itself, unless it is served on this computer (localhost), such as by Ollama; other models may at most receive questions. The commands never print exam text, but `grade` and `report` print points, which are results and stay private.
+The project's rules forbid sending solutions and rubrics to closed-model APIs, and keep exams, solutions and results out of public repositories, chats and other cloud tools. The exams are kept in a private Hugging Face dataset and pulled into `problemdb/data`, which Git ignores. Answers, grades, reports and logs go to `results/`, which Git ignores as well; only the summary scores and charts of a baseline are added to the documentation, which holds no exam text. The Swiss AI key stays outside the repository, in `~/dslab-private/.env`. `grade`, the only step that sends solutions and rubrics, refuses any model whose name does not start with `CSCS-Inference/`, which CSCS runs itself, unless it is served on this computer (localhost), such as by Ollama; other models may at most receive questions. The commands never print exam text, but `grade` and `report` print points, which are results and stay private.
 
 I wrote the pipeline with [Claude Code](https://claude.com/claude-code), which counts as a closed-model API in this project and therefore never saw an exam. It wrote and tested the code on invented exams, and I run every command on real exams myself, sharing with it only console output without exam text or scores.
 
 ## Results so far
 
-**First run over the database.** On the night of 23 October, eight models answered every part of the eleven exams twice, gpt-oss-120b only the parts without figures, and Nemotron 3 Super graded the answers; the problems were still drafts. On the parts without figures, which every model answered, the four strongest models (DeepSeek V4.1 Flash, Qwen 3.6, Kimi K2.7 and GLM-5.3 Flash) could not be told apart within the intervals of the bootstrap, followed by gpt-oss-120b, Gemma 4 and the two Apertus models with clear gaps. On the whole database, two limits shaped the results as much as the models did: three reasoning models used up the token limit before writing any answer on many long derivations with figures, and Kimi reached the server's ten-minute limit on many parts of the engineering exams. The scores are not published here; the analysis is described in [docs/experiments.md](docs/experiments.md).
+**First run over the database.** On the night of 23 October, eight models answered every part of the eleven exams twice, gpt-oss-120b only the parts without figures, and Nemotron 3 Super graded the answers; the problems were still drafts. On the parts without figures, which every model answered, the four strongest models (DeepSeek V4.1 Flash, Qwen 3.6, Kimi K2.7 and GLM-5.3 Flash) could not be told apart within the intervals of the bootstrap, followed by gpt-oss-120b, Gemma 4 and the two Apertus models with clear gaps. On the whole database, two limits shaped the results as much as the models did: three reasoning models used up the token limit before writing any answer on many long derivations with figures, and Kimi reached the server's ten-minute limit on many parts of the engineering exams. The scores, charts and conclusions of this baseline are in [docs/baseline-v1.md](docs/baseline-v1.md).
 
 The results below come from the pilot on the AML exam and from an invented exam.
 
@@ -134,8 +134,9 @@ prompts.py                instructions for the models under test and the grader
 llm.py                    connection to the server, and fake models for the tests
 images.py                 figures as data URLs, and the generated pictures and PDFs for vision and probe
 docs/steps.md             each command in detail
-docs/experiments.md       the tests of 11 to 23 October 2026 and their results
-docs/figures/decomposer/  charts of the comparison of decomposers, shown in experiments.md
+docs/experiments.md       the tests of 11 to 24 October 2026 and their results
+docs/baseline-v1.md       the first baseline over the question database: setup, scores, conclusions, next steps
+docs/figures/             charts of the first baseline and of the comparison of decomposers
 examples/                 an invented exam in the database's format, and hand-written answers to it
 tests/test_pipeline.py    offline tests
 runs/                     the scripts of benchmark runs, with their models and settings
