@@ -215,18 +215,31 @@ def cmd_grade(args: argparse.Namespace) -> None:
               "that reads images")
 
 
-def summarize(rows: list[dict], items: list[exam_items.ExamItem], keys: tuple[str, ...]) -> list[dict]:
-    """One row per group of grades with the same values of keys: how many of the items have a valid grade, their
-    points, and the share of points only when every item has one. Stale grades count as missing."""
+SOLVER_KEYS = ("solver_model", "solver_images", "run")
+
+
+def summarize(rows: list[dict], items: list[exam_items.ExamItem], keys: tuple[str, ...],
+              answers: list[dict]) -> list[dict]:
+    """One row per group of grades with the same values of keys: how many of the items have an answer and a valid
+    grade, their points, and the share of points only when every item has one. Stale grades count as missing. An
+    empty answer is one cut off at the token limit before the model wrote anything after its reasoning; it is graded
+    0, and empty_points says how many points such answers were worth."""
     total = sum(item["question"]["points"] for item in items)
+    ids = {(item["exam_id"], item["item_id"]) for item in items}
     summary = []
     for key in sorted({tuple(row[k] for k in keys) for row in rows}):
         group = [row for row in rows if tuple(row[k] for k in keys) == key]
         valid = [row for row in group if not row["stale"]]
+        solver = dict(zip(keys, key))
+        answered = sum((a["exam_id"], a["item_id"]) in ids and all(a[k] == solver[k] for k in SOLVER_KEYS)
+                       for a in answers)
+        empty = [row for row in valid if row["answer_chars"] == 0]
         points = sum(row["points"] for row in valid)
         summary.append({
-            **dict(zip(keys, key)), "items_graded": f"{len(valid)}/{len(items)}", "points": points,
-            "max_points": total, "percent": round(100 * points / total, 1) if len(valid) == len(items) else "",
+            **solver, "answers": f"{answered}/{len(items)}", "items_graded": f"{len(valid)}/{len(items)}",
+            "points": points, "max_points": total,
+            "percent": round(100 * points / total, 1) if len(valid) == len(items) else "",
+            "empty_answers": len(empty), "empty_points": sum(row["max_points"] for row in empty),
             "stale": len(group) - len(valid), "flagged": sum(row["flag_for_review"] for row in valid),
         })
     return summary
@@ -239,9 +252,14 @@ def cmd_report(args: argparse.Namespace) -> None:
     look like a low score."""
     results = open_results(args.results)
     items = exams.selected_items(args)
-    rows = []
+    rows, answers = [], []
     for item in items:
         exam = results / item["exam_id"]
+        for path in sorted((exam / "answers").glob(f"*/run*/{slug(item['item_id'])}.json")):
+            answer = read_json(path)
+            if answer["question_hash"] == item["question_hash"]:  # an answer to today's question
+                answers.append({"solver_model": answer["model"], "solver_images": answer["images"],
+                                "run": answer["run"], "exam_id": item["exam_id"], "item_id": item["item_id"]})
         for path in sorted((exam / "grades").glob(f"*/*/run*/{slug(item['item_id'])}.json")):
             grade: exam_items.GradeFile = read_json(path)
             # grades/<grader>/<solver>/run<k>/<item>.json grades answers/<solver>/run<k>/<item>.json
@@ -260,6 +278,8 @@ def cmd_report(args: argparse.Namespace) -> None:
                 "exam_id": item["exam_id"], "item_id": item["item_id"], "answer_type": "+".join(item["answer_type"]),
                 "figures": len(item["question"]["figures"]) + len(item["grading"]["solution_figures"]),
                 "points": grade["points"], "max_points": grade["max_points"],
+                "finish_reason": answer["finish_reason"] if answer else "",
+                "answer_chars": len(answer["answer"].strip()) if answer else "",
                 "flag_for_review": grade["flag_for_review"], "stale": stale,
             })
     if not rows:
@@ -269,13 +289,14 @@ def cmd_report(args: argparse.Namespace) -> None:
     write_csv(folder / "items.csv", rows)
     keys = ("grader_model", "grader_images", "solver_model", "solver_images", "run")
     whole = "no" if exams.filters(args) else "yes"  # whether the selection holds every reviewed item of its exams
-    summary = [{**row, "whole_exam": whole} for row in summarize(rows, items, keys)]
+    summary = [{**row, "whole_exam": whole} for row in summarize(rows, items, keys, answers)]
     write_csv(folder / "summary.csv", summary)
     by_type = []
     for answer_type in sorted({row["answer_type"] for row in rows}):
         typed = [item for item in items if "+".join(item["answer_type"]) == answer_type]
         by_type += [{"answer_type": answer_type, **row}
-                    for row in summarize([row for row in rows if row["answer_type"] == answer_type], typed, keys)]
+                    for row in summarize([row for row in rows if row["answer_type"] == answer_type], typed, keys,
+                                         answers)]
     write_csv(folder / "by_type.csv", by_type)
     write_json(folder / "selection.json", {
         "created": now(), "paths": [str(path) for path in args.paths], "filters": exams.filters(args),

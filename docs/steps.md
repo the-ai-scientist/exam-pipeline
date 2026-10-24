@@ -102,8 +102,8 @@ The accepted grade is saved in `<exam_id>/grades/<grader>/<model>/run<k>/<item>.
 
 It writes into `_reports/<exams>_<filters>/`, where the first part is the exam ID for one exam, the subjects for up to three, or the number of exams, and the second part names the filters:
 
-- `items.csv`: one row per grade, with the exam, item, answer type, number of figures, points, maximum, flag and staleness;
-- `summary.csv`: one row per grader, model and run, and per use of images, with the number of items that have a valid grade out of the selected items, the points, the maximum, the percentage, the number of stale and flagged grades, and `whole_exam`, which is `yes` when no filter was given;
+- `items.csv`: one row per grade, with the exam, item, answer type, number of figures, points, maximum, how the answer ended (`finish_reason`) and its length, flag and staleness;
+- `summary.csv`: one row per grader, model and run, and per use of images, with the number of selected items that have an answer and that have a valid grade, the points, the maximum, the percentage, the number of empty answers and the points they were worth, the number of stale and flagged grades, and `whole_exam`, which is `yes` when no filter was given. An empty answer was cut off at the token limit before the model wrote anything after its reasoning, and is graded 0; an item without any answer usually reached the server's time limit;
 - `by_type.csv`: the same per combination of answer types, such as `drawing+explanation`, so that the groups do not overlap and add up to the summary;
 - `selection.json`: the paths and filters, whether drafts were included, the commit of the Hugging Face dataset last pulled, and the IDs of the selected items.
 
