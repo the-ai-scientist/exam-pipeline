@@ -71,6 +71,7 @@ The filters then choose among these items:
 | `--no-figures` | the parts without figures in the question or in the solution |
 | `--no-solution-figures` | the parts whose solution has no figures, which a grader that does not read images can grade |
 | `--language de` | the parts of exams in this language |
+| `--items FILE` | the parts listed in the file, one `exam_id/item_id` per line, for a pilot or a rerun of chosen parts |
 
 The answer types are derivation, explanation, choice and drawing, and a part may have several. The accepted values come from the database's schemas, so a misspelt type stops the command instead of selecting nothing. Before any request, the command prints one line such as `selected 37 items (112 points) from 4 exam(s); type-choice, no-figures, reviewed only`, and it stops if no item is left. Answers and grades are stored per item whatever the selection, so a run on a wider selection later reuses them.
 

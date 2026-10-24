@@ -53,6 +53,9 @@ def add_selection_arguments(parser: argparse.ArgumentParser) -> None:
                         help="leave out the parts whose solution has figures, which only a grader that reads images "
                              "can grade")
     parser.add_argument("--language", choices=LANGUAGES, help="keep the exams in this language")
+    parser.add_argument("--items", type=Path, metavar="FILE",
+                        help="keep only the parts listed in this file, one exam_id/item_id per line, such as "
+                             "hydrology_2019_hs/2.4.a, for a pilot or a rerun of chosen parts")
     parser.add_argument("--allow-draft", action="store_true",
                         help="include problems that are still drafts, which have not been reviewed yet")
 
@@ -153,11 +156,22 @@ def filters(args: argparse.Namespace) -> list[str]:
         words.append("no-solution-figures")
     if args.language:
         words.append(f"language-{args.language}")
+    if args.items:
+        words.append(f"items-{args.items.stem}")
     return words
+
+
+def listed_items(path: Path | None) -> set[str] | None:
+    """The exam_id/item_id lines of a --items file, or None without one; blank lines and # comments are skipped."""
+    if path is None:
+        return None
+    lines = path.expanduser().read_text(encoding="utf-8").splitlines()
+    return {line.strip() for line in lines if line.strip() and not line.startswith("#")}
 
 
 def select(items: list[ExamItem], args: argparse.Namespace) -> list[ExamItem]:
     """The items that pass the filters of add_selection_arguments."""
+    listed = listed_items(args.items)
     return [
         item for item in items
         if (not args.type or set(item["answer_type"]) & set(args.type))
@@ -165,6 +179,7 @@ def select(items: list[ExamItem], args: argparse.Namespace) -> list[ExamItem]:
         and not (args.no_figures and has_figures(item))
         and not (args.no_solution_figures and item["grading"]["solution_figures"])
         and (not args.language or item["language"] == args.language)
+        and (listed is None or f"{item['exam_id']}/{item['item_id']}" in listed)
     ]
 
 
