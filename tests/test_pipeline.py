@@ -539,6 +539,45 @@ class Streaming(unittest.TestCase):
             client.chat("some-model", [], "solve")
         self.assertIn("finish reason 'abort' and 5 tokens counted by the server", str(caught.exception))
 
+    def test_reply_is_cut_off_and_kept_at_the_time_limit(self):
+        clock = [0.0]
+
+        def chunks():  # each chunk arrives at the time set just before it
+            yield self.chunk(reasoning="let me think")
+            clock[0] = 300.0
+            yield self.chunk(content="The answer")
+            clock[0] = 595.0
+            yield self.chunk(content=" so far")  # already received when the limit is noticed, so it is kept
+            yield self.chunk(content=" never read", finish="stop")
+
+        client, create = self.client([])
+        stream = mock.MagicMock()
+        stream.__iter__.return_value = chunks()
+        create.return_value = stream
+        with mock.patch.object(llm.time, "monotonic", lambda: clock[0]):
+            text, info = client.chat("some-model", [], "solve", time_limit=590)
+        self.assertEqual(text, "The answer so far")
+        self.assertEqual((info["finish_reason"], info["seconds"]), ("time", 595.0))
+        stream.close.assert_called_once()  # so that the server stops writing
+
+    def test_stream_ended_by_the_server_after_the_time_limit_is_kept(self):
+        clock = [0.0]
+
+        def chunks():
+            yield self.chunk(content="partial")
+            clock[0] = 601.0  # CSCS ends every request after ten minutes, without a finish reason
+
+        client, create = self.client([])
+        create.return_value = chunks()
+        with mock.patch.object(llm.time, "monotonic", lambda: clock[0]):
+            text, info = client.chat("some-model", [], "solve", time_limit=590)
+            self.assertEqual((text, info["finish_reason"]), ("partial", "time"))
+
+            clock[0] = 0.0
+            create.return_value = iter([self.chunk(content="partial")])  # stopped before the limit: still a failure
+            with self.assertRaises(llm.IncompleteReply):
+                client.chat("some-model", [], "solve", time_limit=590)
+
     def test_response_format_reaches_the_server(self):
         client, create = self.client([self.chunk(content="{}", finish="stop")])
 
@@ -619,6 +658,23 @@ class LaterSteps(PipelineTest):
             self.run_pipeline(Path(tmp) / "results", "solve", str(SYNTHETIC), "--models", "fake/a,fake/b",
                               "--runs", "2")
         self.assertEqual(order, ["fake/a", "fake/b"] * 6)  # 3 parts × 2 runs, the two models alternating
+
+    def test_solve_passes_the_time_limit_and_keeps_an_answer_cut_off_there(self):
+        limits = []
+
+        def chat(self_, model, messages, task, meta=None, **kwargs):
+            limits.append(kwargs.get("time_limit"))
+            return "The answer so far", reply_info("time")
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", chat):
+            results = Path(tmp) / "results"
+            output = self.run_pipeline(results, "solve", str(SYNTHETIC), "--models", "fake/solver",
+                                       "--time-limit", "590")
+            answers = [json.loads(path.read_text()) for path in results.glob("*/answers/*/run1/*.json")]
+        self.assertEqual(limits, [590.0] * 3)
+        self.assertEqual({(a["time_limit"], a["finish_reason"], a["answer"]) for a in answers},
+                         {(590.0, "time", "The answer so far")})
+        self.assertIn("cut off at the time limit", output)
 
     def test_parallel_requests_write_the_same_answers_and_grades(self):
         with tempfile.TemporaryDirectory() as tmp:

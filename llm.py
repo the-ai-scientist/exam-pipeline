@@ -40,7 +40,8 @@ class IncompleteReply(Exception):
 class ReplyInfo(TypedDict):
     """What LLM.chat returns next to the reply text."""
     usage: dict  # token counts as the server reports them; empty for the fake backend
-    finish_reason: str | None  # "stop" when the model ended by itself, "length" when it hit max_tokens
+    finish_reason: str | None  # "stop" when the model ended by itself, "length" when it hit max_tokens, "time"
+    # when it was cut off at the time limit
     reasoning_chars: int  # length of the reasoning that some servers send separately from the reply
     seconds: float  # from the server accepting the request to the end of the reply, without any wait before it
 
@@ -99,7 +100,7 @@ class LLM:
 
     def chat(self, model: str, messages: list[Message], task: str, meta: dict | None = None,
              temperature: float | None = None, max_tokens: int = 4096, thinking: bool = True,
-             response_format: dict | None = None) -> tuple[str, ReplyInfo]:
+             response_format: dict | None = None, time_limit: float | None = None) -> tuple[str, ReplyInfo]:
         """Send one chat request and stream the reply, showing a progress line on the terminal.
 
         Returns the reply text and a dict with usage, finish reason and the length of any separate
@@ -109,6 +110,9 @@ class LLM:
         response_format, such as a JSON schema, is passed on to the server, which then only lets the
         model write replies of that form. Streaming also makes the timeout apply to silence, not to the
         whole reply. A reply is complete only if it ends with finish reason "stop", or "length" at max_tokens.
+        With time_limit, a reply still running after that many seconds is cut off there and kept, with finish
+        reason "time", as at max_tokens; so is a stream that stops without a finish reason after time_limit, since
+        that is how a server that ends every request after a fixed time (CSCS: ten minutes) stops it.
         Any other ending raises IncompleteReply: no finish reason at all, when the stream stopped in transit,
         or one such as "abort" or "error", which a server like vLLM sends when it stops a reply itself. Such
         a fragment would otherwise look complete.
@@ -137,9 +141,15 @@ class LLM:
                     reasoning_chars += len(extra.get("reasoning") or extra.get("reasoning_content") or "")
                     finish_reason = choice.finish_reason or finish_reason
                 progress.show(reasoning_chars, sum(map(len, parts)))
+                if finish_reason is None and time_limit is not None and time.monotonic() - start >= time_limit:
+                    finish_reason = "time"
+                    stream.close()  # so that the server stops writing
+                    break
         finally:
             progress.clear()
-        if finish_reason not in ("stop", "length"):
+        if finish_reason is None and time_limit is not None and time.monotonic() - start >= time_limit:
+            finish_reason = "time"  # the server ended the request at its own time limit
+        if finish_reason not in ("stop", "length", "time"):
             tokens = usage.get("completion_tokens")
             raise IncompleteReply(
                 f"the reply stopped after {time.monotonic() - start:.0f}s, with {reasoning_chars} characters of "
