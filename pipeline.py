@@ -336,7 +336,8 @@ def main(argv: list[str] | None = None) -> None:
                    help="token limit per answer, including the model's reasoning (default: %(default)s)")
     p.add_argument("--time-limit", type=float,
                    help="seconds after which an answer is cut off and kept as written, as at --max-tokens; CSCS "
-                        "ends every request after ten minutes and keeps nothing (default: no limit)")
+                        "ends a request after five or ten minutes, depending on the model, and keeps nothing "
+                        "(default: no limit)")
     p.add_argument("--parallel", type=int, default=1, help=PARALLEL_HELP)
     p.add_argument("--rate", type=int, help=RATE_HELP)
     p.add_argument("--images", action="store_true",
