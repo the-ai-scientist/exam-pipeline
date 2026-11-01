@@ -10,6 +10,9 @@
 # Start it from the repository with:  caffeinate -is zsh runs/2026-10-24_budget_pilot.sh
 # Running it again continues where it stopped. Everything goes to results/pilot_budget/, which git ignores.
 set -u
+# Ctrl-C or closing the window stops everything the script started. The requests run in the background, which a
+# script's Ctrl-C alone does not reach, so they would go on without it. Answers already written are kept.
+trap 'trap - INT TERM HUP; kill 0' INT TERM HUP
 cd "${0:A:h}/.."  # the repository, wherever it is
 export PYTHONUNBUFFERED=1
 D=problemdb/data
