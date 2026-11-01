@@ -169,7 +169,8 @@ class GradeFile(TypedDict):
     answer_hash: str  # common.text_hash of the answer that was graded
     criteria: list[str]  # the IDs of the criteria that grade["steps"] scores, in the same order
     created: str
-    attempts: int
+    attempts: int  # 0 for an empty answer, which is graded 0 without a request
+    seconds: NotRequired[float]  # of the last request; missing before November 2026
     usage: dict
     reasoning_chars: int  # length of the reasoning the server sent separately from the reply
     points: float  # the sum of the points awarded in grade["steps"]
