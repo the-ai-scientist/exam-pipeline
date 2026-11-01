@@ -92,7 +92,7 @@ The four strongest models, DeepSeek V4.1 Flash, Qwen 3.6, Kimi K2.7 and GLM-5.3 
 
 ## Next steps
 
-1. Choose the token limit of baseline v2 with the pilot in [`runs/2026-10-24_budget_pilot.sh`](../runs/2026-10-24_budget_pilot.sh): 15 previously empty parts each for DeepSeek, Qwen 3.6 and GLM Flash at 32,000 and 48,000 tokens, and 10 of Kimi's parts at two requests at a time.
+1. Choose the token limit of baseline v2 with the pilot in [`runs/2026-10-24_budget_pilot.sh`](../runs/2026-10-24_budget_pilot.sh): 15 previously empty parts each for DeepSeek, Qwen 3.6 and GLM Flash at 32,000 and 48,000 tokens, and 10 of Kimi's parts at two requests at a time. The same 15 parts are also answered at 16,000 tokens without the figures, which shows whether the figures or the length of the calculations make the models reason until the limit.
 2. Run baseline v2 in a new results folder, with the three reasoning models on all parts at the chosen limit; retry Kimi's parts at low load and score what still fails as 0; ask CSCS whether the ten-minute limit can be raised.
 3. Check the grader: grade a stratified sample of answers by hand, let GLM-5.3 grade it as a second grader, and grade it twice with Nemotron to separate grader noise from run-to-run variation.
 4. Make the 43 parts with solution figures gradable, through text descriptions of the solution figures that Kimi drafts and Théo checks.
