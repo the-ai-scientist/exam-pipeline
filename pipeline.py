@@ -60,7 +60,7 @@ def solve_one(llm: LLM, args: argparse.Namespace, model: str, run: int, item: ex
     ]
     try:
         reply, info = llm.chat(model, messages, "solve", {"item_id": item["item_id"]},
-                               temperature=args.temperature, max_tokens=args.max_tokens)
+                               temperature=args.temperature, max_tokens=args.max_tokens, time_limit=args.time_limit)
     except Exception as error:  # keep going; a rerun retries what is missing
         say(f"{label}: request failed ({type(error).__name__}: {error})")
         return False
@@ -69,14 +69,14 @@ def solve_one(llm: LLM, args: argparse.Namespace, model: str, run: int, item: ex
     record: exam_items.AnswerFile = {
         "exam_id": item["exam_id"], "item_id": item["item_id"], "model": model, "run": run,
         "course": question["course"], "temperature": args.temperature, "max_tokens": args.max_tokens,
-        "prompt_version": prompts.PROMPT_VERSION, "images": args.images, "figures_sent": sent,
+        "time_limit": args.time_limit, "prompt_version": prompts.PROMPT_VERSION, "images": args.images, "figures_sent": sent,
         "question_hash": item["question_hash"],
         "created": now(), "seconds": round(seconds, 1),
         "finish_reason": info["finish_reason"], "usage": info["usage"],
         "answer": answer, "raw_reply": reply,
     }
     write_json(out, record)
-    cut = ", cut off at max_tokens" if info["finish_reason"] == "length" else ""
+    cut = {"length": ", cut off at max_tokens", "time": ", cut off at the time limit"}.get(info["finish_reason"], "")
     say(f"{label}: {len(answer)} characters in {seconds:.0f}s{cut}")
     return True
 
@@ -334,6 +334,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--temperature", type=float, help=TEMPERATURE_HELP)
     p.add_argument("--max-tokens", type=int, default=16000,
                    help="token limit per answer, including the model's reasoning (default: %(default)s)")
+    p.add_argument("--time-limit", type=float,
+                   help="seconds after which an answer is cut off and kept as written, as at --max-tokens; CSCS "
+                        "ends every request after ten minutes and keeps nothing (default: no limit)")
     p.add_argument("--parallel", type=int, default=1, help=PARALLEL_HELP)
     p.add_argument("--rate", type=int, help=RATE_HELP)
     p.add_argument("--images", action="store_true",

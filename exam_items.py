@@ -6,7 +6,7 @@ and grades/. Every message names step numbers and points only, never text from t
 output stays safe to share.
 """
 
-from typing import TypedDict, TypeGuard
+from typing import NotRequired, TypedDict, TypeGuard
 
 
 class Criterion(TypedDict):
@@ -139,13 +139,15 @@ class AnswerFile(TypedDict):
     course: str
     temperature: float | None  # None: no temperature was sent, so the model's recommended setting applied
     max_tokens: int
+    time_limit: NotRequired[float | None]  # seconds after which the answer was cut off; missing before November 2026
     prompt_version: str
     images: bool  # whether solve --images sent the question's figures
     figures_sent: list[str]  # the figure files sent, as paths relative to the exam folder
     question_hash: str  # the item's question_hash when it was asked; grade and report compare it with today's
     created: str  # UTC time in ISO format
     seconds: float
-    finish_reason: str | None  # "stop" when the model ended by itself, "length" when it was cut off at max_tokens
+    finish_reason: str | None  # "stop" when the model ended by itself, "length" when it was cut off at max_tokens,
+    # "time" when it was cut off at the time limit
     usage: dict  # token counts as the server reports them
     answer: str  # the reply without its <think> block, which is what the grader sees
     raw_reply: str
