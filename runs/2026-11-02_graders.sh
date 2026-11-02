@@ -7,9 +7,11 @@
 # that read images also grade Gemma 4's answers to three parts whose solution has figures, since the invented exam
 # has none; a grader that grades fewer than two of them is graded without figures only. Then two streams grade
 # run 1 of v2 in results/v2/, next to the answers:
-#   fast, 9 requests per minute: Nemotron, the grader of v1; Nemotron again on a copy of the answers in
-#     results/v2_retest/, which shows how much its grades vary on their own; gpt-oss-120b, DeepSeek V4.1 Flash and
-#     Qwen 3.6 on the text; then DeepSeek and Qwen again with the figures of the question and of the solution;
+#   fast, 9 requests per minute: gpt-oss-120b, DeepSeek V4.1 Flash and Qwen 3.6 on the text; then DeepSeek and Qwen
+#     again with the figures of the question and of the solution; then Nemotron, the grader of v1, and Nemotron
+#     again on a copy of the answers in results/v2_retest/, which shows how much its grades vary on their own.
+#     Nemotron came first until 2 November, when from 01:00 CSCS answered nearly all its requests with error 500
+#     after about five minutes and held up the other graders for the night;
 #   slow, 4 requests per minute: GLM-5.3 on a sample of 55 parts, drawn once with seed 0 and kept in
 #     results/v2/samples/, since it takes about three minutes per grade; Kimi K2.7 on the text, then with the figures.
 # Without figures a grader leaves out the parts whose solution has figures. Empty answers get 0 without a request.
@@ -172,13 +174,13 @@ pass() {  # a label, the results folder, the grader and grade's other arguments
 
 fast_stream() {
   local fast=(--parallel 16 --rate 9) STEP_OUT=$(mktemp)
-  pass "Nemotron" $V $NEMOTRON $fast
-  pass "Nemotron, second grading" $R $NEMOTRON $fast
   pass "gpt-oss" $V $GPT_OSS $fast
   pass "DeepSeek" $V $DEEPSEEK $fast
   pass "Qwen" $V $QWEN $fast
   pass "DeepSeek with figures" $V $DEEPSEEK --images $fast
   pass "Qwen with figures" $V $QWEN --images $fast
+  pass "Nemotron" $V $NEMOTRON $fast
+  pass "Nemotron, second grading" $R $NEMOTRON $fast
   rm -f $STEP_OUT
 }
 
