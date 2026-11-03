@@ -119,8 +119,8 @@ The percentage refers to the selected items and is given only when every one of 
 | `coverage.png` | what was measured: how many parts the exams have, how many are graded, and per model the answers written out, cut off at the token or time limit, and never received or not graded |
 | `overall.png` | the score of each model on the parts without any figure, the only parts every model was given |
 | `points.png` | where each model's points went: earned, lost on wrong answers, lost on answers cut off or never received |
-| `figures.png` | the score on the parts without and with figures in the question |
-| `types.png` | the score per kind of answer: calculation, written explanation, multiple choice |
+| `figures.png` | the score on the parts without and with figures in the question, or also in the solution for a grader shown the figures |
+| `types.png` | the score per kind of answer: calculation, written explanation, multiple choice, and drawing for a grader shown the solution's figures |
 | `by_exam.png` | the score per exam, with hatching where at least a quarter of a model's answers never came |
 
 Every chart scores a model on every part it was given, in every run: an answer cut off before anything was written, never received because the server ended the request at its time limit, or not graded because the grader failed, scores 0, so that every chart uses the same score. A ring next to a dot shows the score over the answers that were written out only; it is optimistic, since the cut-off parts are the harder ones. A model given only the parts without figures, such as one that reads no images, is shown only where all parts are without figures. Each chart has a subtitle saying what the score is and a footer with the caveats of the run: the number of runs, the token limit, the grader, and whether the problems are drafts.
@@ -141,6 +141,12 @@ When several graders graded the same answers, `uv run python graders.py <report 
 | `bias.csv` | how much more a grader gives each model than the median of the graders of its kind from other families, and how much more it gives its own family's answer to a part than the other models' answers to the same part |
 | `costs.csv` | per grader: grades, empty answers graded without a request, answers it did not grade, median and 90th percentile of seconds and tokens per request, and grades that needed more than one attempt |
 | `disagreements.csv` | every written answer that the whole panel of its kind graded, with the points of each grader, the most disputed first |
+| `ranking.png` | each model's score on the parts without figures under every complete grader, next to the interval that comes from the choice of problems |
+| `consensus.png` | each grader's distance from the others' median, one panel per kind of grader, with the panel's alpha overall and on the contested answers |
+| `family.png` | each grader's lean on its own family's answers, over all parts and by what the graders of other families gave |
+| `images.png` | for each grader that graded both ways, how often the points stayed the same and the mean of with minus without, on parts without figures and with figures in the question |
+
+The charts are drawn from the same tables, in the style of the charts of `analysis.py`, and a chart is left out when its table has nothing to show, such as the own-family chart when no band has 10 parts.
 
 A grader is a model together with whether it was shown the figures, so DeepSeek V4.1 Flash with and without the figures count as two graders. A grader is complete when it graded at least 90% of the parts that any grader of its kind graded; GLM-5.3, which grades a sample, and a grading still under way are not, and the summary marks them, since their numbers rest on other answers than the rest. Grades are compared as shares of the part's maximum, so that a difference of one point weighs more on a two-point part than on an eight-point one. Empty answers are left out of every comparison except the leaderboard, since every grader gives them 0 without a request and they would make the graders look closer than they are. Intervals come from a bootstrap over the problems, as in `analysis.py`.
 

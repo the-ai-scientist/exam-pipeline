@@ -12,8 +12,9 @@ Reads the report's items.csv (one row per grade) and selection.json, and writes 
     coverage.png     what was measured: the parts, and per model the answers written, cut off or never received
     overall.png      score per model on the parts without any figure, the only parts every model was given
     points.png       where each model's points went: earned, lost on wrong answers, or never answered
-    figures.png      score on the parts without and with figures in the question
-    types.png        score per kind of answer: calculation, written explanation, multiple choice
+    figures.png      score on the parts without and with figures in the question (or the solution, for a grader shown them)
+    types.png        score per kind of answer: calculation, written explanation, multiple choice, and drawing for a
+                     grader shown the solution's figures
     by_exam.png      score per exam
     coverage.csv, statistics.csv   the numbers behind the charts
 
@@ -530,17 +531,21 @@ def main(argv: list[str] | None = None) -> None:
     points(r, order, subset, out, stats)
     texts = [m for m in order if r.text_only(m)]
     note = f"\n{', '.join(texts)} reads no images and was given only the parts without figures." if texts else ""
+    seen = r.grader_images == {"True"}  # the grader saw the solution's figures, so those parts are graded too
+    where = "in the question or the solution" if seen else "in the question"
     panels(r, order, [("Without figures", [p for p in subset if not r.parts[p]["figures"]]),
-                      ("With figures in the question", [p for p in subset if r.parts[p]["figures"]])],
-           "Without and with figures in the question",
+                      (f"With figures {where}", [p for p in subset if r.parts[p]["figures"]])],
+           f"Without and with figures {where}",
            "Parts with figures come mostly from the calculation-heavy exams, so the gap is not only an effect of "
            "the figures." + note, "figures", out, stats)
+    kinds = [("Calculation", "derivation"), ("Written explanation", "explanation"), ("Multiple choice", "choice")]
+    drawings = ("A drawing is described in words and graded against the solution's figure." if seen
+                else "Drawings are not shown: few can be graded without the solution's figures.")
     panels(r, order, [(title, [p for p in subset if kind in r.parts[p]["types"]])
-                      for title, kind in (("Calculation", "derivation"), ("Written explanation", "explanation"),
-                                          ("Multiple choice", "choice"))],
+                      for title, kind in kinds + ([("Drawing", "drawing")] if seen else [])],
            "Score per kind of answer",
-           "A part with several kinds counts in each (a calculation with an explanation is in both). Drawings are "
-           "not shown: few can be graded yet." + note, "types", out, stats)
+           "A part with several kinds counts in each (a calculation with an explanation is in both). " + drawings
+           + note, "types", out, stats)
     by_exam(r, order, subset, out, stats)
     first = ["chart", "category", "model", "score", "low", "high", "parts"]
     fields = first + sorted({key for row in stats for key in row} - set(first))
