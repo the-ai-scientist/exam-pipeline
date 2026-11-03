@@ -291,7 +291,12 @@ def cmd_report(args: argparse.Namespace) -> None:
                 "exam_id": item["exam_id"], "item_id": item["item_id"], "problem": item["problem"],
                 "answer_type": "+".join(item["answer_type"]),
                 "figures": len(item["question"]["figures"]) + len(item["grading"]["solution_figures"]),
+                "question_figures": len(item["question"]["figures"]),
+                "solution_figures": len(item["grading"]["solution_figures"]),
                 "points": grade["points"], "max_points": grade["max_points"],
+                # what the grade cost: 0 attempts for an empty answer, graded without a request
+                "grade_attempts": grade["attempts"], "grade_seconds": grade.get("seconds", ""),
+                "grade_tokens": grade["usage"].get("completion_tokens", ""),
                 "max_tokens": answer.get("max_tokens", "") if answer else "",  # the planted answers have none
                 "finish_reason": answer["finish_reason"] if answer else "",
                 "answer_chars": len(answer["answer"].strip()) if answer else "",

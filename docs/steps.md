@@ -103,7 +103,7 @@ The accepted grade is saved in `<exam_id>/grades/<grader>/<model>/run<k>/<item>.
 
 It writes into `_reports/<exams>_<filters>/`, where the first part is the exam ID for one exam, the subjects for up to three, or the number of exams, and the second part names the filters:
 
-- `items.csv`: one row per grade, with the exam, item, answer type, number of figures, points, maximum, how the answer ended (`finish_reason`) and its length, flag and staleness;
+- `items.csv`: one row per grade, with the exam, item, answer type, number of figures (in all, in the question and in the solution), points, maximum, how the answer ended (`finish_reason`) and its length, flag and staleness, and what the grade cost: its attempts (0 for an empty answer, graded without a request), seconds and tokens;
 - `summary.csv`: one row per grader, model and run, and per use of images, with the number of selected items that have an answer and that have a valid grade, the points, the maximum, the percentage, the number of empty answers and the points they were worth, the number of stale and flagged grades, and `whole_exam`, which is `yes` when no filter was given. An empty answer was cut off at the token or time limit before the model wrote anything after its reasoning, and is graded 0; an item without any answer usually reached the server's time limit;
 - `by_type.csv`: the same per combination of answer types, such as `drawing+explanation`, so that the groups do not overlap and add up to the summary;
 - `selection.json`: the paths and filters, whether drafts were included, the commit of the Hugging Face dataset last pulled, and the IDs of the selected items.
@@ -112,20 +112,40 @@ The percentage refers to the selected items and is given only when every one of 
 
 ## Charts and statistics
 
-`uv run python analysis.py <report folder>` reads a report's `items.csv` and `selection.json` and writes six charts, sized for a slide, into `<report folder>/analysis/`:
+`uv run python analysis.py <report folder>` reads a report's `items.csv` and `selection.json` and writes six charts, sized for a slide, into `<report folder>/analysis/`. When several graders graded the report's answers, their grades of the same answer would count as runs, so `analysis.py` stops and lists them; `--grader "<name>"`, with a name from that list such as `"Kimi K2.7 with figures"`, reads one of them and writes into `<report folder>/analysis/<the grader's folder>/`.
 
 | File | Shows |
 |---|---|
-| `coverage.png` | what was measured: how many parts the exams have, how many are graded, and per model the answers written out, cut off at the token limit, and never received |
+| `coverage.png` | what was measured: how many parts the exams have, how many are graded, and per model the answers written out, cut off at the token or time limit, and never received or not graded |
 | `overall.png` | the score of each model on the parts without any figure, the only parts every model was given |
 | `points.png` | where each model's points went: earned, lost on wrong answers, lost on answers cut off or never received |
 | `figures.png` | the score on the parts without and with figures in the question |
 | `types.png` | the score per kind of answer: calculation, written explanation, multiple choice |
 | `by_exam.png` | the score per exam, with hatching where at least a quarter of a model's answers never came |
 
-Every chart scores a model on every part it was given, in every run: an answer cut off before anything was written, or never received because the server ended the request at its time limit, scores 0, so that every chart uses the same score. A ring next to a dot shows the score over the answers that were written out only; it is optimistic, since the cut-off parts are the harder ones. A model given only the parts without figures, such as one that reads no images, is shown only where all parts are without figures. Each chart has a subtitle saying what the score is and a footer with the caveats of the run: the number of runs, the token limit, the grader, and whether the problems are drafts.
+Every chart scores a model on every part it was given, in every run: an answer cut off before anything was written, never received because the server ended the request at its time limit, or not graded because the grader failed, scores 0, so that every chart uses the same score. A ring next to a dot shows the score over the answers that were written out only; it is optimistic, since the cut-off parts are the harder ones. A model given only the parts without figures, such as one that reads no images, is shown only where all parts are without figures. Each chart has a subtitle saying what the score is and a footer with the caveats of the run: the number of runs, the token limit, the grader, and whether the problems are drafts.
 
 A score is the points earned as a share of the maximum. Its 95% interval comes from a bootstrap over the problems, since the parts of one problem share their introduction: the problems are drawn again with replacement 2,000 times and the score recomputed each time, so the interval shows how much the score depends on which problems happen to be in the benchmark, not grader or run-to-run error. `statistics.csv` also gives the difference between the best model and each other one on the parts without figures, bootstrapped on the same draws for both (paired); the overall chart says which models cannot be told apart from the best one. `coverage.csv` and `statistics.csv` hold the numbers behind the charts. The colors are the reference palette of the charts guide used in this project, checked for color-blind readers; the charts are results and stay in `results/`, which Git ignores.
+
+## Comparing graders
+
+When several graders graded the same answers, `uv run python graders.py <report folder>` compares them and writes into `<report folder>/graders/`:
+
+| File | Shows |
+|---|---|
+| `agreement.csv` | each pair of graders on the answers both graded: the mean difference in points and in % of the part, which one gives more on average, how often they give the same points, and the correlation, over all parts and per kind of part (no figures, figures in the question, a figure as solution) |
+| `alpha.csv` | Krippendorff's alpha for interval data of the text graders together, and of the graders shown the figures, overall, per kind of part and per kind of answer |
+| `images.csv` | each grader that also graded with the figures: its points with them minus without them, on the same answers |
+| `leaderboard.csv` | every model's score and rank as each grader sees it, on the parts without figures, on every part the grader graded, and on the answers every grader graded |
+| `bias.csv` | how much more a grader gives each model than the median of the text graders of other families, and how much more still on its own family's answers |
+| `costs.csv` | per grader: grades, empty answers graded without a request, answers it could not grade, median and 90th percentile of seconds and tokens per request, and grades that needed more than one attempt |
+| `disagreements.csv` | every written answer with the points of each grader, the most disputed first, from which a sample can be drawn for grading by hand |
+
+A grader is a model together with whether it was shown the figures, so DeepSeek V4.1 Flash with and without the figures count as two graders. Grades are compared as shares of the part's maximum, so that a difference of one point weighs more on a two-point part than on an eight-point one. Empty answers are left out of every comparison except the leaderboard, since every grader gives them 0 without a request and they would make the graders look closer than they are. Intervals come from a bootstrap over the problems, as in `analysis.py`.
+
+Alpha is 1 when the graders always agree and 0 when they agree no more than grades drawn at random from all the grades given; it handles answers that only some graders graded, such as GLM-5.3's sample. Since most answers are either right or wrong, the grades vary a lot between answers, and alpha stays high even when graders are a few points apart, so the mean difference in `agreement.csv` is the more telling number. The lean in `bias.csv` is measured against graders of other families only, so that a grader is never compared with itself, and the own-family line compares a grader's lean on its own family's answers with its lean on the other models' answers on the same draws of problems.
+
+`--retest <report folder>` adds the grades of a second report of the same answers, such as `results/v2_retest/`, as a second grading by the same grader ("Nemotron 3 Super, second grading"). How far a grader is from its own second grading is the least two graders can be expected to differ. The two reports must come from the same dataset commit.
 
 ## Requests
 

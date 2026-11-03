@@ -26,6 +26,7 @@ import analysis  # noqa: E402
 import common  # noqa: E402
 import exam_items  # noqa: E402
 import exams  # noqa: E402
+import graders  # noqa: E402
 import images  # noqa: E402
 import llm  # noqa: E402
 import pipeline  # noqa: E402
@@ -1040,6 +1041,10 @@ class Reports(PipelineTest):
         self.assertEqual(summary["planted-self-correction"]["answers"], "1/3")  # it answered 1.a only
         empty = next(row for row in rows if row["solver_model"] == "planted-errors" and row["item_id"] == "1.b")
         self.assertEqual((empty["finish_reason"], empty["answer_chars"]), ("length", "0"))
+        self.assertEqual(empty["grade_attempts"], "0")  # graded 0 without a request
+        written = next(row for row in rows if row["solver_model"] == "planted-errors" and row["item_id"] == "1.a")
+        self.assertEqual((written["grade_attempts"], written["question_figures"], written["solution_figures"]),
+                         ("1", "0", "0"))
 
     def test_analysis_draws_the_charts_and_the_statistics(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1078,3 +1083,105 @@ class Reports(PipelineTest):
                           summary["planted-errors"]["percent"]), ("2/3", "1", ""))
         self.assertIn("planted-errors run1, graded by fake/grader: incomplete, 3 points so far, 2/3 items graded, "
                       "1 stale", output)
+
+
+class GraderPanel(PipelineTest):
+    """graders.py and analysis.py --grader: several graders of the same answers."""
+
+    COLUMNS = ["grader_model", "grader_images", "solver_model", "solver_images", "run", "exam_id", "item_id",
+               "problem", "answer_type", "figures", "question_figures", "solution_figures", "points", "max_points",
+               "max_tokens", "finish_reason", "answer_chars", "flag_for_review", "stale", "grade_attempts",
+               "grade_seconds", "grade_tokens"]
+
+    def handmade_report(self, tmp, grades):
+        """A report folder whose items.csv holds the grades (grader, item, points, maximum, answer length) of one
+        model's answers."""
+        folder = Path(tmp) / "report"
+        folder.mkdir()
+        with (folder / "items.csv").open("w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=self.COLUMNS)
+            writer.writeheader()
+            for grader, item, points, top, chars in grades:
+                writer.writerow({"grader_model": grader, "grader_images": False, "solver_model": "x/solver",
+                                 "solver_images": True, "run": 1, "exam_id": "exam", "item_id": item, "problem": item,
+                                 "answer_type": "derivation", "figures": 0, "question_figures": 0,
+                                 "solution_figures": 0, "points": points, "max_points": top, "max_tokens": 48000,
+                                 "finish_reason": "stop", "answer_chars": chars, "flag_for_review": False, "stale": "",
+                                 "grade_attempts": 1 if chars else 0, "grade_seconds": 5, "grade_tokens": 100})
+        return folder
+
+    def test_alpha_matches_krippendorffs_example(self):
+        # Krippendorff (2011), "Computing Krippendorff's alpha-reliability": four coders, twelve units, some missing
+        units = [[1, 1, 1], [2, 2, 3, 2], [3, 3, 3, 3], [3, 3, 3, 3], [2, 2, 2, 2], [1, 2, 3, 4], [4, 4, 4, 4],
+                 [1, 1, 2, 1], [2, 2, 2, 2], [5, 5, 5], [1, 1], [3]]
+        self.assertAlmostEqual(graders.krippendorff(units), 0.849, places=3)
+        self.assertEqual(graders.krippendorff([[1, 1], [2, 2], [3, 3]]), 1.0)
+
+    def test_a_strict_and_a_lenient_grader(self):
+        grades = [("p/strict", "1", 2, 4, 50), ("p/strict", "2", 1, 2, 30), ("p/strict", "3", 0, 2, 0),
+                  ("q/lenient", "1", 4, 4, 50), ("q/lenient", "2", 1, 2, 30), ("q/lenient", "3", 0, 2, 0)]
+        with tempfile.TemporaryDirectory() as tmp:
+            report = self.handmade_report(tmp, grades)
+            with redirect_stdout(StringIO()):
+                graders.main([str(report)])
+            agreement = Reports.read_csv(report / "graders" / "agreement.csv")
+            disputed = Reports.read_csv(report / "graders" / "disagreements.csv")
+            costs = {row["grader"]: row for row in Reports.read_csv(report / "graders" / "costs.csv")}
+        row = next(r for r in agreement if r["parts"] == "all")
+        # the empty answer to 3 is left out; on 1 they are 2 of 4 points apart, on 2 they agree
+        self.assertEqual((row["grader A"], row["grader B"], row["answers"]), ("lenient", "strict", "2"))
+        self.assertEqual((row["mean difference, points"], row["mean difference, % of the part"],
+                          row["A minus B, % of the part"], row["same points, %"]), ("1.0", "25.0", "25.0", "50.0"))
+        self.assertEqual([(r["item_id"], r["spread, % of the part"]) for r in disputed], [("1", "50.0"), ("2", "0.0")])
+        strict = costs["strict"]
+        self.assertEqual((strict["graded with a request"], strict["empty answers, graded 0 without a request"],
+                          strict["not graded"]), ("2", "1", "0"))
+
+    def test_identical_graders_agree_fully_and_a_second_grading_is_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results, retest = Path(tmp) / "results", Path(tmp) / "retest"
+            self.run_pipeline(results, "solve", str(SYNTHETIC), "--models", "fake/a,fake/b")
+            empty = results / EXAM_ID / "answers" / common.model_folder("fake/a", False) / "run1" / "1.b.json"
+            edit_json(empty, lambda answer: answer.update(answer="", finish_reason="length"))
+            shutil.copytree(results / EXAM_ID / "answers", retest / EXAM_ID / "answers")
+            for grader in ("fake/one", "fake/two"):
+                self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", grader)
+            self.run_pipeline(retest, "grade", str(SYNTHETIC), "--model", "fake/one")
+            for folder in (results, retest):
+                self.run_pipeline(folder, "report", str(SYNTHETIC))
+            report = results / "_reports" / EXAM_ID
+            with redirect_stdout(StringIO()) as out:
+                graders.main([str(report), "--retest", str(retest / "_reports" / EXAM_ID)])
+            agreement = {(r["grader A"], r["grader B"]): r for r in Reports.read_csv(report / "graders" /
+                                                                                       "agreement.csv")
+                         if r["parts"] == "all"}
+            alpha = Reports.read_csv(report / "graders" / "alpha.csv")
+            ranks = Reports.read_csv(report / "graders" / "leaderboard.csv")
+        # six answers, one of them empty and left out; the fake graders give the same points
+        self.assertEqual((agreement[("one", "two")]["answers"], agreement[("one", "two")]["same points, %"]),
+                         ("5", "100.0"))
+        self.assertEqual(agreement[("one", "one, second grading")]["same points, %"], "100.0")
+        overall = next(r for r in alpha if r["parts"] == "all")
+        self.assertEqual((overall["graders"], overall["alpha"], overall["who"]), ("text graders", "1.0", "one, two"))
+        self.assertEqual({r["grader"] for r in ranks}, {"one", "two", "one, second grading"})
+        self.assertIn("3 graders, 18 grades of 6 answers (5 written)", out.getvalue())
+
+    def test_analysis_reads_one_grader_of_several(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results = Path(tmp) / "results"
+            self.run_pipeline(results, "solve", str(SYNTHETIC), "--models", "fake/a,fake/b")
+            for grader in ("fake/one", "fake/two"):
+                self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", grader)
+            self.run_pipeline(results, "report", str(SYNTHETIC))
+            report = results / "_reports" / EXAM_ID
+            with self.assertRaises(SystemExit) as caught, redirect_stdout(StringIO()):
+                analysis.main([str(report)])
+            with redirect_stdout(StringIO()):
+                analysis.main([str(report), "--grader", "two"])
+            charts = report / "analysis" / common.model_folder("fake/two", False)
+            files = sorted(p.name for p in charts.iterdir())
+            coverage = Reports.read_csv(charts / "coverage.csv")
+        self.assertIn('"one", "two"', str(caught.exception.code))
+        self.assertIn("overall.png", files)
+        # three parts in one run: the other grader's grades are not counted as a second run
+        self.assertEqual({row["answers asked"] for row in coverage}, {"3"})
