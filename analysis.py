@@ -65,12 +65,17 @@ NAMES = {"Kimi-K2.7-Code": "Kimi K2.7", "DeepSeek-V4.1-Flash": "DeepSeek V4.1 Fl
          "Qwen3.6-35B-A3B": "Qwen 3.6 35B", "gemma-4-31B-it": "Gemma 4 31B", "Apertus-v1.5-70B": "Apertus v1.5 70B",
          "Apertus-v1.5-8B": "Apertus v1.5 8B", "gpt-oss-120b": "gpt-oss-120b",
          "NVIDIA-Nemotron-3-Super-120B-A12B-BF16": "Nemotron 3 Super", "GLM-5.3": "GLM-5.3"}
-RING_LABEL = "only the answers that were written out (optimistic: the cut-off parts are the harder ones)"
+RING_LABEL = "only the answers that were written out (optimistic: the cut-off parts are probably the harder ones)"
 
 
 def short(model: str) -> str:
     last = model.split("/")[-1]
     return NAMES.get(last, last)
+
+
+def listing(names: list[str]) -> str:
+    """Names joined by commas and a last "and", for a sentence."""
+    return ", ".join(names[:-1]) + " and " * (len(names) > 1) + names[-1]
 
 
 def label(model: str, images: str) -> str:
@@ -317,7 +322,8 @@ def coverage(r: Report, order: list[str], subset: list, out: Path) -> list[dict]
         funnel = (f"{f['parts']} parts in {f['exams']} exams; {f['solution figures']} are not graded yet, since "
                   f"their solution is a figure ({f['drawings']} of them ask for a drawing);\n" if f else "")
         shown = "with figures in the question"
-    funnel += (f"{len(subset)} are graded: {len(without)} without any figure (from {exams_without} exams) and "
+    funnel += ("All " * bool(f and len(subset) == f["parts"]) +
+               f"{len(subset)} are graded: {len(without)} without any figure (from {exams_without} exams) and "
                f"{len(subset) - len(without)} {shown}. A part is one sub-question with its own points.")
     fig, ax = plt.subplots(figsize=(13, 0.45 * len(rows) + 2.6))
     frame(fig, "What was measured", funnel, r.footer(), top=1.45, bottom=0.45, left=0.01, right=0.99)
@@ -368,9 +374,10 @@ def overall(r: Report, order: list[str], subset: list, out: Path, stats: list[di
     subtitle = (f"The only parts every model was given: {len(without)} parts from {len(exams_without)} of the "
                 f"{len(exams_all)} exams, mostly the easier ones" + (f" ({', '.join(missing)} have none)" if missing
                                                                     else "") + ".")
-    if len(tied) > 1:
-        subtitle += (f"\n{', '.join(tied[:-1])} and {tied[-1]} cannot be told apart: the interval of each one's "
-                     f"difference to {ranked[0]} includes 0.")
+    others = [m for m in tied if m != ranked[0]]
+    if others:
+        subtitle += (f"\n{listing(others)} cannot be told apart from {ranked[0]}: the 95% interval of the paired "
+                     f"difference {'includes' if len(others) == 1 else 'include'} 0.")
     fig, ax = plt.subplots(figsize=(12, 0.5 * len(rows) + 2.9))
     frame(fig, "Score on the parts without figures", subtitle,
           r.footer() + "\nInterval: which problems happen to be in the benchmark (2,000 draws), not grader or "
@@ -430,8 +437,9 @@ def panels(r: Report, order: list[str], groups: list[tuple[str, list]], title: s
     """Dot panels side by side, one per group of parts, the same models in each; a model that was not given all
     parts of a group shows a dash."""
     groups = [(t, parts) for t, parts in groups if len(parts) >= MIN_PARTS] or [(t, p) for t, p in groups if p]
-    fig, axes = plt.subplots(1, len(groups), figsize=(4.6 * len(groups) + 2.2, 0.5 * len(order) + 3.4),
-                             sharey=True, squeeze=False)
+    narrow = len(groups) >= 3  # narrower panels, so that the chart is not shrunk on a slide
+    fig, axes = plt.subplots(1, len(groups), figsize=((2.9 if narrow else 4.6) * len(groups) + 2.2,
+                                                      0.5 * len(order) + 3.4), sharey=True, squeeze=False)
     for ax, (group, parts) in zip(axes[0], groups):
         rows = []
         for model in order:
@@ -444,10 +452,13 @@ def panels(r: Report, order: list[str], groups: list[tuple[str, list]], title: s
                           "high": score[2], "parts": len(parts), "score of the written answers": ring})
             rows.append((model, score, ring))
         dot_rows(ax, rows, label_values=False)
+        if narrow:
+            ax.set_xticks([0, 50, 100])
         ax.set_title(f"{group} ({len(parts)} parts)")
         ax.set_xlabel("score, %")
-    frame(fig, title, subtitle, r.footer(), top=2.0, bottom=1.05, left=0.14)
-    legend_dots(fig, 1.15)
+    legend_at = 0.62 + 0.27 * (subtitle.count("\n") + 1) + 0.05  # inches from the top, under the subtitle
+    frame(fig, title, subtitle, r.footer(), top=legend_at + 0.85, bottom=1.05, left=0.14)
+    legend_dots(fig, legend_at)
     fig.savefig(out / f"{name}.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
@@ -494,7 +505,9 @@ def by_exam(r: Report, order: list[str], subset: list, out: Path, stats: list[di
     ax.tick_params(which="minor", length=0)
     texts = [m for m in order if r.text_only(m)]
     subtitle = ("Rows sorted by the mean over the models. Hatched: at least a quarter of the model's answers never "
-                "came (cut off or stopped).\nRows with fewer than 10 parts are very uncertain." +
+                "came (cut off or stopped)." +
+                (f"\nRows with fewer than {MIN_PARTS} parts are very uncertain." if min(counts.values()) < MIN_PARTS
+                 else "") +
                 (f" {', '.join(texts)} is left out: it was given only the parts without figures." if texts else ""))
     frame(fig, "Score per exam", subtitle, r.footer(), top=2.35, bottom=0.6, left=0.33, right=0.99)
     fig.savefig(out / "by_exam.png", dpi=200, bbox_inches="tight")
@@ -544,7 +557,7 @@ def main(argv: list[str] | None = None) -> None:
     panels(r, order, [(title, [p for p in subset if kind in r.parts[p]["types"]])
                       for title, kind in kinds + ([("Drawing", "drawing")] if seen else [])],
            "Score per kind of answer",
-           "A part with several kinds counts in each (a calculation with an explanation is in both). " + drawings
+           "A part with several kinds counts in each (a calculation with an explanation is in both).\n" + drawings
            + note, "types", out, stats)
     by_exam(r, order, subset, out, stats)
     first = ["chart", "category", "model", "score", "low", "high", "parts"]

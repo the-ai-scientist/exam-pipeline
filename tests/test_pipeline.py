@@ -1160,8 +1160,7 @@ class GraderPanel(PipelineTest):
             bias = Reports.read_csv(report / "graders" / "bias.csv")
             images = Reports.read_csv(report / "graders" / "images.csv")
             charts = sorted(path.name for path in (report / "graders").glob("*.png"))
-        # two parts are fewer than a band of the own-family chart needs, so that chart is left out
-        self.assertEqual(charts, ["consensus.png", "images.png", "ranking.png"])
+        self.assertEqual(charts, ["consensus.png", "family.png", "images.png", "ranking.png"])
         own = {r["others gave"]: r["points above the others, % of the part"] for r in bias
                if r["grader"] == "deepseek-grader" and r["kind"] == "own family"}
         self.assertEqual(own, {"anything": "50.0", "part": "50.0"})

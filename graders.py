@@ -18,9 +18,9 @@ Reads the report's items.csv (one row per grade) and writes into <report>/grader
                        whether it favours the answers of its own family over the others' answers to the same part
     costs.csv          seconds, tokens and attempts per grade, and the answers a grader could not grade
     disagreements.csv  every written answer with the points of each grader, the most disputed first
-    ranking.png        the models' scores on the parts without figures under each complete grader
-    consensus.png      each grader's distance from the others, with the alpha of the panel
-    family.png         the lean of each grader towards its own family's answers, by what the others gave
+    ranking.png        the models' scores under each complete grader, without figures and on every part they all graded
+    consensus.png      each grader's distance from the others
+    family.png         each grader's lean on each model's answers, its own family outlined
     images.png         what showing the figures changes, next to the grader's own variation
 
 A grader is a model together with whether it was shown the figures ("Kimi K2.7 with figures"). A grader is complete
@@ -44,9 +44,11 @@ from pathlib import Path
 
 import numpy as np
 
-from analysis import (BLUE, DRAWS, EMPTY, GRID, LABEL, MUTED, NUMBER, SECONDARY, SEED, SURFACE, frame, label, short,
-                      style)
+from analysis import (BLUE, DRAWS, GRID, INK, LABEL, MUTED, NUMBER, SECONDARY, SEED, SURFACE, frame, ink_for, label,
+                      listing, short, style)
 import matplotlib.pyplot as plt  # noqa: E402  (after analysis, which chooses the backend that writes files only)
+from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
+from matplotlib.patches import Rectangle  # noqa: E402
 
 KINDS = ("no figures", "question figures", "solution figures")
 TEXT_KINDS = ("no figures", "question figures")  # the parts a grader without the figures grades
@@ -56,7 +58,6 @@ FAMILIES = ("deepseek", "qwen", "glm", "kimi", "gpt-oss", "nemotron", "gemma", "
 # what the median of the other graders gave an answer, for the own-family comparison
 BANDS = (("nothing", lambda m: m == 0), ("part", lambda m: 0 < m < 1), ("full marks", lambda m: m == 1))
 COMPLETE = 0.9  # complete: graded at least this share of the parts that any grader of its kind graded
-MIN_PARTS = 10  # the summary leaves out an own-family band with fewer parts; bias.csv keeps it
 RETEST = ", second grading"
 FIGURES = " with figures"
 DISTANCE = "distance from the others' median, % of the part"
@@ -248,7 +249,8 @@ def subsets(g: Grades) -> list[tuple[str, Callable[[tuple], bool]]]:
 def alpha_table(g: Grades, rng: np.random.Generator) -> list[dict]:
     written = [a for a in g.answers if g.answers[a]["written"]]
     rows = []
-    for group, graders in (("text graders", g.text), ("graders shown the figures", g.shown)):
+    for group, pool, kinds in (("text graders", g.text, TEXT_KINDS), ("graders shown the figures", g.shown, KINDS)):
+        graders = g.complete(pool, kinds)  # a sample or an unfinished grading would change the panel from answer to answer
         if len(graders) < 2:
             continue
         given = {a: [g.share(x, a) for x in graders if a in g.points[x]] for a in written}
@@ -525,14 +527,14 @@ def summary(g: Grades, tables: dict[str, list[dict]], complete: list[str]) -> No
               f"{interval(row, 'with minus without, % of the part', 'with minus without, low', 'with minus without, high', '+')}"
               f" ({row['answers']} answers)")
 
-    print(f"\nOwn family's answers against the other models' answers to the same part, % of the part, by what the "
-          f"others gave (bands of at least {MIN_PARTS} parts):")
-    for grader in g.text + g.shown:
-        own = [r for r in tables["bias"] if r["grader"] == grader and r["kind"] == "own family"
-               and r["answers"] >= MIN_PARTS]
-        if own:
-            print(f"  {grader}: " + "; ".join(f"{r['others gave']} {interval(r, 'points above the others, % of the part', sign='+')}"
-                                             f" ({r['answers']} parts)" for r in own))
+    print("\nLean on its own family's answers, against the other graders' lean on the same model's answers, "
+          "% of the part:")
+    lean = {(r["grader"], r["model"]): r for r in tables["bias"] if r["kind"] == "lean"}
+    for (grader, model), row in lean.items():
+        others = [r[LEAN] for (x, m), r in lean.items() if m == model and x != grader]
+        if family(grader) == family(model) and others:
+            print(f"  {grader} on {model}: {interval(row, LEAN, sign='+')}; the other graders "
+                  f"{min(others):+.1f} to {max(others):+.1f}")
 
     print("\nRanking on the parts without figures:")
     for grader in g.graders:
@@ -545,7 +547,8 @@ def summary(g: Grades, tables: dict[str, list[dict]], complete: list[str]) -> No
 # --- charts -------------------------------------------------------------------------------------------------------
 
 LEAN = "points above the others, % of the part"
-SCORE = plt.Line2D([], [], marker="o", linestyle="-", markersize=8, color=BLUE, linewidth=2)
+RED, NEUTRAL = "#e34948", "#f0efec"  # the diverging pair of the dataviz guide is blue and red, with a grey midpoint
+SCORE =plt.Line2D([], [], marker="o", linestyle="-", markersize=8, color=BLUE, linewidth=2)
 SOME = plt.Line2D([], [], marker="o", linestyle="", markersize=8, markerfacecolor=SURFACE, markeredgecolor=BLUE,
                   markeredgewidth=1.8)
 
@@ -583,58 +586,89 @@ def save(fig: plt.Figure, title: str, subtitle: str, footer: str, legend: list[t
     """Title, subtitle, the legend under them and the footer, then the file; returns its name."""
     legend_at = 0.62 + 0.27 * (subtitle.count("\n") + 1) + 0.1  # inches from the top
     frame(fig, title, subtitle, footer, top=legend_at + 0.8, bottom=1.05, left=left)
-    fig.legend([h for h, _ in legend], [t for _, t in legend], ncol=len(legend), frameon=False, fontsize=LABEL,
-               loc="upper left", bbox_to_anchor=(0.005, 1 - legend_at / fig.get_figheight()))
+    if legend:
+        fig.legend([h for h, _ in legend], [t for _, t in legend], ncol=len(legend), frameon=False, fontsize=LABEL,
+                   loc="upper left", bbox_to_anchor=(0.005, 1 - legend_at / fig.get_figheight()))
     fig.savefig(out / name, dpi=200, bbox_inches="tight")
     plt.close(fig)
     return name
 
 
+def model_order(leaderboard: list[dict]) -> list[str]:
+    """The models from the best to the worst, by their median score over the complete graders on the parts without
+    figures."""
+    scores = defaultdict(list)
+    for r in leaderboard:
+        if r["scope"] == "parts without figures" and r["complete"] and RETEST not in r["grader"]:
+            scores[r["model"]].append(r["score"])
+    return sorted(scores, key=lambda m: -np.median(scores[m]))
+
+
 def ranking_chart(rows: list[dict], footer: str, out: Path) -> str | None:
-    """Every model's score on the parts without figures under each complete grader, next to the interval that comes
-    from the choice of problems."""
-    rows = [r for r in rows if r["scope"] == "parts without figures" and RETEST not in r["grader"]]
+    """Every model's score under each complete grader, on the parts without figures and on every part all complete
+    graders graded: how far the grader moves a model, against the gaps between neighbouring models."""
+    rows = [r for r in rows if RETEST not in r["grader"]]
     left_out = sorted({r["grader"] for r in rows if not r["complete"]})
-    rows = [r for r in rows if r["complete"]]
-    graders = list(dict.fromkeys(r["grader"] for r in rows))
-    if len(graders) < 2:
+    panels = []
+    for scope, title in (("parts without figures", "Without figures"),
+                         ("answers every complete grader graded", "On every part they all graded")):
+        scores = defaultdict(dict)  # model: {grader: score}
+        for r in rows:
+            if r["scope"] == scope and r["complete"]:
+                scores[r["model"]][r["grader"]] = r["score"]
+        graders = sorted({x for by_grader in scores.values() for x in by_grader})
+        if len(graders) >= 2:
+            panels.append((title, max(r["parts"] for r in rows if r["scope"] == scope), scores, graders))
+    if not panels:
         return None
-    by_model = defaultdict(list)
-    for r in rows:
-        by_model[r["model"]].append(r)
-    models = sorted(by_model, key=lambda m: -np.median([r["score"] for r in by_model[m]]))
-    orders = Counter(tuple(r["model"] for r in sorted((r for r in rows if r["grader"] == x), key=lambda r: r["rank"]))
-                     for x in graders)
-    fig, ax = plt.subplots(figsize=(12, 0.5 * len(models) + 3.6))
-    rows_axis(ax, models, 0, 110)
-    ax.set_xticks(range(0, 101, 20))
-    spreads, widths = [], []
-    for y, model in enumerate(models):
-        scores = [r["score"] for r in by_model[model]]
-        low, high = (float(np.median([r[k] for r in by_model[model]])) for k in ("low", "high"))
-        ax.plot([low, high], [y, y], color=EMPTY, linewidth=11, solid_capstyle="round", zorder=1)
-        ax.scatter(scores, [y] * len(scores), s=45, color=BLUE, edgecolor=SURFACE, linewidth=1.5, zorder=3)
-        spreads.append(max(scores) - min(scores))
-        widths.append(high - low)
-        ax.text(104, y, f"{spreads[-1]:.0f}", va="center", ha="center", fontsize=NUMBER, color=SECONDARY)
-    ax.text(104, -0.75, "spread", va="bottom", ha="center", fontsize=NUMBER, color=SECONDARY)
-    ax.set_xlabel("score on the parts without figures, % of the maximum points")
-    subtitle = (f"{orders.most_common(1)[0][1]} of the {len(graders)} complete graders put the {len(models)} models "
-                f"in the same order.\nBetween graders, a model's score differs by up to {max(spreads):.0f} points "
-                f"(spread); the problems alone give an interval {np.mean(widths):.0f} points wide on average.")
+    models = model_order(rows)
+    models += sorted({m for _, _, scores, _ in panels for m in scores} - set(models))
+    fig, axes = plt.subplots(1, len(panels), figsize=(6 * len(panels) + 2.4, 0.5 * len(models) + 3.8), sharey=True,
+                             squeeze=False)
+    orders, gaps, moves, spreads, missing = [], [], [], [], set()
+    for ax, (title, parts, scores, graders) in zip(axes[0], panels):
+        rows_axis(ax, models, 0, 112)
+        ax.set_xticks(range(0, 101, 20))
+        for y, model in enumerate(models):
+            if model not in scores:
+                ax.text(1, y, "–", va="center", fontsize=LABEL, color=MUTED)
+                missing.add(model)
+                continue
+            values = list(scores[model].values())
+            ax.scatter(values, [y] * len(values), s=45, color=BLUE, edgecolor=SURFACE, linewidth=1.5, zorder=3)
+            spreads.append(max(values) - min(values))
+            ax.text(106, y, f"{spreads[-1]:.0f}", va="center", ha="center", fontsize=NUMBER, color=SECONDARY)
+        ax.text(106, -0.75, "spread", va="bottom", ha="center", fontsize=NUMBER, color=SECONDARY)
+        ax.set_title(f"{title} ({parts} parts)")
+        ax.set_xlabel("score, % of the maximum points")
+        order = sorted(scores, key=lambda m: -np.median(list(scores[m].values())))
+        same = Counter(tuple(sorted(scores, key=lambda m: -scores[m].get(x, -1))) for x in graders).most_common(1)
+        orders.append((title.lower(), same[0][1], len(graders)))
+        for a, b in zip(order, order[1:]):
+            between = [scores[a][x] - scores[b][x] for x in graders if x in scores[a] and x in scores[b]]
+            gaps.append(float(np.median(between)))
+            moves.append(max(between) - min(between))
+    (where, same, count), rest = orders[0], orders[1:]
+    subtitle = (f"{where.capitalize()}, {same} of the {count} complete graders give the models the same order"
+                + "".join(f"; {w}, {s} of {c}" for w, s, c in rest) + ".\n"
+                + (f"The closest neighbours in the order are {min(gaps):.0f} point{'s' * (round(min(gaps)) != 1)} "
+                   f"apart, and the grader changes the gap between two neighbours by up to {max(moves):.0f} points;\n"
+                   if gaps else "")
+                + f"a model's own score moves by up to {max(spreads):.0f} points from one grader to another (spread).")
     if left_out:
-        names = ", ".join(left_out[:-1]) + " and " * (len(left_out) > 1) + left_out[-1]
-        subtitle += f"\n{names} graded only some of the answers and {'is' if len(left_out) == 1 else 'are'} left out."
+        subtitle += (f"\n{listing(left_out)} graded only some of the answers and "
+                     f"{'is' if len(left_out) == 1 else 'are'} left out.")
+    if missing:
+        subtitle += f" A dash: {listing(sorted(missing))} was given only the parts without figures."
     legend = [(plt.Line2D([], [], marker="o", linestyle="", markersize=7, color=BLUE, markeredgecolor=SURFACE),
-               "score under one complete grader"),
-              (plt.Line2D([], [], color=EMPTY, linewidth=11, solid_capstyle="round"),
-               "95% interval from the choice of problems (median over the graders)")]
-    return save(fig, "The models' scores under each grader", subtitle, footer, legend, out, "ranking.png", 0.17)
+               "score under one complete grader")]
+    return save(fig, "The models' scores under each grader", subtitle, footer, legend, out, "ranking.png", 0.13)
 
 
-def consensus_chart(rows: list[dict], alphas: list[dict], footer: str, out: Path) -> str | None:
-    """Each grader's distance from the median of the other complete graders, one panel per kind of grader."""
-    groups = [(name, sorted((r for r in rows if r["graders"] == name), key=lambda r: r[DISTANCE]))
+def consensus_chart(rows: list[dict], footer: str, out: Path) -> str | None:
+    """Each grader's distance from the median of the other complete graders, one panel per kind of grader, with the
+    graders that graded only some of the answers below a line."""
+    groups = [(name, sorted((r for r in rows if r["graders"] == name), key=lambda r: (not r["complete"], r[DISTANCE])))
               for name in ("text graders", "graders shown the figures")]
     groups = [(name, rs) for name, rs in groups if rs]
     if not groups:
@@ -646,49 +680,60 @@ def consensus_chart(rows: list[dict], alphas: list[dict], footer: str, out: Path
         rows_axis(ax, [r["grader"].replace(FIGURES, "") for r in rs], 0, high, size=size)
         for y, r in enumerate(rs):
             dot(ax, y, r[DISTANCE], r["low"], r["high"], hollow=not r["complete"])
-        a = {x["parts"]: x["alpha"] for x in alphas if x["graders"] == name}
-        agreement = f": alpha {a['all']:.2f}, contested {a['contested']:.2f}" if {"all", "contested"} <= set(a) else ""
-        ax.set_title(name.capitalize() + agreement)
+        complete = sum(r["complete"] for r in rs)
+        if complete < len(rs):
+            ax.axhline(complete - 0.5, color=MUTED, linewidth=1)
+        ax.set_title(name.capitalize())
         ax.set_xlabel("distance from the others' median, % of the part")
     fig.subplots_adjust(wspace=0.6)
     subtitle = ("How far a grader's points are from the median of the other complete graders, on average over the "
-                "written answers.\nCloser means more typical, not more correct: graders can share a mistake. "
-                "Alpha is 1 when the graders always give the same points;\ncontested answers are those on which the "
-                "graders' median gives part of the points.")
+                "written answers.\nCloser means more typical, not more correct: graders can share a mistake. Below "
+                "the line, the graders that graded\nonly some of the answers, measured on those against all the "
+                "complete graders.")
     legend = [(SCORE, "complete grader, with its 95% interval"),
-              (SOME, "graded only some of the answers (a sample, or not finished), measured on those")]
+              (SOME, "graded only some of the answers (a sample, or not finished)")]
     return save(fig, "How close each grader is to the others", subtitle, footer, legend, out, "consensus.png", None)
 
 
-def family_chart(rows: list[dict], footer: str, out: Path) -> str | None:
-    """Each grader's lean on its own family's answers against the other models' answers to the same part, by what
-    the graders of other families gave."""
-    rows = [r for r in rows if r["kind"] == "own family"]
-    graders = list(dict.fromkeys(r["grader"] for r in rows))
-    shown = [r for r in rows if r["answers"] >= MIN_PARTS]
-    if not shown:
+def family_chart(rows: list[dict], order: list[str], complete: list[str], footer: str, out: Path) -> str | None:
+    """Each grader's lean on each model's answers, with the cells of its own family outlined: a grader favours its
+    own family when its outlined cell stands above the other graders' cells in the same column."""
+    rows = [r for r in rows if r["kind"] == "lean"]
+    if not rows:
         return None
-    bands = (("anything", "All parts"), ("nothing", "Others gave nothing"), ("part", "Others gave part"),
-             ("full marks", "Others gave full marks"))
-    fig, axes = plt.subplots(1, len(bands), figsize=(3.8 * len(bands) + 2.6, 0.5 * len(graders) + 3.8), sharey=True,
-                             squeeze=False)
-    half = reach([v for r in shown for v in (r["low"], r["high"])])
-    for ax, (band, title) in zip(axes[0], bands):
-        rows_axis(ax, graders, -half, half, zero=True)
-        for y, grader in enumerate(graders):
-            r = next((x for x in shown if x["grader"] == grader and x["others gave"] == band), None)
+    graders = list(dict.fromkeys(r["grader"] for r in rows))
+    found = {r["model"] for r in rows}
+    models = [m for m in order if m in found] + sorted(found - set(order))
+    cells = {(r["grader"], r["model"]): r for r in rows}
+    half = reach([r[LEAN] for r in rows], 2)
+    colors = LinearSegmentedColormap.from_list("lean", [BLUE, NEUTRAL, RED])
+    fig, ax = plt.subplots(figsize=(1.3 * len(models) + 4.4, 0.55 * len(graders) + 4.0))
+    for y, grader in enumerate(graders):
+        for x, model in enumerate(models):
+            r = cells.get((grader, model))
             if r is None:
-                ax.text(-half + 0.04 * half, y, "–", va="center", fontsize=LABEL, color=MUTED)
-            else:
-                dot(ax, y, r[LEAN], r["low"], r["high"])
-        ax.set_title(title)
-        ax.set_xlabel("% of the part")
-    subtitle = ("A grader's lean is its points minus the median of the graders of other families. Shown: its lean on "
-                "its own family's answers\nminus its lean on the other models' answers to the same part, split by what "
-                "the graders of other families gave. Where they gave\nfull marks there is little room to favour an "
-                f"answer, so the average over all parts hides the lean. A dash: fewer than {MIN_PARTS} parts.")
-    return save(fig, "Do graders favour their own family's answers?", subtitle, footer,
-                [(SCORE, "points above the other models' answers, with the 95% interval")], out, "family.png", 0.15)
+                ax.text(x, y, "–", ha="center", va="center", fontsize=NUMBER, color=MUTED)
+                continue
+            fill = colors((r[LEAN] + half) / (2 * half))
+            own = family(grader) == family(model)
+            ax.add_patch(Rectangle((x - 0.46, y - 0.42), 0.92, 0.84, facecolor=fill, edgecolor=INK if own else "none",
+                                   linewidth=2.2 if own else 0))
+            clear = r["low"] > 0 or r["high"] < 0  # the 95% interval excludes 0
+            ax.text(x, y, f"{r[LEAN]:+.1f}", ha="center", va="center", fontsize=NUMBER, color=ink_for(fill),
+                    fontweight="bold" if clear else "normal")
+    ax.set_xlim(-0.5, len(models) - 0.5)
+    ax.set_ylim(len(graders) - 0.5, -0.5)
+    ax.set_xticks(range(len(models)), [m.replace(" ", "\n", 1) for m in models])
+    ax.xaxis.tick_top()
+    ax.set_yticks(range(len(graders)), [x if x in complete else f"{x} (some answers)" for x in graders])
+    ax.tick_params(length=0)
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+    subtitle = ("A grader's lean on a model's answers: its points minus the median of the graders of its kind from "
+                "other families, in % of the part.\nRed: it gives more, blue: less; bold: the 95% interval excludes 0. "
+                "Outlined: the grader's own family, which it favours\nif that cell stands above the other cells of its "
+                "column. A dash: fewer than two graders of other families to compare with.")
+    return save(fig, "Each grader's lean on each model's answers", subtitle, footer, [], out, "family.png", None)
 
 
 def images_chart(rows: list[dict], footer: str, out: Path) -> str | None:
@@ -698,7 +743,7 @@ def images_chart(rows: list[dict], footer: str, out: Path) -> str | None:
         return None
     names = [f"{r['grader']}, {'no figure' if r['parts'] == 'no figures' else 'figures in the question'}" for r in rows]
     colors = [MUTED if r["parts"] == "no figures" else BLUE for r in rows]
-    fig, (same, change) = plt.subplots(1, 2, figsize=(13, 0.5 * len(rows) + 3.8), sharey=True)
+    fig, (same, change) = plt.subplots(1, 2, figsize=(13, 0.5 * len(rows) + 4.1), sharey=True)
     rows_axis(same, names, 50, 100)
     for y, (r, color) in enumerate(zip(rows, colors)):
         same.scatter([r["same points, %"]], [y], s=70, color=color, edgecolor=SURFACE, linewidth=1.8, zorder=4)
@@ -714,6 +759,12 @@ def images_chart(rows: list[dict], footer: str, out: Path) -> str | None:
     subtitle = ("Each grader graded the same answers twice, once shown the figures and once not. On a part without "
                 "figures the two\nrequests were identical (grey), so the difference is the grader's own variation; "
                 "on a part with figures in the question (blue)\nit adds the effect of seeing them.")
+    kept = {k: np.mean([r["same points, %"] for r in rows if r["parts"] == k]) for k in ("no figures", "question figures")
+            if any(r["parts"] == k for r in rows)}
+    if len(kept) == 2:
+        subtitle += (f" The points stay the same for {kept['no figures']:.0f}% of the answers without figures and "
+                     f"{kept['question figures']:.0f}% with\nfigures in the question, assuming a grader is as "
+                     "consistent on both kinds of part.")
     legend = [(plt.Line2D([], [], marker="o", linestyle="-", markersize=8, color=MUTED, linewidth=2),
                "part without figures: the same request twice"),
               (SCORE, "part with figures in the question, with the 95% interval")]
@@ -745,13 +796,14 @@ def main(argv: list[str] | None = None) -> None:
             write(out / f"{name}.csv", rows)
     summary(g, tables, complete)
     style()
-    written = sum(x["written"] for x in g.answers.values())
-    footer = (f"{written:,} written answers to {len({g.part(a) for a in g.answers})} parts · no grader is checked "
-              f"against hand grades yet · 95% intervals: which problems happen to be in the benchmark "
-              f"({DRAWS:,} draws)")
-    charts = [ranking_chart(tables["leaderboard"], footer, out),
-              consensus_chart(tables["consensus"], tables["alpha"], footer, out),
-              family_chart(tables["bias"], footer, out), images_chart(tables["images"], footer, out)]
+    unchecked = "no grader is checked against hand grades yet"
+    written = (f"written answers only: an empty answer gets 0 without a request · {unchecked} · 95% intervals: which "
+               f"problems happen to be in the benchmark ({DRAWS:,} draws)")
+    charts = [ranking_chart(tables["leaderboard"], "every answer counts, an empty one as 0; an answer a grader failed "
+                            f"to grade is left out · {unchecked}", out),
+              consensus_chart(tables["consensus"], written, out),
+              family_chart(tables["bias"], model_order(tables["leaderboard"]), complete, written, out),
+              images_chart(tables["images"], written, out)]
     print(f"-> {out}: " + ", ".join([f"{name}.csv" for name, rows in tables.items() if rows]
                                     + [chart for chart in charts if chart]))
 
