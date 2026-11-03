@@ -1094,20 +1094,24 @@ class GraderPanel(PipelineTest):
                "grade_seconds", "grade_tokens"]
 
     def handmade_report(self, tmp, grades):
-        """A report folder whose items.csv holds the grades (grader, item, points, maximum, answer length) of one
-        model's answers."""
+        """A report folder whose items.csv holds the grades, each a dict with grader, item and points, and where they
+        differ from the defaults: solver, max, chars (the answer's length) and images (whether the grader saw the
+        figures)."""
         folder = Path(tmp) / "report"
         folder.mkdir()
         with (folder / "items.csv").open("w", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, fieldnames=self.COLUMNS)
             writer.writeheader()
-            for grader, item, points, top, chars in grades:
-                writer.writerow({"grader_model": grader, "grader_images": False, "solver_model": "x/solver",
-                                 "solver_images": True, "run": 1, "exam_id": "exam", "item_id": item, "problem": item,
+            for grade in grades:
+                chars = grade.get("chars", 50)
+                writer.writerow({"grader_model": grade["grader"], "grader_images": grade.get("images", False),
+                                 "solver_model": grade.get("solver", "x/solver"), "solver_images": True, "run": 1,
+                                 "exam_id": "exam", "item_id": grade["item"], "problem": grade["item"],
                                  "answer_type": "derivation", "figures": 0, "question_figures": 0,
-                                 "solution_figures": 0, "points": points, "max_points": top, "max_tokens": 48000,
-                                 "finish_reason": "stop", "answer_chars": chars, "flag_for_review": False, "stale": "",
-                                 "grade_attempts": 1 if chars else 0, "grade_seconds": 5, "grade_tokens": 100})
+                                 "solution_figures": 0, "points": grade["points"], "max_points": grade.get("max", 2),
+                                 "max_tokens": 48000, "finish_reason": "stop", "answer_chars": chars,
+                                 "flag_for_review": False, "stale": "", "grade_attempts": 1 if chars else 0,
+                                 "grade_seconds": 5, "grade_tokens": 100})
         return folder
 
     def test_alpha_matches_krippendorffs_example(self):
@@ -1118,8 +1122,10 @@ class GraderPanel(PipelineTest):
         self.assertEqual(graders.krippendorff([[1, 1], [2, 2], [3, 3]]), 1.0)
 
     def test_a_strict_and_a_lenient_grader(self):
-        grades = [("p/strict", "1", 2, 4, 50), ("p/strict", "2", 1, 2, 30), ("p/strict", "3", 0, 2, 0),
-                  ("q/lenient", "1", 4, 4, 50), ("q/lenient", "2", 1, 2, 30), ("q/lenient", "3", 0, 2, 0)]
+        grades = [{"grader": grader, "item": item, "points": points, "max": top, "chars": chars}
+                  for grader, item, points, top, chars in
+                  [("p/strict", "1", 2, 4, 50), ("p/strict", "2", 1, 2, 30), ("p/strict", "3", 0, 2, 0),
+                   ("q/lenient", "1", 4, 4, 50), ("q/lenient", "2", 1, 2, 30), ("q/lenient", "3", 0, 2, 0)]]
         with tempfile.TemporaryDirectory() as tmp:
             report = self.handmade_report(tmp, grades)
             with redirect_stdout(StringIO()):
@@ -1132,10 +1138,37 @@ class GraderPanel(PipelineTest):
         self.assertEqual((row["grader A"], row["grader B"], row["answers"]), ("lenient", "strict", "2"))
         self.assertEqual((row["mean difference, points"], row["mean difference, % of the part"],
                           row["A minus B, % of the part"], row["same points, %"]), ("1.0", "25.0", "25.0", "50.0"))
-        self.assertEqual([(r["item_id"], r["spread, % of the part"]) for r in disputed], [("1", "50.0"), ("2", "0.0")])
+        # shares 0.5 and 1 on 1: a standard deviation of 0.25 and a spread of 0.5
+        self.assertEqual([(r["item_id"], r["panel SD, % of the part"], r["panel spread, % of the part"])
+                          for r in disputed], [("1", "25.0", "50.0"), ("2", "0.0", "0.0")])
         strict = costs["strict"]
         self.assertEqual((strict["graded with a request"], strict["empty answers, graded 0 without a request"],
                           strict["not graded"]), ("2", "1", "0"))
+
+    def test_own_family_is_compared_on_the_same_part(self):
+        # two outside graders give every answer half the points; the DeepSeek grader gives its own family's answers
+        # full marks and Gemma's half, so it leans +50 on its own family's answers and 0 on the others'
+        grades = [{"grader": f"g/{name}-grader", "solver": f"s/{solver}-solver", "item": item, "points": points}
+                  for item in ("1", "2") for solver in ("deepseek", "gemma")
+                  for name, points in (("kimi", 1), ("qwen", 1), ("deepseek", 2 if solver == "deepseek" else 1))]
+        grades += [{"grader": "g/kimi-grader", "images": True, "solver": grade["solver"], "item": grade["item"],
+                    "points": grade["points"]} for grade in grades if grade["grader"] == "g/kimi-grader"]
+        with tempfile.TemporaryDirectory() as tmp:
+            report = self.handmade_report(tmp, grades)
+            with redirect_stdout(StringIO()):
+                graders.main([str(report)])
+            bias = Reports.read_csv(report / "graders" / "bias.csv")
+            images = Reports.read_csv(report / "graders" / "images.csv")
+        own = {r["others gave"]: r["points above the others, % of the part"] for r in bias
+               if r["grader"] == "deepseek-grader" and r["kind"] == "own family"}
+        self.assertEqual(own, {"anything": "50.0", "part": "50.0"})
+        lean = {r["model"]: r["points above the others, % of the part"] for r in bias
+                if r["grader"] == "deepseek-grader" and r["kind"] == "lean"}
+        self.assertEqual(lean, {"deepseek-solver": "50.0", "gemma-solver": "0.0"})
+        # no figure in these parts, so the grader shown the figures sent the same request: a second grading
+        self.assertEqual([(r["grader"], r["parts"], r["same points, %"]) for r in images],
+                         [("kimi-grader", "no figures", "100.0")])
+        self.assertEqual(images[0]["note"], graders.SAME_REQUEST)
 
     def test_identical_graders_agree_fully_and_a_second_grading_is_read(self):
         with tempfile.TemporaryDirectory() as tmp:
