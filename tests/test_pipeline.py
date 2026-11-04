@@ -1220,3 +1220,26 @@ class GraderPanel(PipelineTest):
         self.assertIn("overall.png", files)
         # three parts in one run: the other grader's grades are not counted as a second run
         self.assertEqual({row["answers asked"] for row in coverage}, {"3"})
+
+    def test_an_answer_the_grader_failed_to_grade_is_left_out(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results = Path(tmp) / "results"
+            self.run_pipeline(results, "solve", str(SYNTHETIC), "--models", "fake/a,fake/b")
+            for grader in ("fake/one", "fake/two"):
+                self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", grader)
+            failed = sorted((results / EXAM_ID / "grades" / common.model_folder("fake/two", False)
+                             / common.model_folder("fake/a", False) / "run1").glob("*.json"))[0]
+            failed.unlink()  # as if every request for this grade had failed
+            self.run_pipeline(results, "report", str(SYNTHETIC))
+            report = results / "_reports" / EXAM_ID
+            answers = Reports.read_csv(report / "answers.csv")
+            r = analysis.Report(report, grader="two")
+            model = analysis.short("fake/a")
+            o = r.outcome(model, list(r.parts))
+            top = sum(part["max"] for part in r.parts.values())
+            failed_max = next(part["max"] for (exam, item), part in r.parts.items()
+                              if common.slug(item) == failed.stem)
+        self.assertEqual(len(answers), 6)  # two models, three parts, one run: graded or not
+        self.assertEqual((o["not graded"], o["missing"]), (1, 0))
+        self.assertEqual(o["max"], top - failed_max)  # left out of the maximum, not counted as 0
+        self.assertEqual(r.missing_label, "never received")

@@ -83,10 +83,11 @@ def family(name: str) -> str:
 class Grades:
     """The grades of a report, and of a second grading of its answers, per grader and answer."""
 
-    def __init__(self, report: Path, retest: Path | None = None) -> None:
+    def __init__(self, report: Path, retest: Path | None = None, run: str | None = "1") -> None:
         self.points: dict[str, dict[tuple, float]] = defaultdict(dict)  # grader: {answer: points}
         self.costs: dict[str, list[dict]] = defaultdict(list)
         self.answers: dict[tuple, dict] = {}  # answer: what is known about it and its part
+        self.run = run  # the run whose answers every grader graded; None reads every run
         self._read(report, "")
         if retest:
             self._read(retest, RETEST)
@@ -98,7 +99,7 @@ class Grades:
     def _read(self, folder: Path, suffix: str) -> None:
         with (folder / "items.csv").open(encoding="utf-8") as f:
             for row in csv.DictReader(f):
-                if row["stale"]:
+                if row["stale"] or (self.run and row["run"] != self.run):
                     continue
                 grader = label(row["grader_model"], row["grader_images"]) + suffix
                 answer = (row["solver_model"], row["solver_images"], row["run"], row["exam_id"], row["item_id"])
@@ -775,13 +776,15 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Agreement between the graders of a report of pipeline.py.")
     parser.add_argument("report", type=Path, help="a report folder, such as results/v2/_reports/11-exams")
     parser.add_argument("--retest", type=Path, help="a report of a second grading of the same answers")
+    parser.add_argument("--run", default="1", help="the run whose answers the graders are compared on (default 1, "
+                                                   "which every grader graded); 'all' for every run")
     args = parser.parse_args(argv)
     if args.retest:
         commits = [json.loads((r / "selection.json").read_text(encoding="utf-8")).get("dataset_commit")
                    for r in (args.report, args.retest)]
         if commits[0] != commits[1]:
             sys.exit(f"The two reports come from different datasets ({commits[0]} and {commits[1]}).")
-    g = Grades(args.report, args.retest)
+    g = Grades(args.report, args.retest, None if args.run == "all" else args.run)
     if len(g.graders) < 2:
         sys.exit(f"{args.report} has the grades of {len(g.graders)} grader; a comparison needs at least two.")
     out = args.report / "graders"
@@ -796,7 +799,7 @@ def main(argv: list[str] | None = None) -> None:
             write(out / f"{name}.csv", rows)
     summary(g, tables, complete)
     style()
-    unchecked = "no grader is checked against hand grades yet"
+    unchecked = "agreement between graders, not correctness (checked in docs/graders-v2.md)"
     written = (f"written answers only: an empty answer gets 0 without a request · {unchecked} · 95% intervals: which "
                f"problems happen to be in the benchmark ({DRAWS:,} draws)")
     charts = [ranking_chart(tables["leaderboard"], "every answer counts, an empty one as 0; an answer a grader failed "

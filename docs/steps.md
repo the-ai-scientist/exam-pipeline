@@ -37,7 +37,7 @@ run<k>/<item>.json (AnswerFile)      │
                     │
                     │ report     cmd_report → summarize: the points per grader, model and run, and per answer type
                     ▼
-_reports/<exams>_<filters>/: items.csv, summary.csv, by_type.csv, selection.json
+_reports/<exams>_<filters>/: items.csv, answers.csv, summary.csv, by_type.csv, selection.json
 ```
 
 All model requests go through `LLM.chat` in [`llm.py`](../llm.py), which reads the server address and the key from the `.env` file and receives the reply as a stream. The instructions for the two roles are in [`prompts.py`](../prompts.py), and the shape of the items, the check of the grader's replies and the fields of each answer and grade file are in [`exam_items.py`](../exam_items.py). The helper commands in `tools.py` are not part of this sequence: `models`, `vision` and `probe` test the server and the models with generated images and PDFs, and `view` writes the answers of one model as a web page for grading by hand.
@@ -50,6 +50,7 @@ All model requests go through `LLM.chat` in [`llm.py`](../llm.py), which reads t
   <exam_id>/grades/<grader>[-images]/<model>[-images]/run<k>/<item>.json   one grade per file (grade)
   <exam_id>/view/<model>[-images]-run<k>.html                          one model's answers to one exam (view)
   _reports/<exams>_<filters>/items.csv                                 one row per grade (report)
+  _reports/<exams>_<filters>/answers.csv                               one row per answer, graded or not (report)
   _reports/<exams>_<filters>/summary.csv, by_type.csv                  the totals (report)
   _reports/<exams>_<filters>/selection.json                            the selection the report covers (report)
 ```
@@ -104,6 +105,7 @@ The accepted grade is saved in `<exam_id>/grades/<grader>/<model>/run<k>/<item>.
 It writes into `_reports/<exams>_<filters>/`, where the first part is the exam ID for one exam, the subjects for up to three, or the number of exams, and the second part names the filters:
 
 - `items.csv`: one row per grade, with the exam, item, answer type, number of figures (in all, in the question and in the solution), points, maximum, how the answer ended (`finish_reason`) and its length, flag and staleness, and what the grade cost: its attempts (0 for an empty answer, graded without a request), seconds and tokens;
+- `answers.csv`: one row per answer to today's questions, graded or not (model, use of images, run, exam, item), so that an answer a grader failed to grade can be told from one that never arrived;
 - `summary.csv`: one row per grader, model and run, and per use of images, with the number of selected items that have an answer and that have a valid grade, the points, the maximum, the percentage, the number of empty answers and the points they were worth, the number of stale and flagged grades, and `whole_exam`, which is `yes` when no filter was given. An empty answer was cut off at the token or time limit before the model wrote anything after its reasoning, and is graded 0; an item without any answer usually reached the server's time limit;
 - `by_type.csv`: the same per combination of answer types, such as `drawing+explanation`, so that the groups do not overlap and add up to the summary;
 - `selection.json`: the paths and filters, whether drafts were included, the commit of the Hugging Face dataset last pulled, and the IDs of the selected items.
@@ -112,18 +114,18 @@ The percentage refers to the selected items and is given only when every one of 
 
 ## Charts and statistics
 
-`uv run python analysis.py <report folder>` reads a report's `items.csv` and `selection.json` and writes six charts, sized for a slide, into `<report folder>/analysis/`. When several graders graded the report's answers, their grades of the same answer would count as runs, so `analysis.py` stops and lists them; `--grader "<name>"`, with a name from that list such as `"Kimi K2.7 with figures"`, reads one of them and writes into `<report folder>/analysis/<the grader's folder>/`.
+`uv run python analysis.py <report folder>` reads a report's `items.csv`, `answers.csv` and `selection.json` and writes six charts, sized for a slide, into `<report folder>/analysis/`. When several graders graded the report's answers, their grades of the same answer would count as runs, so `analysis.py` stops and lists them; `--grader "<name>"`, with a name from that list such as `"Kimi K2.7 with figures"`, reads one of them and writes into `<report folder>/analysis/<the grader's folder>/`.
 
 | File | Shows |
 |---|---|
-| `coverage.png` | what was measured: how many parts the exams have, how many are graded, and per model the answers written out, cut off at the token or time limit, and never received or not graded |
+| `coverage.png` | what was measured: how many parts the exams have, how many are graded, and per model the answers written out, cut off at the token or time limit, never received, and not graded by the grader |
 | `overall.png` | the score of each model on the parts without any figure, the only parts every model was given |
-| `points.png` | where each model's points went: earned, lost on wrong answers, lost on answers cut off or never received |
+| `points.png` | where each model's points went: earned, lost on wrong answers, lost on answers cut off or never received, and the share of answers the grader failed to grade, which is left out of the score |
 | `figures.png` | the score on the parts without and with figures in the question, or also in the solution for a grader shown the figures |
 | `types.png` | the score per kind of answer: calculation, written explanation, multiple choice, and drawing for a grader shown the solution's figures |
 | `by_exam.png` | the score per exam, with hatching where at least a quarter of a model's answers never came |
 
-Every chart scores a model on every part it was given, in every run: an answer cut off before anything was written, never received because the server ended the request at its time limit, or not graded because the grader failed, scores 0, so that every chart uses the same score. A ring next to a dot shows the score over the answers that were written out only; it is optimistic, since the cut-off parts are the harder ones. A model given only the parts without figures, such as one that reads no images, is shown only where all parts are without figures. Each chart has a subtitle saying what the score is and a footer with the caveats of the run: the number of runs, the token limit, the grader, and whether the problems are drafts.
+Every chart scores a model on every part it was given, in every run: an answer cut off before anything was written, or never received because the server ended the request at its time limit, scores 0, so that every chart uses the same score. An answer that arrived but that the grader failed to grade is the grader's failure, not the model's: it is left out of the score and shown apart (a report without `answers.csv` cannot tell it from an answer never received, and counts it as 0). A ring next to a dot shows the score over the answers that were written out only; it is optimistic, since the cut-off parts are the harder ones. A model given only the parts without figures, such as one that reads no images, is shown only where all parts are without figures. Each chart has a subtitle saying what the score is and a footer with the caveats of the run: the number of runs, the token limit, the grader, and whether the problems are drafts.
 
 A score is the points earned as a share of the maximum. Its 95% interval comes from a bootstrap over the problems, since the parts of one problem share their introduction: the problems are drawn again with replacement 2,000 times and the score recomputed each time, so the interval shows how much the score depends on which problems happen to be in the benchmark, not grader or run-to-run error. `statistics.csv` also gives the difference between the best model and each other one on the parts without figures, bootstrapped on the same draws for both (paired); the overall chart says which models cannot be told apart from the best one. `coverage.csv` and `statistics.csv` hold the numbers behind the charts. The colors are the reference palette of the charts guide used in this project, checked for color-blind readers; the charts are results and stay in `results/`, which Git ignores.
 
@@ -160,7 +162,7 @@ The panel of `disagreements.csv` is the complete text graders for the parts whos
 
 `costs.csv` counts as not graded the answers to the parts a grader graded that another grader graded and it did not, whether its grade failed or has not been reached yet; a failed grade leaves no file. The tokens are those the last attempt wrote, without the prompt and its images, and the seconds depend on the server's load and on `--parallel`. In `leaderboard.csv` an answer the grader did not grade is left out, where `analysis.py` counts it as 0.
 
-`--retest <report folder>` adds the grades of a second report of the same answers, such as `results/v2_retest/`, as a second grading by the same grader ("Nemotron 3 Super, second grading"). How far a grader is from its own second grading is the least two graders can be expected to differ. The two reports must come from the same dataset commit.
+`--retest <report folder>` adds the grades of a second report of the same answers, such as `results/v2_retest/`, as a second grading by the same grader ("Nemotron 3 Super, second grading"). How far a grader is from its own second grading is the least two graders can be expected to differ. The two reports must come from the same dataset commit. `--run` (default `1`) chooses the run whose answers the graders are compared on, since a later run may be graded by one grader only; `--run all` reads every run.
 
 ## Requests
 
