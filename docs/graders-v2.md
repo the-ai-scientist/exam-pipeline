@@ -1,8 +1,8 @@
 # Comparing graders on the answers of baseline v2
 
-This page describes how six grader models were compared on the first run of baseline v2, which grader was chosen for the second run and for the charts of v2, and why. In baseline v1 a single grader, Nemotron 3 Super, scored every answer and was never checked, although the project brief asks for grading that agrees with human grading. Before grading v2, several graders were therefore run on the same answers, so that their agreement could be measured and the dependence of the results on the grader made visible, and a sample of answers was graded again by hand as a reference.
+This page describes how six grader models were compared on the first run of baseline v2, which grader was chosen for the second run and for the charts of v2, and why. In baseline v1 a single grader, Nemotron 3 Super, scored every answer and was never checked, although the project brief asks for grading that agrees with human grading. Before grading v2, several graders were therefore run on the same answers, so that their agreement could be measured and the dependence of the results on the grader made visible, and a sample of answers was graded again as a reference and checked by hand.
 
-Status on 4 November 2026: the reference grades of the check in the last section are still being checked answer by answer. Until that check is finished, every number measured against the reference is preliminary; the charts and tables are regenerated from the checked grades with one command (see the end of the page).
+Status on 4 November 2026: the 75 reference grades of the check in the last section have been checked against the official solutions, and none had to be changed.
 
 ## Setup
 
@@ -59,11 +59,11 @@ Agreement between graders does not show whether they grade correctly, so 75 writ
 - **50 answers drawn at random** in six groups (no figures, figures in the question, figures in the solution; graders agreed or not), at most one per part, with the answers on which the graders disagreed drawn more often than their share. Each answer is weighted by its group's size over the number drawn, so the results describe all 1,872 written answers.
 - **The 25 answers on which the complete graders disagreed most**, measured by the standard deviation of their points, at most one per part and none of the 50. The ranking in points rather than in % of the part favours large parts, where the grader moves a score most; all 25 turned out to have figures. These answers are not a random sample and describe only themselves.
 
-Each answer was graded from the same text and figures the graders were sent, with points per criterion and a reason, before the graders' points were looked at, and these first grades were not changed afterwards. I then check every grade against the official solution on a review sheet and correct it where needed.
+Each answer was graded from the same text and figures the graders were sent, with points per criterion and a reason, before the graders' points were looked at, and these first grades were not changed afterwards. I then checked every grade against the official solution on a review sheet; none had to be changed.
 
 ![How far each grader is from the reference grades](figures/graders-v2/accuracy.png)
 
-<sub><i>Each grader's mean absolute difference from the reference grade, in % of the part (preliminary: reference not yet checked).</i></sub>
+<sub><i>Each grader's mean absolute difference from the reference grade, in % of the part.</i></sub>
 
 | Grader | Random sample (weighted) | Same points | Disputed answers | Same points |
 |---|---|---|---|---|
@@ -80,7 +80,7 @@ On answers drawn at random, the best graders differ from the reference by about 
 
 ![Harsher or more lenient than the reference](figures/graders-v2/bias.png)
 
-<sub><i>Each grader's mean signed difference from the reference, in % of the part (preliminary).</i></sub>
+<sub><i>Each grader's mean signed difference from the reference, in % of the part.</i></sub>
 
 On answers drawn at random the graders stay within a few percent of the reference: both passes of DeepSeek give about 3% of the part fewer points (intervals −5.4 to −0.7 and −6.3 to −0.8) and Nemotron about 6%, while Kimi and Qwen cannot be told apart from it. On the disputed answers most graders give fewer points than the reference, gpt-oss by 39% of the part and DeepSeek with figures by 18%, while Qwen with figures gives more (+16%). Reading those answers shows where this comes from: Qwen with figures gave full marks to answers that solved a different problem or copied the printed fallback value instead of computing it, gpt-oss gave almost no partial credit, and DeepSeek with figures did not accept equivalent solutions that the exam's grading conventions explicitly accept (stiffness matrices that keep the rotations at hinged ends as unknowns, any consistent strut angle). The reference, in turn, applies the conventions' carry-forward rule generously, which explains part of the difference.
 
@@ -89,14 +89,14 @@ On answers drawn at random the graders stay within a few percent of the referenc
 DeepSeek V4.1 Flash shown the figures was chosen on 4 November to grade run 2 of v2 and as the grader of the v2 charts, so that both runs are graded by the same model. The reasons were:
 
 - it grades all 278 parts, including the 43 whose solution is a figure, which only the three graders shown the figures can do;
-- among those three it is closest to the other graders (4.5% of the part) and on the random sample closest to the reference (3.1%, preliminary);
+- among those three it is closest to the other graders (4.5% of the part) and on the random sample closest to the reference (3.1%);
 - it failed on 1 of 2,054 answers, against 7 for Kimi and 11 for Qwen, and needed a median of 14 seconds per grade, against 36 for Kimi;
 - it runs on RCP, while the CSCS models were the ones affected by the server errors;
 - it shows no preference for its own model's answers.
 
 Kimi K2.7 with figures, the earlier choice, is as close to the other graders but slower and failed on the longest answers, which the server ends after about ten minutes. Qwen is ruled out by its leniency on difficult answers and by the preference for its own model when shown the figures, gpt-oss by its distance from both the other graders and the reference, GLM-5.3 by its speed and Nemotron by the server errors.
 
-Two points are open until my check of the reference is finished. DeepSeek with figures is stricter than the reference on the disputed answers, so the choice depends on whether the checked reference confirms the generous reading of the carry-forward rule and the conventions. If the check reverses the result, run 2 can be graded again with another grader, which takes a few hours (a night for Kimi). The answers DeepSeek failed to grade will be left out of the v2 scores rather than counted as 0 (decided on 4 November, not yet implemented).
+The check confirmed the reference, including its generous reading of the carry-forward rule and of the alternatives the conventions accept. DeepSeek with figures remains the grader closest to it on answers drawn at random, which are what the scores of v2 are made of. On the disputed answers it is harsher than the reference (−18% of the part) and further from it than Kimi with figures (23.3% against 20.1%), but the intervals overlap widely, so the choice stands. On the random sample it gives about 3% of the part fewer points than the reference, so the v2 scores are slightly conservative, mostly on the hardest parts. The answers DeepSeek failed to grade will be left out of the v2 scores rather than counted as 0 (decided on 4 November, not yet implemented).
 
 ## Limits
 
@@ -108,7 +108,7 @@ Two points are open until my check of the reference is finished. DeepSeek with f
 
 ## Possible improvements
 
-- Finish the check and let my teammate check a part of it, so that the agreement between two people is known.
+- Let my teammate check a part of the reference, so that the agreement between two people is known.
 - Make the parts that depend on earlier parts self-contained in the question database, by adding the needed values to their context.
 - Ask the grader explicitly to apply the exam's grading conventions, which the prompt already contains, since the disputed answers show that graders ignore them.
 - Use the median of several graders on the parts where they disagree, which would need more requests but would reduce the effect of a single lenient or strict grader.
@@ -118,9 +118,9 @@ Two points are open until my check of the reference is finished. DeepSeek with f
 ```bash
 uv run python pipeline.py --results results/v2 report problemdb/data --allow-draft
 uv run python graders.py results/v2/_reports/11-exams        # tables and charts in graders/
-uv run python runs/2026-11-04_check_sample.py compare        # each grader against the reference, 50 answers
-uv run python runs/2026-11-04_check_sample.py --sample check-disputed compare
-uv run python runs/2026-11-04_check_sample.py charts         # accuracy and bias charts
+uv run python runs/2026-11-04_check_sample.py compare --reference leo.json   # each grader against the reference
+uv run python runs/2026-11-04_check_sample.py --sample check-disputed compare --reference leo.json
+uv run python runs/2026-11-04_check_sample.py charts --reference leo.json    # accuracy and bias charts
 ```
 
-The grading passes are in `runs/2026-11-02_graders.sh` and the grading of run 2 in `runs/2026-11-04_run2_grades.sh`. After my check, the review sheets export `leo.json` into `results/v2/samples/check-50/` and `check-disputed/`; running `compare` and `charts` with `--reference leo.json` replaces the preliminary numbers.
+The grading passes are in `runs/2026-11-02_graders.sh` and the grading of run 2 in `runs/2026-11-04_run2_grades.sh`. The checked reference grades are in `leo.json` in `results/v2/samples/check-50/` and `check-disputed/` (`draft.json` holds the same grades before the check); `compare` and `charts` with `--reference leo.json` reproduce the numbers above.
