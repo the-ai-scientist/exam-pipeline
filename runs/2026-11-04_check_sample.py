@@ -1,0 +1,420 @@
+"""A check of the graders on 50 answers of run 1 of baseline v2, drawn on 4 November 2026. Claude grades each answer
+from the same text the graders were sent, before seeing their points; Leo then checks Claude's grades on a sheet.
+
+    uv run python runs/2026-11-04_check_sample.py draw                 # the 50 answers -> results/v2/samples/check-50.csv
+    uv run python runs/2026-11-04_check_sample.py show 7               # answer 7 as the graders saw it, without the model
+    uv run python runs/2026-11-04_check_sample.py record 7 2 0 1 --note "..."  # points per step -> check-50/claude.json
+    uv run python runs/2026-11-04_check_sample.py graders 7            # every grader's points on answer 7, per step
+    uv run python runs/2026-11-04_check_sample.py compare              # every grader against Claude's grades
+    uv run python runs/2026-11-04_check_sample.py sheet                # the review sheet -> check-50/sheet.html
+    uv run python runs/2026-11-04_check_sample.py compare --reference leo.json   # against Leo's checked grades
+
+The answers are drawn from the written answers of run 1 (an empty answer gets 0 from every grader without a request)
+in six groups: the kind of part (no figures, figures in the question, figures in the solution) and whether the
+complete graders gave it the same points (agreed) or not (split). Split answers are drawn more often than their share,
+so each answer carries a weight, its group's size over the number drawn from it, for estimates over all answers. At
+most one answer per part, so that the 50 answers come from 50 parts; this makes the weights slightly approximate.
+"""
+import argparse
+import base64
+import contextlib
+import csv
+import io
+import json
+import random
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+import numpy as np  # noqa: E402
+
+import exams  # noqa: E402
+import prompts  # noqa: E402
+from analysis import DRAWS, short  # noqa: E402
+from common import read_json, slug, write_csv, write_json  # noqa: E402
+
+V = ROOT / "results" / "v2"
+DATA = ROOT / "problemdb" / "data"
+DISAGREEMENTS = V / "_reports" / "11-exams" / "graders" / "disagreements.csv"
+SAMPLE = V / "samples" / "check-50.csv"
+CLAUDE = V / "samples" / "check-50" / "claude.json"
+SEED = 4
+SAMPLE_OF = 1872  # the written answers of run 1 the sample is drawn from
+# the small groups first, so that the rule of one answer per part leaves them enough to choose from
+DRAWN = {("solution figures", "split"): 8, ("solution figures", "agreed"): 8, ("no figures", "split"): 9,
+         ("question figures", "split"): 9, ("no figures", "agreed"): 8, ("question figures", "agreed"): 8}
+
+
+def draw() -> None:
+    if SAMPLE.exists():
+        sys.exit(f"{SAMPLE} exists: the sample is drawn once.")
+    groups: dict[tuple[str, str], list[dict]] = {}
+    for r in csv.DictReader(DISAGREEMENTS.open(encoding="utf-8")):
+        agreement = "agreed" if float(r["panel spread, % of the part"]) == 0 else "split"
+        groups.setdefault((r["parts"], agreement), []).append(r)
+    rng = random.Random(SEED)
+    used, sample = set(), []
+    for key, count in DRAWN.items():
+        pool = sorted(groups[key], key=lambda r: (r["exam_id"], r["item_id"], r["model"]))
+        rng.shuffle(pool)
+        chosen = []
+        for r in pool:
+            if len(chosen) < count and (r["exam_id"], r["item_id"]) not in used:
+                used.add((r["exam_id"], r["item_id"]))
+                chosen.append(r)
+        sample += [{"exam_id": r["exam_id"], "item_id": r["item_id"], "model": r["model"], "run": r["run"],
+                    "kind": key[0], "graders": key[1], "group size": len(groups[key]), "drawn": count,
+                    "weight": len(groups[key]) / count, "answer": answer_path(r)} for r in chosen]
+    rng.shuffle(sample)  # the order tells nothing about the group
+    write_csv(SAMPLE, [{"n": n, **row} for n, row in enumerate(sample, 1)])
+    print(f"{len(sample)} answers from {len(used)} parts -> {SAMPLE.relative_to(ROOT)}")
+    for key, count in DRAWN.items():
+        print(f"  {key[0]}, {key[1]}: {count} of {len(groups[key])}")
+
+
+def answer_path(r: dict) -> str:
+    for path in sorted((V / r["exam_id"] / "answers").glob(f"*/run{r['run']}/{slug(r['item_id'])}.json")):
+        if short(read_json(path)["model"]) == r["model"]:
+            return str(path.relative_to(ROOT))
+    sys.exit(f"No answer of {r['model']} to {r['exam_id']} {r['item_id']}")
+
+
+def row(n: int) -> dict:
+    rows = list(csv.DictReader(SAMPLE.open(encoding="utf-8")))
+    return rows[n - 1]
+
+
+def item_of(r: dict) -> dict:
+    with contextlib.redirect_stdout(io.StringIO()):
+        items = exams.load_items([DATA], True)
+    return next(i for i in items if (i["exam_id"], i["item_id"]) == (r["exam_id"], r["item_id"]))
+
+
+def compact(text: str) -> str:
+    """A degenerate answer made shorter to read: a block of up to four lines repeated three times or more is kept
+    once with its count, and a line over 2,000 characters (a phrase repeated without end) is cut in the middle, both
+    marked. Ordinary answers come out unchanged."""
+    lines = [line if len(line) <= 2000 else f"{line[:500]} [... {len(line) - 800:,} characters left out ...] "
+             f"{line[-300:]}" for line in text.split("\n")]
+    out, k = [], 0
+    while k < len(lines):
+        for size in (1, 2, 3, 4):
+            block, times = lines[k:k + size], 1
+            while len(block) == size and lines[k + times * size:k + (times + 1) * size] == block:
+                times += 1
+            if times >= 3 and any(line.strip() for line in block):
+                out += block + [f"[the {size} line(s) above {times - 1} more times]"]
+                k += size * times
+                break
+        else:
+            out.append(lines[k])
+            k += 1
+    return "\n".join(out)
+
+
+def show(n: int) -> None:
+    r = row(n)
+    item = item_of(r)
+    answer = compact(read_json(ROOT / r["answer"])["answer"])
+    question, solution = item["question"]["figures"], item["grading"]["solution_figures"]
+    print(f"=== Answer {n}: {r['exam_id']} {r['item_id']}, {r['kind']}\n")
+    print(prompts.figures_note(len(question), len(solution)) + prompts.grade_user(item, answer))
+    for what, files in (("question", question), ("solution", solution)):
+        for file in files:
+            print(f"{what} figure: {Path(item['exam_dir']) / file}")
+
+
+def record(n: int, points: list[float], note: str) -> None:
+    r = row(n)
+    rubric = item_of(r)["grading"]["rubric"]
+    if len(points) != len(rubric):
+        sys.exit(f"The part has {len(rubric)} steps, not {len(points)}.")
+    for k, (p, criterion) in enumerate(zip(points, rubric), 1):
+        if not any(abs(p - score) <= 1e-9 for score in criterion["allowed"]):
+            sys.exit(f"Step {k}: {p:g} is not one of the allowed scores {prompts.scores_text(criterion['allowed'])}.")
+    checked = read_json(CLAUDE) if CLAUDE.exists() else {}
+    checked[str(n)] = {"exam_id": r["exam_id"], "item_id": r["item_id"], "steps": points, "points": sum(points),
+                       "max_points": sum(c["points"] for c in rubric), "note": note}
+    CLAUDE.parent.mkdir(parents=True, exist_ok=True)
+    write_json(CLAUDE, dict(sorted(checked.items(), key=lambda kv: int(kv[0]))))
+    print(f"answer {n}: {sum(points):g} points ({' '.join(f'{p:g}' for p in points)}), {len(checked)} of 50 recorded")
+
+
+def graders(n: int) -> None:
+    r = row(n)
+    solver = Path(r["answer"]).parts[-3]  # results/v2/<exam>/answers/<solver>/run1/<item>.json
+    exam = V / r["exam_id"]
+    for path in sorted((exam / "grades").glob(f"*/{solver}/run{r['run']}/{slug(r['item_id'])}.json")):
+        grade = read_json(path)
+        name = short(grade["grader_model"]) + (" with figures" if grade["grader_images"] else "")
+        steps = " ".join(f"{s['awarded']:g}" for s in grade["grade"]["steps"])
+        print(f"  {name:34} {grade['points']:>5g}/{grade['max_points']:g}   steps {steps}")
+    mine = (read_json(CLAUDE) if CLAUDE.exists() else {}).get(str(n))
+    if mine:
+        print(f"  {'Claude':34} {mine['points']:>5g}/{mine['max_points']:g}   steps "
+              + " ".join(f"{p:g}" for p in mine["steps"]))
+    print(f"  ({r['model']}; {r['kind']}, graders {r['graders']})")
+
+
+def compare(reference: str) -> None:
+    """Each grader against the reference grades of the sample (Claude's, or Leo's after his check): the mean absolute
+    and signed difference in % of the part, weighted to all written answers of run 1, with a 95% interval from
+    resampling the answers, and the share of answers with the same points. The median of the graders that graded an
+    answer is compared too, as a candidate panel grade."""
+    ref = read_json(CLAUDE.parent / reference)
+    found: dict[str, list[tuple[float, float, bool]]] = {}  # grader: [(difference in % of the part, weight, same)]
+    for r in csv.DictReader(SAMPLE.open(encoding="utf-8")):
+        mine = ref.get(r["n"])
+        if not mine:
+            continue
+        solver = Path(r["answer"]).parts[-3]
+        points = {}
+        for path in (V / r["exam_id"] / "grades").glob(f"*/{solver}/run{r['run']}/{slug(r['item_id'])}.json"):
+            grade = read_json(path)
+            points[short(grade["grader_model"]) + (" with figures" if grade["grader_images"] else "")] = grade["points"]
+        points["median of the graders"] = float(np.median(list(points.values())))
+        for name, p in points.items():
+            found.setdefault(name, []).append((100 * (p - mine["points"]) / mine["max_points"], float(r["weight"]),
+                                               abs(p - mine["points"]) < 1e-9))
+    rng = np.random.default_rng(SEED)
+    rows = []
+    for name, values in sorted(found.items(), key=lambda kv: np.average([abs(d) for d, _, _ in kv[1]],
+                                                                         weights=[w for _, w, _ in kv[1]])):
+        d, w, same = (np.array(column) for column in zip(*values))
+        draws = rng.integers(0, len(d), size=(DRAWS, len(d)))
+        spread = (np.abs(d)[draws] * w[draws]).sum(1) / w[draws].sum(1)
+        low, high = np.percentile(spread, [2.5, 97.5])
+        rows.append({"grader": name, "answers": len(d),
+                     "mean absolute difference, % of the part": round(float(np.average(np.abs(d), weights=w)), 1),
+                     "low": round(float(low), 1), "high": round(float(high), 1),
+                     "mean signed difference, % of the part": round(float(np.average(d, weights=w)), 1),
+                     "same points, %": round(100 * float(np.average(same, weights=w)), 0),
+                     "unweighted mean absolute difference": round(float(np.abs(d).mean()), 1)})
+    out = CLAUDE.parent / f"vs_{Path(reference).stem}.csv"
+    write_csv(out, rows)
+    print(f"Against {reference}, weighted to the {SAMPLE_OF:,} written answers of run 1 (difference = grader minus "
+          "reference, % of the part):")
+    for r in rows:
+        print(f"  {r['grader']:34} {r['answers']:>3} answers  |diff| {r['mean absolute difference, % of the part']:>5}"
+              f" ({r['low']}-{r['high']})  signed {r['mean signed difference, % of the part']:>+6}  "
+              f"same {r['same points, %']:>4.0f}%")
+    print(f"-> {out.relative_to(ROOT)}")
+
+
+def data_url(path: Path) -> str:
+    kind = "jpeg" if path.suffix.lower() in (".jpg", ".jpeg") else path.suffix.lower().lstrip(".")
+    return f"data:image/{kind};base64," + base64.b64encode(path.read_bytes()).decode()
+
+
+def sheet() -> None:
+    """The review sheet: per answer the text the graders were sent (with the figures), Claude's points per step and
+    reason, and the graders' points behind a toggle, without the model's name. Leo sets his points, ticks each answer
+    as checked and exports leo.json, which `compare --reference leo.json` reads. A local file, kept in results/."""
+    with contextlib.redirect_stdout(io.StringIO()):
+        items = {(i["exam_id"], i["item_id"]): i for i in exams.load_items([DATA], True)}
+    checked = read_json(CLAUDE)
+    answers = []
+    for r in csv.DictReader(SAMPLE.open(encoding="utf-8")):
+        item = items[(r["exam_id"], r["item_id"])]
+        question, grading = item["question"], item["grading"]
+        solver = Path(r["answer"]).parts[-3]
+        graders = []
+        for path in sorted((V / r["exam_id"] / "grades").glob(f"*/{solver}/run{r['run']}/{slug(r['item_id'])}.json")):
+            grade = read_json(path)
+            graders.append({"name": short(grade["grader_model"]) + (" with figures" if grade["grader_images"] else ""),
+                            "points": grade["points"], "steps": [s["awarded"] for s in grade["grade"]["steps"]]})
+        answers.append({
+            "n": int(r["n"]), "exam_id": r["exam_id"], "item_id": r["item_id"], "kind": r["kind"],
+            "instructions": question["instructions"], "context": question["context"], "prompt": question["prompt"],
+            "points": question["points"], "solution": grading["solution"], "notes": grading["notes"],
+            "rubric": [{"points": c["points"], "allowed": c["allowed"], "criterion": c["criterion"]}
+                       for c in grading["rubric"]],
+            "question_figures": [data_url(Path(item["exam_dir"]) / f) for f in question["figures"]],
+            "solution_figures": [data_url(Path(item["exam_dir"]) / f) for f in grading["solution_figures"]],
+            "answer": compact(read_json(ROOT / r["answer"])["answer"]), "claude": checked[r["n"]],
+            "graders": graders})
+    out = CLAUDE.parent / "sheet.html"
+    data = json.dumps(answers, ensure_ascii=False).replace("</", "<\\/")  # no '</script>' inside the data
+    out.write_text(SHEET.replace("/*DATA*/", data), encoding="utf-8")
+    print(f"{len(answers)} answers -> {out.relative_to(ROOT)} ({out.stat().st_size / 1e6:.1f} MB); open it in a browser")
+
+
+SHEET = r"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grader check, 50 answers</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/4.3.0/marked.min.js"></script>
+<style>
+  :root { --ink: #1f1f1d; --muted: #6b6a66; --line: #dddcd7; --surface: #fbfbf9; --card: #ffffff;
+          --blue: #2a78d6; --soft: #eef4fc; --warn: #fdf1e7; }
+  body { margin: 0; background: var(--surface); color: var(--ink); font: 16px/1.5 -apple-system, "Helvetica Neue",
+         Arial, sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; background: var(--card); border-bottom: 1px solid var(--line);
+           padding: 10px 16px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; }
+  header button { font: inherit; padding: 6px 12px; border: 1px solid var(--blue); background: var(--blue);
+                  color: #fff; border-radius: 6px; cursor: pointer; }
+  nav { display: flex; flex-wrap: wrap; gap: 4px; }
+  nav a { font-size: 13px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--ink);
+          text-decoration: none; }
+  nav a.done { background: var(--soft); border-color: var(--blue); }
+  main { max-width: 1000px; margin: 0 auto; padding: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px 20px;
+          margin-bottom: 24px; }
+  .card h2 { font-size: 20px; margin: 0 0 8px; }
+  h3 { font-size: 15px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 18px 0 6px; }
+  .answer { background: #f6f6f3; border-radius: 6px; padding: 8px 14px; max-height: 600px; overflow: auto; }
+  img { max-width: 100%; border: 1px solid var(--line); margin: 6px 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  select { font: inherit; }
+  .changed { background: var(--warn); }
+  .note { background: var(--soft); border-radius: 6px; padding: 8px 12px; }
+  textarea { width: 100%; min-height: 50px; font: inherit; box-sizing: border-box; }
+  details { margin: 8px 0; } summary { cursor: pointer; color: var(--blue); }
+  .muted { color: var(--muted); font-size: 14px; }
+  pre { white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Grader check</h1><span id="progress"></span>
+  <button id="export">Export leo.json</button>
+  <nav id="nav"></nav>
+</header>
+<main>
+  <p class="muted">For each answer: read the question, the official solution and the answer, then set your points per
+  step (they start at Claude's) and tick "checked". Changed steps turn orange. Your work is kept in this browser; the
+  export downloads leo.json for <code>compare --reference leo.json</code>. Very repetitive answers are shortened, with a
+  marker where text is left out.</p>
+  <div id="cards"></div>
+</main>
+<script id="data" type="application/json">/*DATA*/</script>
+<script>
+const DATA = JSON.parse(document.getElementById("data").textContent);
+const KEY = "check-50-leo";
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { state = {}; }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} progress(); }
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+function md(text) {  // markdown, with the formulas kept away from the markdown parser
+  if (!text) return "";
+  const math = [];
+  text = text.replace(/\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$[^$\n]+?\$/g,
+                      m => { math.push(m); return "@@MATH" + (math.length - 1) + "@@"; });
+  const html = window.marked ? marked.parse(text, {breaks: true}) : "<pre>" + esc(text) + "</pre>";
+  return html.replace(/@@MATH(\d+)@@/g, (_, i) => esc(math[+i]));
+}
+const fmt = x => (Math.round(x * 100) / 100).toString();
+function card(a) {
+  const s = state[a.n] || (state[a.n] = {steps: a.claude.steps.slice(), comment: "", checked: false});
+  const figs = list => list.map(src => `<img src="${src}" alt="figure">`).join("");
+  const rows = a.rubric.map((c, k) => `
+    <tr><td class="num">${k + 1}</td><td>${md(c.criterion)}</td><td class="num">${fmt(c.points)}</td>
+    <td class="num">${fmt(a.claude.steps[k])}</td>
+    <td class="num"><select data-n="${a.n}" data-k="${k}">${c.allowed.map(v =>
+      `<option value="${v}" ${Math.abs(v - s.steps[k]) < 1e-9 ? "selected" : ""}>${fmt(v)}</option>`).join("")}</select></td></tr>`
+  ).join("");
+  const graders = a.graders.map(g => `<tr><td>${esc(g.name)}</td><td class="num">${fmt(g.points)}</td>
+    <td>${g.steps.map(fmt).join(" · ")}</td></tr>`).join("");
+  return `<section class="card" id="a${a.n}">
+    <h2>Answer ${a.n} · ${esc(a.exam_id)} ${esc(a.item_id)}</h2>
+    <div class="muted">${esc(a.kind)} · ${fmt(a.points)} points</div>
+    <details><summary>Exam instructions and grading conventions</summary>${md(a.instructions)}
+      <h3>Grading conventions</h3>${md(a.notes)}</details>
+    <h3>Question</h3>${md(a.context)}${md(a.prompt)}${figs(a.question_figures)}
+    <h3>Official solution</h3>${md(a.solution)}${figs(a.solution_figures)}
+    <h3>Answer graded</h3><div class="answer">${md(a.answer)}</div>
+    <h3>Points per step</h3>
+    <table><tr><th class="num">Step</th><th>Criterion</th><th class="num">Max</th><th class="num">Claude</th>
+      <th class="num">You</th></tr>${rows}
+      <tr><th></th><th>Total</th><th class="num">${fmt(a.points)}</th><th class="num">${fmt(a.claude.points)}</th>
+      <th class="num" id="total${a.n}"></th></tr></table>
+    <p class="note"><b>Claude's reason:</b> ${esc(a.claude.note)}</p>
+    <details><summary>The graders' points</summary><table><tr><th>Grader</th><th class="num">Points</th>
+      <th>Per step</th></tr>${graders}</table></details>
+    <h3>Your check</h3>
+    <textarea data-n="${a.n}" placeholder="Comment (optional)">${esc(s.comment)}</textarea>
+    <label><input type="checkbox" data-check="${a.n}" ${s.checked ? "checked" : ""}> checked</label>
+  </section>`;
+}
+function refresh(a) {
+  const s = state[a.n];
+  document.getElementById("total" + a.n).textContent = fmt(s.steps.reduce((x, y) => x + y, 0));
+  document.querySelectorAll(`select[data-n="${a.n}"]`).forEach(el =>
+    el.closest("td").classList.toggle("changed", Math.abs(+el.value - a.claude.steps[+el.dataset.k]) > 1e-9));
+}
+function progress() {
+  const done = DATA.filter(a => state[a.n] && state[a.n].checked).length;
+  document.getElementById("progress").textContent = `${done} of ${DATA.length} checked`;
+  document.getElementById("nav").innerHTML = DATA.map(a =>
+    `<a href="#a${a.n}" class="${state[a.n] && state[a.n].checked ? "done" : ""}">${a.n}</a>`).join("");
+}
+const cards = document.getElementById("cards");
+cards.innerHTML = DATA.map(card).join("");
+DATA.forEach(refresh);
+if (window.renderMathInElement) renderMathInElement(cards, {throwOnError: false, delimiters: [
+  {left: "$$", right: "$$", display: true}, {left: "\\[", right: "\\]", display: true},
+  {left: "\\(", right: "\\)", display: false}, {left: "$", right: "$", display: false}]});
+cards.addEventListener("change", e => {
+  const t = e.target;
+  if (t.dataset.k !== undefined) {
+    const a = DATA.find(x => x.n === +t.dataset.n);
+    state[a.n].steps[+t.dataset.k] = +t.value; state[a.n].checked = true;
+    document.querySelector(`input[data-check="${a.n}"]`).checked = true; refresh(a);
+  } else if (t.dataset.check !== undefined) { state[+t.dataset.check].checked = t.checked; }
+  save();
+});
+cards.addEventListener("input", e => { if (e.target.tagName === "TEXTAREA") {
+  state[+e.target.dataset.n].comment = e.target.value; save(); } });
+document.getElementById("export").addEventListener("click", () => {
+  const out = {};
+  DATA.forEach(a => { const s = state[a.n]; if (s && s.checked) out[a.n] = {exam_id: a.exam_id, item_id: a.item_id,
+    steps: s.steps, points: s.steps.reduce((x, y) => x + y, 0), max_points: a.points, note: s.comment}; });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], {type: "application/json"}));
+  link.download = "leo.json"; link.click();
+});
+progress();
+</script>
+</body>
+</html>
+"""
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("draw")
+    sub.add_parser("sheet")
+    sub.add_parser("compare").add_argument("--reference", default="claude.json")
+    for name in ("show", "graders"):
+        sub.add_parser(name).add_argument("n", type=int)
+    rec = sub.add_parser("record")
+    rec.add_argument("n", type=int)
+    rec.add_argument("points", type=float, nargs="+")
+    rec.add_argument("--note", default="")
+    args = parser.parse_args()
+    if args.command == "draw":
+        draw()
+    elif args.command == "show":
+        show(args.n)
+    elif args.command == "record":
+        record(args.n, args.points, args.note)
+    elif args.command == "compare":
+        compare(args.reference)
+    elif args.command == "sheet":
+        sheet()
+    else:
+        graders(args.n)
+
+
+if __name__ == "__main__":
+    main()
