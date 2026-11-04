@@ -55,7 +55,7 @@ from common import model_folder  # noqa: E402
 DRAWS = 2000  # bootstrap draws
 SEED = 0  # so that the intervals are the same every time
 MIN_PARTS = 10  # kinds of question with fewer parts are not drawn: their score would mostly be noise
-LIMITED = 0.25  # an exam cell is hatched when at least this share of the model's answers never came
+LIMITED = 0.25  # an exam cell is hatched when at least this share of the model's answers were empty or never received
 
 # Font sizes in points, for charts shown on a slide at about 12 inches wide.
 TITLE, SUBTITLE, LABEL, NUMBER, SMALL = 18, 13, 12, 11, 10
@@ -344,7 +344,7 @@ def coverage(r: Report, order: list[str], subset: list, out: Path) -> list[dict]
     f = r.funnel
     if r.grader_images == {"True"}:  # the grader saw the solution's figures, so those parts are graded too
         funnel = (f"{f['parts']} parts in {f['exams']} exams, {f['solution figures']} of them with a solution that is "
-                  f"a figure, which the grader was shown ({f['drawings']} ask for a drawing);\n" if f else "")
+                  f"a figure, which the grader was shown ({f['drawings']} ask for a drawing).\n" if f else "")
         shown = "with figures in the question or the solution"
     else:
         funnel = (f"{f['parts']} parts in {f['exams']} exams; {f['solution figures']} are not graded yet, since "
@@ -467,8 +467,8 @@ def points(r: Report, order: list[str], subset: list, out: Path, stats: list[dic
     fig.legend(handles, labels, ncol=3 if r.has_answers else 4, frameon=False, fontsize=SMALL + 1,
                loc="upper left", bbox_to_anchor=(0.005, 1 - 1.0 / fig.get_figheight()), handlelength=1.2,
                columnspacing=1.2)
-    subtitle = (f"For {worse} of the {len(images)} models that were given the figures, more points went to answers "
-                "that never came than to wrong answers.")
+    subtitle = (f"For {worse} of the {len(images)} models that were given the figures, more points were lost on "
+                "answers that were empty or never received than on wrong answers.")
     frame(fig, "Where the points went", subtitle, r.footer(), top=2.05 if r.has_answers else 1.75, bottom=1.0)
     fig.savefig(out / "points.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
@@ -546,8 +546,8 @@ def by_exam(r: Report, order: list[str], subset: list, out: Path, stats: list[di
     ax.grid(which="minor", color=SURFACE, linewidth=2.5)
     ax.tick_params(which="minor", length=0)
     texts = [m for m in order if r.text_only(m)]
-    subtitle = ("Rows sorted by the mean over the models. Hatched: at least a quarter of the model's answers never "
-                "came (cut off or stopped)." +
+    subtitle = ("Rows sorted by the mean over the models. Hatched: at least a quarter of the model's answers were "
+                "empty or never received." +
                 (f"\nRows with fewer than {MIN_PARTS} parts are very uncertain." if min(counts.values()) < MIN_PARTS
                  else "") +
                 (f" {', '.join(texts)} is left out: it was given only the parts without figures." if texts else ""))

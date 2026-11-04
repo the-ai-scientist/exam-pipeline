@@ -1,10 +1,12 @@
 # First baseline: the night run of 23 and 24 October 2026
 
+> Archived on 4 November 2026: the report of the first baseline, kept as it was written. It was replaced by [baseline v2](../benchmark-v2.md); its results now live in `results/v1/`.
+
 This page describes the first run of the pipeline over the whole question database, which serves as baseline v1 for the second objective of the project: each model answers every part with a plain prompt and no tools, and a grader model scores the answers. The problems were still unreviewed drafts and the grader has not been checked by hand yet, so the results are preliminary. The charts were drawn by `analysis.py` from the report in `results/_reports/11-exams_no-solution-figures/`.
 
 ## Setup
 
-The question database held eleven D-BAUG exams with 278 parts, a part being one sub-question with its own points (dataset commit `f02fc50`). Each part was sent in its own request, with the exam's instructions, the problem's introduction, the question and its points, and the question's figures as images. Every model answered every part twice, with a limit of 16,000 tokens per answer including the model's reasoning and no temperature set (prompt version `2026-10-23.1`; the run script is [`runs/2026-10-23_night.sh`](../runs/2026-10-23_night.sh)).
+The question database held eleven D-BAUG exams with 278 parts, a part being one sub-question with its own points (dataset commit `f02fc50`). Each part was sent in its own request, with the exam's instructions, the problem's introduction, the question and its points, and the question's figures as images. Every model answered every part twice, with a limit of 16,000 tokens per answer including the model's reasoning and no temperature set (prompt version `2026-10-23.1`; the run script is [`runs/2026-10-23_night.sh`](../../runs/2026-10-23_night.sh)).
 
 Eight models were given the figures: Kimi K2.7, Apertus v1.5 70B and 8B and Gemma 4 31B, which CSCS runs, and DeepSeek V4.1 Flash, GLM-5.3 Flash and Qwen 3.6 35B, which EPFL's RCP runs and which received only the questions. gpt-oss-120b reads no images, so it was given only the 108 parts without any figure. Qwen 3.5 397B was left out after needing five to seven minutes per answer in a trial.
 
@@ -92,7 +94,7 @@ The four strongest models, DeepSeek V4.1 Flash, Qwen 3.6, Kimi K2.7 and GLM-5.3 
 
 ## Next steps
 
-1. Choose the token limit of baseline v2 with the pilot in [`runs/2026-10-24_budget_pilot.sh`](../runs/2026-10-24_budget_pilot.sh): 15 previously empty parts each for DeepSeek, Qwen 3.6 and GLM Flash at 32,000 and 48,000 tokens, and 10 of Kimi's parts at two requests at a time. The same 15 parts are also answered at 16,000 tokens without the figures, which shows whether the figures or the length of the calculations make the models reason until the limit.
+1. Choose the token limit of baseline v2 with the pilot in [`runs/2026-10-24_budget_pilot.sh`](../../runs/2026-10-24_budget_pilot.sh): 15 previously empty parts each for DeepSeek, Qwen 3.6 and GLM Flash at 32,000 and 48,000 tokens, and 10 of Kimi's parts at two requests at a time. The same 15 parts are also answered at 16,000 tokens without the figures, which shows whether the figures or the length of the calculations make the models reason until the limit.
 2. Run baseline v2 in a new results folder, with the three reasoning models on all parts at the chosen limit; retry Kimi's parts at low load and score what still fails as 0; ask CSCS whether the ten-minute limit can be raised.
 3. Check the grader: grade a stratified sample of answers by hand, let GLM-5.3 grade it as a second grader, and grade it twice with Nemotron to separate grader noise from run-to-run variation.
 4. Make the 43 parts with solution figures gradable, through text descriptions of the solution figures that Kimi drafts and Théo checks.

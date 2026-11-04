@@ -1,0 +1,39 @@
+#!/bin/zsh
+# Rebuilds the report of baseline v2 and every chart used in the docs, from the answers and grades in results/v2,
+# without any request to a model. The charts of the models use DeepSeek V4.1 Flash shown the figures, the chosen
+# grader, over both runs; the charts of the graders compare them on run 1, the only run they all graded, and against
+# the checked reference grades (leo.json) of both samples. The charts are then copied into docs/figures/.
+set -eu
+cd "${0:A:h}/.."  # the repository, wherever it is
+V=results/v2
+REPORT=$V/_reports/11-exams
+DATASET=f02fc50293af4e689e6f9e0154981cc312493f1a  # the dataset of v2; another one would make every grade stale
+
+uv run python - $DATASET <<'EOF'
+import sys
+import exams
+
+if exams.dataset_commit() != sys.argv[1]:
+    sys.exit(f"The dataset is {exams.dataset_commit()}, not {sys.argv[1]} as in v2; check out that commit first.")
+EOF
+
+uv run python pipeline.py --results $V report problemdb/data --allow-draft
+uv run python analysis.py $REPORT --grader "DeepSeek V4.1 Flash with figures"
+uv run python graders.py $REPORT
+for sample in check-50 check-disputed; do
+  uv run python runs/2026-11-04_check_sample.py --sample $sample compare --reference leo.json
+done
+uv run python runs/2026-11-04_check_sample.py charts --reference leo.json
+
+mkdir -p docs/figures/baseline-v2 docs/figures/graders-v2
+for name in coverage overall points figures types by_exam; do
+  cp $REPORT/analysis/RCP-AIaaS_deepseek-ai_DeepSeek-V4.1-Flash-images/$name.png docs/figures/baseline-v2/
+done
+for name in ranking consensus family images; do
+  cp $REPORT/graders/$name.png docs/figures/graders-v2/
+done
+for name in accuracy bias; do
+  cp $V/samples/${name}_vs_leo.png docs/figures/graders-v2/$name.png
+done
+echo "Figures in docs/figures that differ from the last commit:"
+git status --short docs/figures/baseline-v2 docs/figures/graders-v2
