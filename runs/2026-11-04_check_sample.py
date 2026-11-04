@@ -293,20 +293,20 @@ def charts(reference: str) -> None:
         fig.subplots_adjust(wspace=0.15)
         if signed:
             subtitle = ("How many points a grader gives on average compared with the reference, in % of the part: left of "
-                        "0 it is\nharsher, right of 0 more lenient. Left: answers drawn at random, weighted to all "
-                        f"{SAMPLE_OF:,} written answers.\nRight: the answers on which the graders disagreed most, "
+                        "0 it is\nharsher, right of 0 more lenient. Left: answers drawn at random, weighted to the "
+                        f"{SAMPLE_OF:,} written answers\nthat every complete grader graded. Right: the answers on which the graders disagreed most, "
                         "each counted once.")
-            title = "Harsher or more lenient than the reference"
+            title = "Whether each grader gives more or fewer points than the reference grades"
         else:
             subtitle = ("The mean absolute difference between a grader's points and the reference grade, in % of "
-                        "the part. Left: answers\ndrawn at random, weighted to all "
-                        f"{SAMPLE_OF:,} written answers of run 1. Right: the answers on which the graders\ndisagreed "
-                        "most (largest spread in points), each counted once. Text graders skip the parts whose solution "
+                        "the part (lower: closer). Left: answers\ndrawn at random, weighted to the "
+                        f"{SAMPLE_OF:,} written answers of run 1 that every complete grader graded. Right: the answers\n"
+                        "on which the graders disagreed most (largest spread in points), each counted once. Text graders skip the parts whose solution "
                         "is a figure.")
-            title = "How far each grader is from the reference grades"
+            title = "Each grader's mean distance from the reference grades"
         legend = [(SCORE, "grader, with its 95% interval"), (SOME, "graded only some of the answers"),
                   (plt.Line2D([], [], marker="o", linestyle="-", markersize=8, color=MUTED, linewidth=2),
-                   "median of the graders")]
+                   "median of the graders' points, as one grader")]
         save(fig, title, subtitle, footer, legend, out, f"{name[:-4]}_vs_{stem}.png", 0.24)
         print(f"-> {(out / f'{name[:-4]}_vs_{stem}.png').relative_to(ROOT)}")
 
