@@ -18,7 +18,9 @@ DEFAULT_ENV = Path.home() / "dslab-private" / ".env"
 BASE_URL_VAR = "API_BASE_URL"
 KEY_VAR = "SWISSAI_RESEARCH_API_KEY"
 LOCAL_HOSTS = ("localhost", "127.0.0.1")
-CSCS_PREFIX = "CSCS-Inference/"  # models run by CSCS itself, the only ones that may receive official solutions
+CSCS_PREFIX = "CSCS-Inference/"  # models run by CSCS itself
+# The models that may receive official solutions, which grade sends: those run by CSCS and by EPFL's RCP
+GRADER_PREFIXES = (CSCS_PREFIX, "RCP-AIaaS/")
 RATE_LIMIT_ATTEMPTS = 5  # requests refused with "too many requests" are tried again after a wait, this many times
 
 # A chat message such as {"role": "user", "content": "..."}, whose content may also be a list of parts (text and
@@ -28,7 +30,7 @@ Message = Any
 
 
 def is_cscs(model: str) -> bool:
-    """True for a model run by CSCS itself, the only kind that may receive official solutions on the server."""
+    """True for a model run by CSCS itself."""
     return model.startswith(CSCS_PREFIX)
 
 
@@ -75,13 +77,13 @@ class LLM:
         # counts refused requests too, retries sent faster than its limit keep every request refused.
         self.client = OpenAI(base_url=base_url, api_key=key, timeout=timeout, max_retries=0)
 
-    def require_cscs(self, model: str) -> None:
-        """Exit unless the model may receive the official solutions, which grade sends: a
-        model run by CSCS, a model served on localhost (such as Ollama on this Mac, though also anything tunnelled
-        to localhost), or a fake one in the tests."""
-        if not (is_cscs(model) or self.local or self.fake):
-            sys.exit(f"{model} is not run by CSCS. This step sends the official solutions, which only models whose "
-                     f"names start with {CSCS_PREFIX} may receive.")
+    def require_grader(self, model: str) -> None:
+        """Exit unless the model may receive the official solutions, which grade sends: a model run by CSCS or by
+        EPFL's RCP, a model served on localhost (such as Ollama on this Mac, though also anything tunnelled to
+        localhost), or a fake one in the tests."""
+        if not (model.startswith(GRADER_PREFIXES) or self.local or self.fake):
+            sys.exit(f"{model} is run neither by CSCS nor by RCP. This step sends the official solutions, which only "
+                     f"models whose names start with {' or '.join(GRADER_PREFIXES)} may receive.")
 
     def require_models(self, models: list[str]) -> None:
         """Exit before any request if a model is not on the server, so that a misspelt name does not make every

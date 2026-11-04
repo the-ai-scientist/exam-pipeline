@@ -145,16 +145,28 @@ def ask_grader(llm: LLM, args: argparse.Namespace, item: exam_items.ExamItem,
     return None, problems, args.attempts, info
 
 
+def empty_grade(rubric: list[exam_items.Criterion]) -> exam_items.Grade:
+    """The grade of an empty answer: 0 on every criterion, a score every criterion allows."""
+    return {"steps": [{"index": n, "awarded": 0.0, "reason": "The answer is empty."} for n in range(1, len(rubric) + 1)],
+            "total": 0.0, "flag_for_review": False, "comment": "Graded 0 without a request, since the answer is empty."}
+
+
 def grade_one(llm: LLM, args: argparse.Namespace, item: exam_items.ExamItem, answer: exam_items.AnswerFile,
               out: Path) -> bool:
-    """Grade one answer and save the grade. Returns False if no valid grade came back, which a rerun retries."""
+    """Grade one answer and save the grade. Returns False if no valid grade came back, which a rerun retries. An
+    empty answer, cut off before the model wrote anything after its reasoning, gets 0 without a request."""
     label = f"{answer['model']} run{answer['run']} {item['exam_id']} {item['item_id']}"
-    if answer["model"] == args.model:
-        say(f"{label}: warning, the grader is grading its own answer")
-    grade, problems, attempts, info = ask_grader(llm, args, item, answer["answer"])
-    if grade is None:
-        say(f"{label}: no valid grade after {attempts} attempts: {'; '.join(problems)}")
-        return False
+    info: ReplyInfo = {"usage": {}, "finish_reason": None, "reasoning_chars": 0, "seconds": 0}
+    if not answer["answer"].strip():
+        grade, attempts = empty_grade(item["grading"]["rubric"]), 0
+    else:
+        if answer["model"] == args.model:
+            say(f"{label}: warning, the grader is grading its own answer")
+        found, problems, attempts, info = ask_grader(llm, args, item, answer["answer"])
+        if found is None:
+            say(f"{label}: no valid grade after {attempts} attempts: {'; '.join(problems)}")
+            return False
+        grade = found
     points = sum(step["awarded"] for step in grade["steps"])
     maximum = item["question"]["points"]
     record: exam_items.GradeFile = {
@@ -164,13 +176,14 @@ def grade_one(llm: LLM, args: argparse.Namespace, item: exam_items.ExamItem, ans
         "schema": not args.no_schema, "prompt_version": prompts.PROMPT_VERSION,
         "grading_hash": item["grading_hash"], "answer_hash": text_hash(answer["answer"]),
         "criteria": [criterion["id"] for criterion in item["grading"]["rubric"]], "created": now(),
-        "attempts": attempts, "usage": info["usage"], "reasoning_chars": info["reasoning_chars"],
-        "points": points, "max_points": maximum,
+        "attempts": attempts, "seconds": info["seconds"], "usage": info["usage"],
+        "reasoning_chars": info["reasoning_chars"], "points": points, "max_points": maximum,
         "flag_for_review": bool(grade.get("flag_for_review")), "grade": grade,
     }
     write_json(out, record)
     flag = ", flagged for review" if grade.get("flag_for_review") else ""
-    say(f"{label}: {points:g}/{maximum:g} points{flag}")
+    how = "without a request, the answer is empty" if attempts == 0 else f"in {info['seconds']:.0f}s"
+    say(f"{label}: {points:g}/{maximum:g} points {how}{flag}")
     return True
 
 
@@ -178,7 +191,7 @@ def cmd_grade(args: argparse.Namespace) -> None:
     results = open_results(args.results)
     items = exams.selected_items(args)
     llm = LLM(args.env, args.fake)
-    llm.require_cscs(args.model)
+    llm.require_grader(args.model)
     llm.require_models([args.model])
     llm.progress = args.parallel == 1
     llm.rate = RateLimit(args.rate) if args.rate else None
@@ -189,7 +202,7 @@ def cmd_grade(args: argparse.Namespace) -> None:
             blind += 1  # graded without the solution's figures, the grade would be a guess
             continue
         answers = results / item["exam_id"] / "answers"
-        for path in sorted(answers.glob(f"*/run*/{slug(item['item_id'])}.json")):
+        for path in sorted(answers.glob(f"*/run{args.run or '*'}/{slug(item['item_id'])}.json")):
             # By the answer's folder, which solve names after the model, before existing grades are counted, so that
             # other models' grades are not counted and their answers not even read.
             if solvers and path.relative_to(answers).parts[0].removesuffix(IMAGES_SUFFIX) not in solvers:
@@ -356,6 +369,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--solvers", type=model_list,
                    help="grade only the answers of these models (comma-separated), for example to let a second "
                         "grader check one model")
+    p.add_argument("--run", type=int, help="grade only the answers of this run, such as 1 (default: every run)")
     p.add_argument("--parallel", type=int, default=1, help=PARALLEL_HELP)
     p.add_argument("--rate", type=int, help=RATE_HELP)
     p.add_argument("--images", action="store_true",

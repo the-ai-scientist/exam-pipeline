@@ -614,16 +614,32 @@ class PipelineTest(unittest.TestCase):
 class LaterSteps(PipelineTest):
     """The guard for solutions, solve, grade, report and view, and a run of every step."""
 
-    def test_grading_refuses_models_not_run_by_cscs(self):
+    def test_grading_refuses_models_on_other_servers(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat") as chat:
             env = Path(tmp) / "remote.env"
             env.write_text("API_BASE_URL=https://serving.example.org/v1\nSWISSAI_RESEARCH_API_KEY=x\n")
             results = self.planted_results(tmp)
             with redirect_stdout(StringIO()), self.assertRaises(SystemExit) as caught:
                 pipeline.main(["--env", str(env), "--results", str(results), "grade", str(SYNTHETIC),
-                               "--model", "RCP-AIaaS/some-model"])
-            self.assertIn("RCP-AIaaS/some-model is not run by CSCS", str(caught.exception.code))
+                               "--model", "SwissAI-Research/some-model"])
+            self.assertIn("SwissAI-Research/some-model is run neither by CSCS nor by RCP", str(caught.exception.code))
             chat.assert_not_called()
+
+    def test_models_on_cscs_and_rcp_may_grade(self):
+        def chat(self_, model, messages, task, meta=None, **kwargs):
+            return llm._fake_reply(model, task, meta or {}), reply_info()
+
+        graders = ["CSCS-Inference/some-model", "RCP-AIaaS/some-model"]
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", chat), \
+                mock.patch.object(pipeline.LLM, "list_models", return_value=graders):
+            env = Path(tmp) / "remote.env"
+            env.write_text("API_BASE_URL=https://serving.example.org/v1\nSWISSAI_RESEARCH_API_KEY=x\n")
+            results = self.planted_results(tmp)
+            for grader in graders:
+                with redirect_stdout(StringIO()):
+                    pipeline.main(["--env", str(env), "--results", str(results), "grade", str(SYNTHETIC),
+                                   "--model", grader])
+            self.assertEqual(len(list((results / EXAM_ID / "grades").glob("*/*/run1/*.json"))), 10)
 
     def test_a_model_on_this_mac_may_grade(self):
         def chat(self_, model, messages, task, meta=None, **kwargs):
@@ -718,6 +734,45 @@ class LaterSteps(PipelineTest):
         self.assertTrue(all("Show your work." in messages for messages in sent))  # the instructions do reach it
         self.assertFalse(any("LEAK-" in messages for messages in sent))
 
+    def test_grade_can_be_limited_to_one_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results = Path(tmp) / "results"
+            self.run_pipeline(results, "solve", str(SYNTHETIC), "--models", "fake/a", "--runs", "2")
+            output = self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", "fake/grader", "--run", "1")
+            graded = sorted(path.parent.name for path in (results / EXAM_ID / "grades").glob("*/*/*/*.json"))
+        self.assertIn("3 graded, 0 already there", output)
+        self.assertEqual(graded, ["run1"] * 3)
+
+    def test_an_empty_answer_is_graded_0_without_a_request(self):
+        requests = []
+
+        def chat(self_, model, messages, task, meta=None, **kwargs):
+            requests.append(model)
+            return llm._fake_reply(model, task, meta or {}), reply_info()
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", chat):
+            results = self.planted_results(tmp)
+            answers = results / EXAM_ID / "answers"
+            empty = answers / "fake_empty" / "run1" / "1.a.json"
+            empty.parent.mkdir(parents=True)
+            planted = json.loads((answers / "planted-errors" / "run1" / "1.a.json").read_text())
+            empty.write_text(json.dumps({**planted, "model": "fake/empty", "answer": "", "raw_reply": ""}))
+            output = self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", "fake/grader")
+            self.run_pipeline(results, "report", str(SYNTHETIC))
+            grade = json.loads((results / EXAM_ID / "grades" / "fake_grader" / "fake_empty" / "run1" /
+                                "1.a.json").read_text())
+            with (results / "_reports" / EXAM_ID / "summary.csv").open(encoding="utf-8") as f:
+                summary = {row["solver_model"]: row for row in csv.DictReader(f)}
+        self.assertEqual(len(requests), 5)  # the five planted answers, not the empty one
+        self.assertIn("6 graded, 0 already there", output)
+        self.assertIn("fake/empty run1 synthetic-ml_2026_hs 1.a: 0/3 points without a request, the answer is empty",
+                      output)
+        rubric = next(item for item in synthetic_items() if item["item_id"] == "1.a")["grading"]["rubric"]
+        self.assertEqual(exam_items.check_grade(grade["grade"], rubric), [])
+        self.assertEqual((grade["points"], grade["attempts"], grade["seconds"], grade["usage"]), (0, 0, 0, {}))
+        self.assertEqual((summary["fake/empty"]["empty_answers"], float(summary["fake/empty"]["empty_points"])),
+                         ("1", 3.0))
+
     def test_answers_to_changed_questions_are_not_graded(self):
         with tempfile.TemporaryDirectory() as tmp:
             results = self.planted_results(tmp)
@@ -746,8 +801,8 @@ class LaterSteps(PipelineTest):
             self.assertEqual(limits, {16000})  # room for the grader's reasoning by default
             grade = json.loads((results / EXAM_ID / "grades" / "fake_grader" / "planted-errors" / "run1" /
                                 "1.a.json").read_text())
-            self.assertEqual((grade["schema"], grade["reasoning_chars"], grade["usage"]),
-                             (True, 42, {"completion_tokens": 7}))
+            self.assertEqual((grade["schema"], grade["reasoning_chars"], grade["usage"], grade["seconds"]),
+                             (True, 42, {"completion_tokens": 7}, 1.0))
             self.assertEqual(grade["criteria"], ["loglik", "derivative", "mean"])
             self.assertEqual(grade["answer_hash"], common.text_hash(json.loads(
                 (results / EXAM_ID / "answers" / "planted-errors" / "run1" / "1.a.json").read_text())["answer"]))
