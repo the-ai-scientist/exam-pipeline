@@ -49,7 +49,7 @@ from analysis import (BLUE, DRAWS, GRID, INK, LABEL, MUTED, NUMBER, SECONDARY, S
                       listing, short, style)
 import matplotlib.pyplot as plt  # noqa: E402  (after analysis, which chooses the backend that writes files only)
 from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
-from matplotlib.patches import Rectangle  # noqa: E402
+from matplotlib.patches import Patch, Rectangle  # noqa: E402
 
 KINDS = ("no figures", "question figures", "solution figures")
 TEXT_KINDS = ("no figures", "question figures")  # the parts a grader without the figures grades
@@ -584,10 +584,11 @@ def dot(ax: plt.Axes, y: float, value: float, low: float, high: float, color: st
 
 
 def save(fig: plt.Figure, title: str, subtitle: str, footer: str, legend: list[tuple], out: Path, name: str,
-         left: float) -> str:
-    """Title, subtitle, the legend under them and the footer, then the file; returns its name."""
+         left: float, gap: float = 0.8) -> str:
+    """Title, subtitle, the legend under them and the footer, then the file; returns its name. gap is the room in
+    inches between the legend and the plot, more for a plot with titles and labels above it."""
     legend_at = 0.62 + 0.27 * (subtitle.count("\n") + 1) + 0.1  # inches from the top
-    frame(fig, title, subtitle, footer, top=legend_at + 0.8, bottom=1.05, left=left)
+    frame(fig, title, subtitle, footer, top=legend_at + gap, bottom=1.05, left=left)
     if legend:
         fig.legend([h for h, _ in legend], [t for _, t in legend], ncol=len(legend), frameon=False, fontsize=LABEL,
                    loc="upper left", bbox_to_anchor=(0.005, 1 - legend_at / fig.get_figheight()))
@@ -664,7 +665,7 @@ def ranking_chart(rows: list[dict], footer: str, out: Path) -> str | None:
         subtitle += f" A dash: {listing(sorted(missing))} was given only the parts without figures."
     legend = [(plt.Line2D([], [], marker="o", linestyle="", markersize=7, color=BLUE, markeredgecolor=SURFACE),
                "score under one complete grader")]
-    return save(fig, "The models' scores under each grader", subtitle, footer, legend, out, "ranking.png", 0.13)
+    return save(fig, "Each model's score under each complete grader", subtitle, footer, legend, out, "ranking.png", 0.13)
 
 
 def consensus_chart(rows: list[dict], footer: str, out: Path) -> str | None:
@@ -686,7 +687,7 @@ def consensus_chart(rows: list[dict], footer: str, out: Path) -> str | None:
         if complete < len(rs):
             ax.axhline(complete - 0.5, color=MUTED, linewidth=1)
         ax.set_title(name.capitalize())
-        ax.set_xlabel("distance from the others' median, % of the part")
+        ax.set_xlabel("mean distance from the others' median, % of the part (lower: closer)")
     fig.subplots_adjust(wspace=0.6)
     subtitle = ("How far a grader's points are from the median of the other complete graders, on average over the "
                 "written answers.\nCloser means more typical, not more correct: graders can share a mistake. Below "
@@ -694,48 +695,65 @@ def consensus_chart(rows: list[dict], footer: str, out: Path) -> str | None:
                 "complete graders.")
     legend = [(SCORE, "complete grader, with its 95% interval"),
               (SOME, "graded only some of the answers (a sample, or not finished)")]
-    return save(fig, "How close each grader is to the others", subtitle, footer, legend, out, "consensus.png", None)
+    return save(fig, "How far each grader is from the median of the other graders", subtitle, footer, legend, out, "consensus.png", None)
 
 
 def family_chart(rows: list[dict], order: list[str], complete: list[str], footer: str, out: Path) -> str | None:
-    """Each grader's lean on each model's answers, with the cells of its own family outlined: a grader favours its
-    own family when its outlined cell stands above the other graders' cells in the same column."""
+    """Each grader's lean on each model's answers, one panel per kind of grader, since each is compared only with
+    graders of its own kind, with the cells of its own family outlined: a grader favours its own family when its
+    outlined cell stands above the other graders' cells in the same column."""
     rows = [r for r in rows if r["kind"] == "lean"]
     if not rows:
         return None
-    graders = list(dict.fromkeys(r["grader"] for r in rows))
     found = {r["model"] for r in rows}
     models = [m for m in order if m in found] + sorted(found - set(order))
+    place = {family(m): i for i, m in reversed(list(enumerate(models)))}  # the graders in the order of their models
+    graders = sorted(dict.fromkeys(r["grader"] for r in rows), key=lambda x: place.get(family(x), len(models)))
+    groups = [(title, [x for x in graders if (FIGURES in x) == shown])
+              for title, shown in (("Graders not shown the figures", False), ("Graders shown the figures", True))]
+    groups = [(title, names) for title, names in groups if names]
     cells = {(r["grader"], r["model"]): r for r in rows}
     half = reach([r[LEAN] for r in rows], 2)
     colors = LinearSegmentedColormap.from_list("lean", [BLUE, NEUTRAL, RED])
-    fig, ax = plt.subplots(figsize=(1.3 * len(models) + 4.4, 0.55 * len(graders) + 4.0))
-    for y, grader in enumerate(graders):
-        for x, model in enumerate(models):
-            r = cells.get((grader, model))
-            if r is None:
-                ax.text(x, y, "–", ha="center", va="center", fontsize=NUMBER, color=MUTED)
-                continue
-            fill = colors((r[LEAN] + half) / (2 * half))
-            own = family(grader) == family(model)
-            ax.add_patch(Rectangle((x - 0.46, y - 0.42), 0.92, 0.84, facecolor=fill, edgecolor=INK if own else "none",
-                                   linewidth=2.2 if own else 0))
-            clear = r["low"] > 0 or r["high"] < 0  # the 95% interval excludes 0
-            ax.text(x, y, f"{r[LEAN]:+.1f}", ha="center", va="center", fontsize=NUMBER, color=ink_for(fill),
-                    fontweight="bold" if clear else "normal")
-    ax.set_xlim(-0.5, len(models) - 0.5)
-    ax.set_ylim(len(graders) - 0.5, -0.5)
-    ax.set_xticks(range(len(models)), [m.replace(" ", "\n", 1) for m in models])
-    ax.xaxis.tick_top()
-    ax.set_yticks(range(len(graders)), [x if x in complete else f"{x} (some answers)" for x in graders])
-    ax.tick_params(length=0)
-    for spine in ax.spines.values():
-        spine.set_visible(False)
-    subtitle = ("A grader's lean on a model's answers: its points minus the median of the graders of its kind from "
-                "other families, in % of the part.\nRed: it gives more, blue: less; bold: the 95% interval excludes 0. "
-                "Outlined: the grader's own family, which it favours\nif that cell stands above the other cells of its "
-                "column. A dash: fewer than two graders of other families to compare with.")
-    return save(fig, "Each grader's lean on each model's answers", subtitle, footer, [], out, "family.png", None)
+    fig, axes = plt.subplots(len(groups), 1, figsize=(1.3 * len(models) + 4.4, 0.55 * len(graders) + 5.6),
+                             squeeze=False, gridspec_kw={"height_ratios": [len(names) for _, names in groups],
+                                                         "hspace": 0.55})
+    for ax, (title, names) in zip(axes[:, 0], groups):
+        for y, grader in enumerate(names):
+            for x, model in enumerate(models):
+                r = cells.get((grader, model))
+                if r is None:
+                    ax.text(x, y, "–", ha="center", va="center", fontsize=NUMBER, color=MUTED)
+                    continue
+                fill = colors((r[LEAN] + half) / (2 * half))
+                own = family(grader) == family(model)
+                ax.add_patch(Rectangle((x - 0.46, y - 0.42), 0.92, 0.84, facecolor=fill,
+                                       edgecolor=INK if own else "none", linewidth=2.2 if own else 0))
+                clear = r["low"] > 0 or r["high"] < 0  # the 95% interval excludes 0
+                ax.text(x, y, f"{r[LEAN]:+.1f}", ha="center", va="center", fontsize=NUMBER, color=ink_for(fill),
+                        fontweight="bold" if clear else "normal")
+        ax.set_xlim(-0.5, len(models) - 0.5)
+        ax.set_ylim(len(names) - 0.5, -0.5)
+        ax.set_xticks(range(len(models)), [m.replace(" ", "\n", 1) for m in models])
+        ax.xaxis.tick_top()
+        ax.set_yticks(range(len(names)), [x.replace(FIGURES, "") + ("" if x in complete else " (some answers)")
+                                          for x in names])
+        ax.tick_params(length=0)
+        for spine in ax.spines.values():
+            spine.set_visible(False)
+        ax.set_title(f"{title} (rows), compared with each other", loc="left", fontweight="bold")
+    axes[0, 0].set_xlabel("Answers of the model (columns)", color=SECONDARY, labelpad=8)
+    axes[0, 0].xaxis.set_label_position("top")
+    subtitle = ("Each cell: the grader's points on that model's answers minus the median of the other graders in its "
+                "panel, leaving out the grader's and\nthe model's developers, in % of the part's maximum points; bold "
+                "where the 95% interval excludes 0. A dash: fewer than two graders to compare with.\nOutlined: the model of the "
+                "grader's own developer. The grader favours it if that cell is redder than the other graders' cells "
+                "in its column\nand than the grader's other cells in its row.")
+    legend = [(Patch(facecolor=colors(0.85)), "more points than the other graders"),
+              (Patch(facecolor=colors(0.15)), "fewer points"),
+              (Patch(facecolor=NEUTRAL, edgecolor=INK, linewidth=2.2), "a model of the grader's own developer")]
+    return save(fig, "Points each grader gives each model, compared with the other graders", subtitle, footer,
+                legend, out, "family.png", None, gap=2.0)
 
 
 def images_chart(rows: list[dict], footer: str, out: Path) -> str | None:
@@ -750,14 +768,14 @@ def images_chart(rows: list[dict], footer: str, out: Path) -> str | None:
     for y, (r, color) in enumerate(zip(rows, colors)):
         same.scatter([r["same points, %"]], [y], s=70, color=color, edgecolor=SURFACE, linewidth=1.8, zorder=4)
     same.set_title("Same points both times")
-    same.set_xlabel("% of the answers")
+    same.set_xlabel("answers given the same points both times, %")
     key = "with minus without, % of the part"
     half = reach([v for r in rows for v in (r["with minus without, low"], r["with minus without, high"])])
     rows_axis(change, names, -half, half, zero=True)
     for y, (r, color) in enumerate(zip(rows, colors)):
         dot(change, y, r[key], r["with minus without, low"], r["with minus without, high"], color=color)
     change.set_title("With minus without the figures")
-    change.set_xlabel("points, % of the part")
+    change.set_xlabel("mean points with minus without, % of the part")
     subtitle = ("Each grader graded the same answers twice, once shown the figures and once not. On a part without "
                 "figures the two\nrequests were identical (grey), so the difference is the grader's own variation; "
                 "on a part with figures in the question (blue)\nit adds the effect of seeing them.")
@@ -770,7 +788,7 @@ def images_chart(rows: list[dict], footer: str, out: Path) -> str | None:
     legend = [(plt.Line2D([], [], marker="o", linestyle="-", markersize=8, color=MUTED, linewidth=2),
                "part without figures: the same request twice"),
               (SCORE, "part with figures in the question, with the 95% interval")]
-    return save(fig, "What showing the figures changes", subtitle, footer, legend, out, "images.png", 0.27)
+    return save(fig, "The same answers graded with and without the figures", subtitle, footer, legend, out, "images.png", 0.27)
 
 
 def main(argv: list[str] | None = None) -> None:

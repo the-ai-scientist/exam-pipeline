@@ -354,16 +354,16 @@ def coverage(r: Report, order: list[str], subset: list, out: Path) -> list[dict]
                f"{len(subset)} are graded: {len(without)} without any figure (from {exams_without} exams) and "
                f"{len(subset) - len(without)} {shown}. A part is one sub-question with its own points.")
     fig, ax = plt.subplots(figsize=(13, 0.45 * len(rows) + 2.6))
-    frame(fig, "What was measured", funnel, r.footer(), top=1.45, bottom=0.45, left=0.01, right=0.99)
+    frame(fig, "Answers asked, written and graded per model", funnel, r.footer(), top=1.45, bottom=0.45, left=0.01, right=0.99)
     ax.axis("off")
-    header = (["Model", "Parts\ngiven", f"Answers asked\n(× {r.runs} run{'s' * (r.runs != 1)})", "Written\nout",
+    header = (["Model", "Parts\ngiven", f"Answers asked\n(× {r.runs} run{'s' * (r.runs != 1)})", "Written out\nand graded",
                "Cut off before\nanything was written", "Never\nreceived" if r.has_answers else "Never received\nor not graded"]
               + (["Not graded\n(left out)"] if r.has_answers else []) + [""])
     cells = [[row["model"], row["parts given"], row["answers asked"], row["written"],
               row["cut off before anything was written"], row[r.missing_label]]
              + ([row["not graded by the grader (left out)"]] if r.has_answers else []) + [row["note"]] for row in rows]
-    widths = ([0.15, 0.06, 0.10, 0.07, 0.15, 0.08, 0.10, 0.29] if r.has_answers
-              else [0.16, 0.07, 0.11, 0.07, 0.16, 0.14, 0.29])
+    widths = ([0.15, 0.06, 0.10, 0.09, 0.14, 0.08, 0.09, 0.29] if r.has_answers
+              else [0.15, 0.07, 0.11, 0.09, 0.16, 0.13, 0.29])
     table = ax.table(cellText=cells, colLabels=header, loc="upper left", cellLoc="left", colLoc="left",
                      colWidths=widths)
     table.auto_set_font_size(False)
@@ -411,7 +411,7 @@ def overall(r: Report, order: list[str], subset: list, out: Path, stats: list[di
                      + ("interval of the paired difference includes" if len(others) == 1
                         else "intervals of the paired differences include") + " 0.")
     fig, ax = plt.subplots(figsize=(12, 0.5 * len(rows) + 2.9))
-    frame(fig, "Score on the parts without figures", subtitle,
+    frame(fig, "Score of each model on the parts without figures", subtitle,
           r.footer() + "\nInterval: which problems happen to be in the benchmark (2,000 draws), not grader or "
                        "run-to-run error.", top=1.55, bottom=1.25)
     dot_rows(ax, rows, label_values=True)
@@ -469,7 +469,7 @@ def points(r: Report, order: list[str], subset: list, out: Path, stats: list[dic
                columnspacing=1.2)
     subtitle = (f"For {worse} of the {len(images)} models that were given the figures, more points were lost on "
                 "answers that were empty or never received than on wrong answers.")
-    frame(fig, "Where the points went", subtitle, r.footer(), top=2.05 if r.has_answers else 1.75, bottom=1.0)
+    frame(fig, "Points earned and lost by each model", subtitle, r.footer(), top=2.05 if r.has_answers else 1.75, bottom=1.0)
     fig.savefig(out / "points.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
@@ -551,7 +551,7 @@ def by_exam(r: Report, order: list[str], subset: list, out: Path, stats: list[di
                 (f"\nRows with fewer than {MIN_PARTS} parts are very uncertain." if min(counts.values()) < MIN_PARTS
                  else "") +
                 (f" {', '.join(texts)} is left out: it was given only the parts without figures." if texts else ""))
-    frame(fig, "Score per exam", subtitle, r.footer(), top=2.35, bottom=0.6, left=0.33, right=0.99)
+    frame(fig, "Score of each model per exam, in % of the maximum points", subtitle, r.footer(), top=2.35, bottom=0.6, left=0.33, right=0.99)
     fig.savefig(out / "by_exam.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
@@ -590,7 +590,7 @@ def main(argv: list[str] | None = None) -> None:
     where = "in the question or the solution" if seen else "in the question"
     panels(r, order, [("Without figures", [p for p in subset if not r.parts[p]["figures"]]),
                       (f"With figures {where}", [p for p in subset if r.parts[p]["figures"]])],
-           f"Without and with figures {where}",
+           "Score of each model on parts without and with figures",
            "Parts with figures come mostly from the calculation-heavy exams, so the gap is not only an effect of "
            "the figures." + note, "figures", out, stats)
     kinds = [("Calculation", "derivation"), ("Written explanation", "explanation"), ("Multiple choice", "choice")]
@@ -598,7 +598,7 @@ def main(argv: list[str] | None = None) -> None:
                 else "Drawings are not shown: few can be graded without the solution's figures.")
     panels(r, order, [(title, [p for p in subset if kind in r.parts[p]["types"]])
                       for title, kind in kinds + ([("Drawing", "drawing")] if seen else [])],
-           "Score per kind of answer",
+           "Score of each model per kind of answer",
            "A part with several kinds counts in each (a calculation with an explanation is in both).\n" + drawings
            + note, "types", out, stats)
     by_exam(r, order, subset, out, stats)

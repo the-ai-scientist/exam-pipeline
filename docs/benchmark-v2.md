@@ -27,33 +27,33 @@ Baseline v2 is our current benchmark of the models. Eight open models answered e
 
 ## What was measured
 
-![What was measured](figures/baseline-v2/coverage.png)
+![Answers asked, written and graded per model](figures/baseline-v2/coverage.png)
 
 The table counts, per model, the answers written out, those cut off before anything was written, and those the grader failed on. Every request returned an answer, but Kimi K2.7 left 179 of its 556 answers empty and GLM-5.3 Flash 122, almost all because they reached the time limit while still reasoning on parts with figures. DeepSeek left 35 empty, and the other models almost none.
 
 ## Score on the parts without figures
 
-![Score on the parts without figures](figures/baseline-v2/overall.png)
+![Score of each model on the parts without figures](figures/baseline-v2/overall.png)
 
 The chart shows each model's score on the 108 parts without figures, the only parts every model was given. DeepSeek V4.1 Flash (94%), GLM-5.3 Flash (89%), Qwen 3.6 35B (88%), Kimi K2.7 (86%) and gpt-oss-120b (83%) are close together, far ahead of Apertus v1.5 70B (50%), Apertus v1.5 8B (43%) and Gemma 4 31B (37%). In the paired bootstrap, DeepSeek is ahead of every model except GLM-5.3 Flash, whose difference of 4.9 points has an interval from −0.4 to 10.4. These parts come mostly from the easier exams, so they separate the weak models from the strong ones better than the strong ones from each other.
 
 ## Where the points went
 
-![Where the points went](figures/baseline-v2/points.png)
+![Points earned and lost by each model](figures/baseline-v2/points.png)
 
 The chart splits the maximum points of all 278 parts into the points earned, those lost on wrong or partial answers, and those lost on answers cut off before anything was written. DeepSeek earned 67% of the points and Qwen 64%; Qwen answered almost every part and lost 35% on wrong answers. GLM-5.3 Flash and Kimi lost more points to empty answers (40% and 54%) than to wrong ones. Apertus and Gemma wrote out nearly every answer, and lost most of their points on wrong ones.
 
 ## Parts with figures
 
-![Without and with figures](figures/baseline-v2/figures.png)
+![Score of each model on parts without and with figures](figures/baseline-v2/figures.png)
 
 The chart compares the score on the parts without figures with the score on the 170 parts with figures in the question or the solution. On the parts with figures, DeepSeek (60%) and Qwen (59%) lead, GLM-5.3 Flash scores 46% and Kimi 29%. On their written answers alone (the rings), GLM-5.3 Flash and Kimi score 90% and 85%, so most of their drop comes from the time limit rather than from wrong answers. The parts with figures also come mostly from the calculation-heavy engineering exams, so the gap is not only an effect of the figures.
 
-![Score per kind of answer](figures/baseline-v2/types.png)
+![Score of each model per kind of answer](figures/baseline-v2/types.png)
 
 The chart shows the score per kind of answer. Every model scores lower on calculations than on written explanations, and the 28 multiple-choice parts have wide intervals. On the 36 parts that ask for a drawing (32 of them with a figure as solution), which the models describe in words and the grader compares with the solution's figure, DeepSeek scores 52% and Qwen 48%, and the other models are far behind.
 
-![Score per exam](figures/baseline-v2/by_exam.png)
+![Score of each model per exam](figures/baseline-v2/by_exam.png)
 
 The chart shows each model's score per exam, with the exams sorted by their mean score. DeepSeek, GLM-5.3 Flash, Qwen and Kimi score above 90% on Geologie und Petrographie, Hydrology and Physics, while on Baustatik I and II, Stahlbeton and Grundbau even the best model stays below 60%. On those exams Kimi and GLM-5.3 Flash, and DeepSeek on Baustatik I and II, left many answers empty (hatched cells), and the two Apertus models score at most 15%.
 
