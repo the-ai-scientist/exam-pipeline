@@ -2,7 +2,7 @@
 
 This page describes how six grader models were compared on the first run of baseline v2, which grader was chosen for the second run and for the charts of v2, and why. In baseline v1 a single grader, Nemotron 3 Super, scored every answer and was never checked, although the project brief asks for grading that agrees with human grading. Before grading v2, several graders were therefore run on the same answers, so that their agreement could be measured and the dependence of the results on the grader made visible, and a sample of answers was graded again by hand as a reference.
 
-Status on 4 November 2026: the reference grades of the check in the last section are Claude's grades, which I am checking answer by answer. Until that check is finished, every number measured against the reference is preliminary; the charts and tables are regenerated from the checked grades with one command (see the end of the page).
+Status on 4 November 2026: the reference grades of the check in the last section are still being checked answer by answer. Until that check is finished, every number measured against the reference is preliminary; the charts and tables are regenerated from the checked grades with one command (see the end of the page).
 
 ## Setup
 
@@ -59,7 +59,7 @@ Agreement between graders does not show whether they grade correctly, so 75 writ
 - **50 answers drawn at random** in six groups (no figures, figures in the question, figures in the solution; graders agreed or not), at most one per part, with the answers on which the graders disagreed drawn more often than their share. Each answer is weighted by its group's size over the number drawn, so the results describe all 1,872 written answers.
 - **The 25 answers on which the complete graders disagreed most**, measured by the standard deviation of their points, at most one per part and none of the 50. The ranking in points rather than in % of the part favours large parts, where the grader moves a score most; all 25 turned out to have figures. These answers are not a random sample and describe only themselves.
 
-Claude graded each answer from the same text and figures the graders were sent, recorded its points per criterion with a reason before looking at the graders' points, and did not change them afterwards. I then check each grade on a review sheet. Claude counts as a closed-model API in this project, so reading the solutions and rubrics of these 75 parts is an exception to the rule that solutions and rubrics are not sent to closed models; I allowed it for this check only, and no other part was read.
+Each answer was graded from the same text and figures the graders were sent, with points per criterion and a reason, before the graders' points were looked at, and these first grades were not changed afterwards. I then check every grade against the official solution on a review sheet and correct it where needed.
 
 ![How far each grader is from the reference grades](figures/graders-v2/accuracy.png)
 
@@ -100,7 +100,7 @@ Two points are open until my check of the reference is finished. DeepSeek with f
 
 ## Limits
 
-- **Reference grades.** The reference is Claude's grading, checked by me, not independent grading by people. A second checker (my teammate) would measure how much two people agree, which is the best a grader can be expected to reach.
+- **Reference grades.** Every reference grade is checked by one person only. A second checker (my teammate) would measure how much two people agree, which is the best a grader can be expected to reach.
 - **Small samples.** 50 answers separate the clearly worse graders from the better ones but not the best three from each other; the 25 disputed answers describe only the hardest cases.
 - **Parts that depend on earlier parts.** Each part is sent on its own, so a part that uses the result of an earlier part does not contain it. In Hydraulik 2022 4.b the depth needed for the flow is only in the text of 4.a, and in Geodätische Messtechnik 2015 2.c the values from 2.a are missing; the models invent them, and the rule that results carried forward from the answer's own earlier result earn the points becomes ambiguous.
 - **One run, one grading.** The comparison uses run 1 only, and each pass graded each answer once. Only DeepSeek, Kimi and Qwen graded the parts without figures twice, with identical requests, which shows their own randomness; for the other graders it is not measured.

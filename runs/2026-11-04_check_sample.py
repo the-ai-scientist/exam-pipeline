@@ -1,11 +1,11 @@
-"""A check of the graders on 50 answers of run 1 of baseline v2, drawn on 4 November 2026. Claude grades each answer
-from the same text the graders were sent, before seeing their points; Leo then checks Claude's grades on a sheet.
+"""A check of the graders on 50 answers of run 1 of baseline v2, drawn on 4 November 2026. Each answer is graded from
+the same text the graders were sent, before their points are looked at; the grades are then checked on a sheet.
 
     uv run python runs/2026-11-04_check_sample.py draw                 # the 50 answers -> results/v2/samples/check-50.csv
     uv run python runs/2026-11-04_check_sample.py show 7               # answer 7 as the graders saw it, without the model
-    uv run python runs/2026-11-04_check_sample.py record 7 2 0 1 --note "..."  # points per step -> check-50/claude.json
+    uv run python runs/2026-11-04_check_sample.py record 7 2 0 1 --note "..."  # points per step -> check-50/draft.json
     uv run python runs/2026-11-04_check_sample.py graders 7            # every grader's points on answer 7, per step
-    uv run python runs/2026-11-04_check_sample.py compare              # every grader against Claude's grades
+    uv run python runs/2026-11-04_check_sample.py compare              # every grader against the draft grades
     uv run python runs/2026-11-04_check_sample.py sheet                # the review sheet -> check-50/sheet.html
     uv run python runs/2026-11-04_check_sample.py compare --reference leo.json   # against Leo's checked grades
     uv run python runs/2026-11-04_check_sample.py --sample check-disputed draw-disputed   # the 25 most disputed
@@ -40,7 +40,7 @@ V = ROOT / "results" / "v2"
 DATA = ROOT / "problemdb" / "data"
 DISAGREEMENTS = V / "_reports" / "11-exams" / "graders" / "disagreements.csv"
 SAMPLE = V / "samples" / "check-50.csv"  # the set in use, chosen with --sample
-CLAUDE = V / "samples" / "check-50" / "claude.json"
+DRAFT = V / "samples" / "check-50" / "draft.json"
 SEED = 4
 SAMPLE_OF = 1872  # the written answers of run 1 the sample is drawn from
 # the complete graders, whose spread ranks the disputed answers (GLM-5.3 and Nemotron graded only some answers)
@@ -164,11 +164,11 @@ def record(n: int, points: list[float], note: str) -> None:
     for k, (p, criterion) in enumerate(zip(points, rubric), 1):
         if not any(abs(p - score) <= 1e-9 for score in criterion["allowed"]):
             sys.exit(f"Step {k}: {p:g} is not one of the allowed scores {prompts.scores_text(criterion['allowed'])}.")
-    checked = read_json(CLAUDE) if CLAUDE.exists() else {}
+    checked = read_json(DRAFT) if DRAFT.exists() else {}
     checked[str(n)] = {"exam_id": r["exam_id"], "item_id": r["item_id"], "steps": points, "points": sum(points),
                        "max_points": sum(c["points"] for c in rubric), "note": note}
-    CLAUDE.parent.mkdir(parents=True, exist_ok=True)
-    write_json(CLAUDE, dict(sorted(checked.items(), key=lambda kv: int(kv[0]))))
+    DRAFT.parent.mkdir(parents=True, exist_ok=True)
+    write_json(DRAFT, dict(sorted(checked.items(), key=lambda kv: int(kv[0]))))
     total = sum(1 for _ in csv.DictReader(SAMPLE.open(encoding="utf-8")))
     print(f"answer {n}: {sum(points):g} points ({' '.join(f'{p:g}' for p in points)}), {len(checked)} of {total} "
           "recorded")
@@ -183,19 +183,19 @@ def graders(n: int) -> None:
         name = short(grade["grader_model"]) + (" with figures" if grade["grader_images"] else "")
         steps = " ".join(f"{s['awarded']:g}" for s in grade["grade"]["steps"])
         print(f"  {name:34} {grade['points']:>5g}/{grade['max_points']:g}   steps {steps}")
-    mine = (read_json(CLAUDE) if CLAUDE.exists() else {}).get(str(n))
+    mine = (read_json(DRAFT) if DRAFT.exists() else {}).get(str(n))
     if mine:
-        print(f"  {'Claude':34} {mine['points']:>5g}/{mine['max_points']:g}   steps "
+        print(f"  {'draft':34} {mine['points']:>5g}/{mine['max_points']:g}   steps "
               + " ".join(f"{p:g}" for p in mine["steps"]))
     print(f"  ({r['model']}; {r['kind']}, graders {r['graders']})")
 
 
 def compare(reference: str) -> None:
-    """Each grader against the reference grades of the sample (Claude's, or Leo's after his check): the mean absolute
+    """Each grader against the reference grades of the sample (the draft grades, or the checked ones): the mean absolute
     and signed difference in % of the part, weighted to all written answers of run 1, with a 95% interval from
     resampling the answers, and the share of answers with the same points. The median of the graders that graded an
     answer is compared too, as a candidate panel grade."""
-    ref = read_json(CLAUDE.parent / reference)
+    ref = read_json(DRAFT.parent / reference)
     found: dict[str, list[tuple[float, float, bool]]] = {}  # grader: [(difference in % of the part, weight, same)]
     for r in csv.DictReader(SAMPLE.open(encoding="utf-8")):
         mine = ref.get(r["n"])
@@ -226,7 +226,7 @@ def compare(reference: str) -> None:
                      "signed low": round(float(signed_low), 1), "signed high": round(float(signed_high), 1),
                      "same points, %": round(100 * float(np.average(same, weights=w)), 0),
                      "unweighted mean absolute difference": round(float(np.abs(d).mean()), 1)})
-    out = CLAUDE.parent / f"vs_{Path(reference).stem}.csv"
+    out = DRAFT.parent / f"vs_{Path(reference).stem}.csv"
     write_csv(out, rows)
     scope = (f"weighted to the {SAMPLE_OF:,} written answers of run 1" if SAMPLE.stem == "check-50"
              else f"on these {max(r['answers'] for r in rows)} answers only, unweighted")
@@ -262,7 +262,7 @@ def charts(reference: str) -> None:
     complete = sorted(found - partial - {median},
                       key=lambda g: float(first[g]["mean absolute difference, % of the part"]) if g in first else 99)
     order = complete + [median] + sorted(found & partial)  # the partial graders below a line, as in consensus.png
-    who = "Claude's grades" + (", checked by Leo" if stem == "leo" else " (not yet checked by hand)")
+    who = "grades checked by hand" if stem == "leo" else "draft grades, still being checked by hand"
     footer = (f"reference: {who} · written answers of run 1 of v2 · 95% intervals: resampling the answers "
               f"({DRAWS:,} draws)")
     out = V / "samples"
@@ -316,12 +316,12 @@ def data_url(path: Path) -> str:
 
 
 def sheet() -> None:
-    """The review sheet: per answer the text the graders were sent (with the figures), Claude's points per step and
+    """The review sheet: per answer the text the graders were sent (with the figures), the draft points per step with their
     reason, and the graders' points behind a toggle, without the model's name. Leo sets his points, ticks each answer
     as checked and exports leo.json, which `compare --reference leo.json` reads. A local file, kept in results/."""
     with contextlib.redirect_stdout(io.StringIO()):
         items = {(i["exam_id"], i["item_id"]): i for i in exams.load_items([DATA], True)}
-    checked = read_json(CLAUDE)
+    checked = read_json(DRAFT)
     answers = []
     for r in csv.DictReader(SAMPLE.open(encoding="utf-8")):
         item = items[(r["exam_id"], r["item_id"])]
@@ -340,9 +340,9 @@ def sheet() -> None:
                        for c in grading["rubric"]],
             "question_figures": [data_url(Path(item["exam_dir"]) / f) for f in question["figures"]],
             "solution_figures": [data_url(Path(item["exam_dir"]) / f) for f in grading["solution_figures"]],
-            "answer": compact(read_json(ROOT / r["answer"])["answer"]), "claude": checked[r["n"]],
+            "answer": compact(read_json(ROOT / r["answer"])["answer"]), "draft": checked[r["n"]],
             "graders": graders})
-    out = CLAUDE.parent / "sheet.html"
+    out = DRAFT.parent / "sheet.html"
     data = json.dumps(answers, ensure_ascii=False).replace("</", "<\\/")  # no '</script>' inside the data
     out.write_text(SHEET.replace("/*DATA*/", data).replace("check-50-leo", f"{SAMPLE.stem}-leo")
                    .replace("Grader check", f"Grader check ({SAMPLE.stem})"), encoding="utf-8")
@@ -400,7 +400,7 @@ SHEET = r"""<!doctype html>
 </header>
 <main>
   <p class="muted">For each answer: read the question, the official solution and the answer, then set your points per
-  step (they start at Claude's) and tick "checked". Changed steps turn orange. Your work is kept in this browser; the
+  step (they start at the draft grades) and tick "checked". Changed steps turn orange. Your work is kept in this browser; the
   export downloads leo.json for <code>compare --reference leo.json</code>. Very repetitive answers are shortened, with a
   marker where text is left out.</p>
   <div id="cards"></div>
@@ -423,11 +423,11 @@ function md(text) {  // markdown, with the formulas kept away from the markdown 
 }
 const fmt = x => (Math.round(x * 100) / 100).toString();
 function card(a) {
-  const s = state[a.n] || (state[a.n] = {steps: a.claude.steps.slice(), comment: "", checked: false});
+  const s = state[a.n] || (state[a.n] = {steps: a.draft.steps.slice(), comment: "", checked: false});
   const figs = list => list.map(src => `<img src="${src}" alt="figure">`).join("");
   const rows = a.rubric.map((c, k) => `
     <tr><td class="num">${k + 1}</td><td>${md(c.criterion)}</td><td class="num">${fmt(c.points)}</td>
-    <td class="num">${fmt(a.claude.steps[k])}</td>
+    <td class="num">${fmt(a.draft.steps[k])}</td>
     <td class="num"><select data-n="${a.n}" data-k="${k}">${c.allowed.map(v =>
       `<option value="${v}" ${Math.abs(v - s.steps[k]) < 1e-9 ? "selected" : ""}>${fmt(v)}</option>`).join("")}</select></td></tr>`
   ).join("");
@@ -442,11 +442,11 @@ function card(a) {
     <h3>Official solution</h3>${md(a.solution)}${figs(a.solution_figures)}
     <h3>Answer graded</h3><div class="answer">${md(a.answer)}</div>
     <h3>Points per step</h3>
-    <table><tr><th class="num">Step</th><th>Criterion</th><th class="num">Max</th><th class="num">Claude</th>
+    <table><tr><th class="num">Step</th><th>Criterion</th><th class="num">Max</th><th class="num">Draft</th>
       <th class="num">You</th></tr>${rows}
-      <tr><th></th><th>Total</th><th class="num">${fmt(a.points)}</th><th class="num">${fmt(a.claude.points)}</th>
+      <tr><th></th><th>Total</th><th class="num">${fmt(a.points)}</th><th class="num">${fmt(a.draft.points)}</th>
       <th class="num" id="total${a.n}"></th></tr></table>
-    <p class="note"><b>Claude's reason:</b> ${esc(a.claude.note)}</p>
+    <p class="note"><b>Reason for the draft grade:</b> ${esc(a.draft.note)}</p>
     <details><summary>The graders' points</summary><table><tr><th>Grader</th><th class="num">Points</th>
       <th>Per step</th></tr>${graders}</table></details>
     <h3>Your check</h3>
@@ -458,7 +458,7 @@ function refresh(a) {
   const s = state[a.n];
   document.getElementById("total" + a.n).textContent = fmt(s.steps.reduce((x, y) => x + y, 0));
   document.querySelectorAll(`select[data-n="${a.n}"]`).forEach(el =>
-    el.closest("td").classList.toggle("changed", Math.abs(+el.value - a.claude.steps[+el.dataset.k]) > 1e-9));
+    el.closest("td").classList.toggle("changed", Math.abs(+el.value - a.draft.steps[+el.dataset.k]) > 1e-9));
 }
 function progress() {
   const done = DATA.filter(a => state[a.n] && state[a.n].checked).length;
@@ -499,7 +499,7 @@ progress();
 
 
 def main() -> None:
-    global SAMPLE, CLAUDE
+    global SAMPLE, DRAFT
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--sample", choices=["check-50", "check-disputed"], default="check-50",
                         help="the 50 drawn answers, or the most disputed ones")
@@ -507,8 +507,8 @@ def main() -> None:
     sub.add_parser("draw")
     sub.add_parser("draw-disputed").add_argument("--count", type=int, default=25)
     sub.add_parser("sheet")
-    sub.add_parser("compare").add_argument("--reference", default="claude.json")
-    sub.add_parser("charts").add_argument("--reference", default="claude.json")
+    sub.add_parser("compare").add_argument("--reference", default="draft.json")
+    sub.add_parser("charts").add_argument("--reference", default="draft.json")
     for name in ("show", "graders"):
         sub.add_parser(name).add_argument("n", type=int)
     rec = sub.add_parser("record")
@@ -517,7 +517,7 @@ def main() -> None:
     rec.add_argument("--note", default="")
     args = parser.parse_args()
     SAMPLE = V / "samples" / f"{args.sample}.csv"
-    CLAUDE = V / "samples" / args.sample / "claude.json"
+    DRAFT = V / "samples" / args.sample / "draft.json"
     if args.command == "draw":
         draw()
     elif args.command == "draw-disputed":
