@@ -10,7 +10,7 @@ This repository holds both halves of our benchmark. The question database, built
 
 ## What we measured
 
-In baseline v2, eight open models answered the 278 parts of eleven D-BAUG exams twice (gpt-oss-120b, which reads no images, only the 108 parts without figures). DeepSeek V4.1 Flash graded the answers, shown the figures of the question and the solution. On the parts without figures, DeepSeek V4.1 Flash, GLM-5.3 Flash, Qwen 3.6 35B, Kimi K2.7 and gpt-oss-120b score between 83% and 94%, far ahead of the two Apertus models and Gemma 4 31B (37–50%). The parts with figures come mostly from the engineering exams and are harder for every model; there GLM-5.3 Flash and Kimi K2.7 lose most of their points to answers cut off at the time limit. The problems are still unreviewed drafts, so these scores are preliminary.
+In baseline v2, eight open models answered the 278 parts of eleven D-BAUG exams twice (gpt-oss-120b, which reads no images, only the 108 parts without figures). DeepSeek V4.1 Flash graded the answers, shown the figures of the question and the solution. On the parts without figures, DeepSeek V4.1 Flash, GLM-5.3 Flash, Qwen 3.6 35B, Kimi K2.7 and gpt-oss-120b score between 83% and 94%, far ahead of the two Apertus models and Gemma 4 31B (37–50%). The parts with figures come mostly from the engineering exams and are harder for every model; there GLM-5.3 Flash and Kimi K2.7 lose most of their points to answers cut off at the time limit, and how many answers reach that limit depends on how busy the server was. The problems are still unreviewed drafts, so these scores are preliminary.
 
 ![Score on the parts without figures](docs/figures/baseline-v2/overall.png)
 

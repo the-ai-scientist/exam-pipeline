@@ -72,12 +72,33 @@ Each model answered every part twice. The score on the 108 parts without figures
 | Apertus v1.5 8B | 38.7 | 46.8 | 13.7 | 15.8 |
 | Gemma 4 31B | 44.8 | 28.6 | 32.1 | 25.1 |
 
-DeepSeek scored 9 points more in run 2, where 9 of its answers reached the time limit against 31 in run 1, presumably because the server was less loaded. Gemma's score on the parts without figures fell from 45% to 29%: more of its answers were cut off at 290 seconds in run 2 (25 against 16), and its finished answers also scored lower (38% against 52%). We do not know why, so Gemma's place below the Apertus models should not be over-read; in run 1 it was between them.
+DeepSeek scored 9 points more in run 2, where 9 of its answers reached the time limit against 31 in run 1, because the server answered it faster (see the next section). Gemma's score on the parts without figures fell from 45% to 29%: more of its answers were cut off at 290 seconds in run 2 (25 against 16), as the server answered it more slowly, but its finished answers also scored lower (38% against 52%), which the speed does not explain. We do not know why, so Gemma's place below the Apertus models should not be over-read; in run 1 it was between them.
+
+## The time limit depends on the server
+
+Two time limits apply. CSCS, which runs Kimi, Gemma and the Apertus models, ends every request after ten minutes (five for Gemma and Apertus 70B) and keeps none of its text. We therefore set our own limit just below it, 590 seconds (290 for Gemma and Apertus), at which the pipeline cuts the answer off and keeps what it wrote. RCP, which runs DeepSeek, GLM-5.3 Flash, Qwen and gpt-oss, has no time limit of its own, so there the 590 seconds are only our limit.
+
+How much a model can write within that time depends on how fast the server answers, and so on how busy it is. The table gives the median number of tokens each model wrote per second in its finished answers, counted from the moment the server accepted the request, from the time and token count each answer file records:
+
+| Model | Run 1 | Run 2 |
+|---|---|---|
+| DeepSeek V4.1 Flash | 44 | 69 |
+| GLM-5.3 Flash | 63 | 59 |
+| Qwen 3.6 35B | 108 | 96 |
+| Kimi K2.7 | 24 | 21 |
+| gpt-oss-120b | 84 | 87 |
+| Apertus v1.5 70B | 67 | 67 |
+| Apertus v1.5 8B | 169 | 170 |
+| Gemma 4 31B | 71 | 58 |
+
+Both runs took place on the afternoon and evening of 1 November, yet DeepSeek wrote about 50% faster in run 2. Fewer of its answers therefore reached the time limit (9 against 31), and its score over all parts rose from 63% to 72%. Gemma was a fifth slower in run 2, and twice as many of its answers were cut off. Kimi wrote about 22 tokens per second in both runs, so in 590 seconds it can write only about 13,000 tokens, a quarter of the token budget; in the budget pilot, at low load, it had written 43 per second. The load includes our own parallel requests, but in v1 Kimi's speed did not change whether one or seven of its requests were open, so most of it seems to come from other users of the server.
+
+On the parts with figures, which need long reasoning, v2 therefore measures the speed of the server as well as the models. A token budget without a time limit would give the same result on any server, but CSCS's ten minutes cannot be lifted. Answering the cut-off parts again at low load, without a time limit on RCP and with fewer parallel requests on CSCS, is a possible improvement, and whether the benchmark should give the models a token budget or a time limit is still open.
 
 ## Limits
 
 - **Drafts.** The problems are not reviewed yet, and two parts need a value from an earlier part that their text does not give ([graders-v2.md](graders-v2.md#limits-and-possible-improvements)).
-- **A time limit depends on the server.** On the parts with figures, v2 partly measures how fast Kimi and GLM-5.3 Flash ran that night. A token budget without a time limit would give the same result on any server, but CSCS ends its requests after ten minutes without keeping the text.
+- **A time limit depends on the server.** On the parts with figures, v2 partly measures how busy the server was ([above](#the-time-limit-depends-on-the-server)).
 - **One grader.** On answers drawn at random, DeepSeek with figures gives about 3% of the part's maximum points fewer than the reference grades, and more on the hardest answers, so the scores are slightly conservative. DeepSeek V4.1 Flash also grades its own answers, but gives them slightly less than the graders from other families do (−0.8% of the part).
 - **Each part on its own.** A model does not see its own answer to an earlier part, and a drawing is answered in words.
 - **No harness.** Each model answers once, without tools or checking its own work.
