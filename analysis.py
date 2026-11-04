@@ -2,19 +2,29 @@
 """Charts and statistics of a report: what was measured, and how the models compare overall and per kind of question.
 
     uv run python analysis.py results/_reports/11-exams_no-solution-figures
+    uv run python analysis.py results/v2/_reports/11-exams --grader "Kimi K2.7 with figures"
 
-Reads the report's items.csv (one row per grade) and selection.json, and writes into <report>/analysis/:
+A report graded by several graders is read for one of them, named with --grader, and its charts go into
+<report>/analysis/<the grader's folder>/; graders.py compares the graders with each other.
 
-    coverage.png     what was measured: the parts, and per model the answers written, cut off or never received
+Reads the report's items.csv (one row per grade), answers.csv (one row per answer) and selection.json, and writes into
+<report>/analysis/:
+
+    coverage.png     what was measured: the parts, and per model the answers written, cut off, never received or not
+                     graded
     overall.png      score per model on the parts without any figure, the only parts every model was given
     points.png       where each model's points went: earned, lost on wrong answers, or never answered
-    figures.png      score on the parts without and with figures in the question
-    types.png        score per kind of answer: calculation, written explanation, multiple choice
+    figures.png      score on the parts without and with figures in the question (or the solution, for a grader shown them)
+    types.png        score per kind of answer: calculation, written explanation, multiple choice, and drawing for a
+                     grader shown the solution's figures
     by_exam.png      score per exam
     coverage.csv, statistics.csv   the numbers behind the charts
 
-Every part a model was given counts, in every run: an answer cut off before anything was written, or never received
-because the server ends requests after ten minutes, scores 0. A score is the points earned as a share of the maximum.
+Every part a model was given counts, in every run: an answer cut off before anything was written (at the token or the
+time limit) or never received (CSCS ends some requests after five or ten minutes) scores 0. An answer that arrived but
+that the grader failed to grade is the grader's failure, not the model's, and is left out of the score; a report
+without answers.csv cannot tell it from an answer never received, and counts it as 0. A score is the points earned as
+a share of the maximum.
 Its 95% interval comes from a bootstrap over the problems, since the parts of one problem share their introduction:
 the problems are drawn again with replacement 2,000 times and the score recomputed, so the interval shows how much the
 score depends on which problems happen to be in the benchmark, not grader or run-to-run error. Differences between
@@ -28,6 +38,7 @@ import csv
 import io
 import json
 import re
+import sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -38,6 +49,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 from matplotlib.colors import LinearSegmentedColormap, to_rgb  # noqa: E402
 from matplotlib.patches import Rectangle  # noqa: E402
+
+from common import model_folder  # noqa: E402
 
 DRAWS = 2000  # bootstrap draws
 SEED = 0  # so that the intervals are the same every time
@@ -57,7 +70,7 @@ NAMES = {"Kimi-K2.7-Code": "Kimi K2.7", "DeepSeek-V4.1-Flash": "DeepSeek V4.1 Fl
          "Qwen3.6-35B-A3B": "Qwen 3.6 35B", "gemma-4-31B-it": "Gemma 4 31B", "Apertus-v1.5-70B": "Apertus v1.5 70B",
          "Apertus-v1.5-8B": "Apertus v1.5 8B", "gpt-oss-120b": "gpt-oss-120b",
          "NVIDIA-Nemotron-3-Super-120B-A12B-BF16": "Nemotron 3 Super", "GLM-5.3": "GLM-5.3"}
-RING_LABEL = "only the answers that were written out (optimistic: the cut-off parts are the harder ones)"
+RING_LABEL = "only the answers that were written out (optimistic: the cut-off parts are probably the harder ones)"
 
 
 def short(model: str) -> str:
@@ -65,16 +78,39 @@ def short(model: str) -> str:
     return NAMES.get(last, last)
 
 
-class Report:
-    """A report's grades and parts, scored with every part a model was given in the denominator."""
+def listing(names: list[str]) -> str:
+    """Names joined by commas and a last "and", for a sentence."""
+    return ", ".join(names[:-1]) + " and " * (len(names) > 1) + names[-1]
 
-    def __init__(self, folder: Path) -> None:
+
+def label(model: str, images: str) -> str:
+    """A grader's name in charts and tables, from items.csv's grader_model and grader_images."""
+    return short(model) + (" with figures" if images == "True" else "")
+
+
+def matches(wanted: str, model: str, images: str) -> bool:
+    """Whether --grader names this grader, by its label or by its full model name."""
+    suffix = " with figures" if images == "True" else ""
+    return wanted.lower() in (label(model, images).lower(), (model + suffix).lower())
+
+
+class Report:
+    """A report's grades and parts, scored with every part a model was given in the denominator. A report graded
+    by several graders is read for one of them, named by grader, since their grades of the same answer would
+    otherwise count as runs."""
+
+    def __init__(self, folder: Path, grader: str | None = None) -> None:
         self.folder = folder
         self.parts: dict[tuple[str, str], dict] = {}
         self.graded: dict[str, dict[tuple[str, str], list[tuple[float, bool]]]] = defaultdict(lambda: defaultdict(list))
         self.graders, self.limits, self.grader_images = set(), set(), set()
+        self.all_graders: dict[str, tuple[str, str]] = {}  # label: (grader_model, grader_images), for every grader
         with (folder / "items.csv").open(encoding="utf-8") as f:
             for row in csv.DictReader(f):
+                self.all_graders[label(row["grader_model"], row["grader_images"])] = (row["grader_model"],
+                                                                                    row["grader_images"])
+                if grader and not matches(grader, row["grader_model"], row["grader_images"]):
+                    continue
                 part = (row["exam_id"], row["item_id"])
                 self.parts[part] = {"exam": row["exam_id"], "problem": row.get("problem") or row["item_id"],
                                     "max": float(row["max_points"]), "types": row["answer_type"].split("+"),
@@ -86,7 +122,18 @@ class Report:
                 self.grader_images.add(row["grader_images"])
                 if row.get("max_tokens"):
                     self.limits.add(int(row["max_tokens"]))
-        self.runs = max((len(runs) for model in self.graded.values() for runs in model.values()), default=1)
+        # the answers that arrived, graded or not, on the parts this grader graded: model: part: answers
+        self.answered: dict[str, dict[tuple[str, str], int]] = defaultdict(lambda: defaultdict(int))
+        self.has_answers = (folder / "answers.csv").exists()
+        if self.has_answers:
+            with (folder / "answers.csv").open(encoding="utf-8") as f:
+                for row in csv.DictReader(f):
+                    if (row["exam_id"], row["item_id"]) in self.parts:
+                        self.answered[short(row["solver_model"])][(row["exam_id"], row["item_id"])] += 1
+        self.runs = max([len(runs) for model in self.graded.values() for runs in model.values()]
+                        + [n for model in self.answered.values() for n in model.values()], default=1)
+        # what a run without a grade counts as: never received, or (without answers.csv) possibly not graded
+        self.missing_label = "never received" + (" or not graded" if not self.has_answers else "")
         selection = folder / "selection.json"
         self.selection = json.loads(selection.read_text(encoding="utf-8")) if selection.exists() else {}
         self.courses, self.funnel = self._database()
@@ -123,21 +170,30 @@ class Report:
     def given(self, model: str, part: tuple[str, str]) -> bool:
         return not (self.text_only(model) and self.parts[part]["figures"])
 
+    def ungraded(self, model: str, part: tuple[str, str]) -> int:
+        """The answers of the model to the part that arrived but that the grader failed to grade."""
+        return max(0, self.answered[model].get(part, 0) - len(self.graded[model].get(part, [])))
+
     def outcome(self, model: str, subset: list) -> dict:
-        """Answers and points of a model on the parts of the subset it was given, over all runs."""
+        """Answers and points of a model on the parts of the subset it was given, over all runs; an answer the grader
+        failed to grade is counted apart and left out of the maximum."""
         given = [p for p in subset if self.given(model, p)]
-        out = {"parts": len(given), "answers": len(given) * self.runs, "written": 0, "empty": 0,
-               "earned": 0.0, "lost wrong": 0.0, "lost empty": 0.0, "lost missing": 0.0, "max": 0.0}
+        out = {"parts": len(given), "answers": len(given) * self.runs, "written": 0, "empty": 0, "not graded": 0,
+               "earned": 0.0, "lost wrong": 0.0, "lost empty": 0.0, "lost missing": 0.0, "not graded points": 0.0,
+               "max": 0.0}
         for part in given:
             top = self.parts[part]["max"]
             runs = self.graded[model].get(part, [])
-            out["max"] += top * self.runs
+            failed = self.ungraded(model, part)
+            out["max"] += top * (self.runs - failed)
             for points, empty in runs:
                 out["earned"] += points
                 out["empty" if empty else "written"] += 1
                 out["lost empty" if empty else "lost wrong"] += top - points
-            out["lost missing"] += top * (self.runs - len(runs))
-        out["missing"] = out["answers"] - out["written"] - out["empty"]
+            out["lost missing"] += top * (self.runs - len(runs) - failed)
+            out["not graded"] += failed
+            out["not graded points"] += top * failed
+        out["missing"] = out["answers"] - out["written"] - out["empty"] - out["not graded"]
         return out
 
     # --- scores and intervals -----------------------------------------------------------------------------------
@@ -157,7 +213,8 @@ class Report:
                         sums[key][1] += top
             else:
                 sums[key][0] += sum(points for points, _ in runs)
-                sums[key][1] += top * self.runs  # a run without an answer scores 0
+                # a run without an answer scores 0; an answer the grader failed to grade is left out
+                sums[key][1] += top * (self.runs - self.ungraded(model, part))
         return sums
 
     def _draws(self, count: int) -> np.ndarray:
@@ -195,8 +252,9 @@ class Report:
                   f"token limits {', '.join(f'{x:,}' for x in limits)} mixed" if limits else "")
         seen = "with the figures" if self.grader_images == {"True"} else "text only"
         drafts = "problems are unreviewed drafts" if self.selection.get("allow_draft") else "reviewed problems"
-        return (f"{self.runs} runs · {budget} · graded by {', '.join(sorted(self.graders))} ({seen}, not yet checked "
-                f"by hand) · {drafts} · the models are in the same order in every chart")
+        return (f"{self.runs} run{'s' * (self.runs != 1)} · {budget} · graded by {', '.join(sorted(self.graders))} "
+                f"({seen}; graders checked in docs/graders-v2.md) · {drafts} · the models are in the same order in "
+                "every chart")
 
     def exam_label(self, exam: str, parts: int) -> str:
         folder = exam.split("_", 1)[1] if "_" in exam else exam
@@ -274,7 +332,8 @@ def coverage(r: Report, order: list[str], subset: list, out: Path) -> list[dict]
         o = r.outcome(model, subset)
         rows.append({"model": model, "parts given": o["parts"], "answers asked": o["answers"],
                      "written": o["written"], "cut off before anything was written": o["empty"],
-                     "never received (ten-minute limit or error)": o["missing"],
+                     r.missing_label: o["missing"],
+                     **({"not graded by the grader (left out)": o["not graded"]} if r.has_answers else {}),
                      "note": "reads no images: only the parts without figures" if r.text_only(model) else ""})
     with (out / "coverage.csv").open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))
@@ -283,21 +342,30 @@ def coverage(r: Report, order: list[str], subset: list, out: Path) -> list[dict]
     without = [p for p in subset if not r.parts[p]["figures"]]
     exams_without = len({r.parts[p]["exam"] for p in without})
     f = r.funnel
-    funnel = (f"{f['parts']} parts in {f['exams']} exams; {f['solution figures']} are not graded yet, since their "
-              f"solution is a figure ({f['drawings']} of them ask for a drawing);\n" if f else "")
-    funnel += (f"{len(subset)} are graded: {len(without)} without any figure (from {exams_without} exams) and "
-               f"{len(subset) - len(without)} with figures in the question. A part is one sub-question with its own "
-               f"points.")
+    if r.grader_images == {"True"}:  # the grader saw the solution's figures, so those parts are graded too
+        funnel = (f"{f['parts']} parts in {f['exams']} exams, {f['solution figures']} of them with a solution that is "
+                  f"a figure, which the grader was shown ({f['drawings']} ask for a drawing);\n" if f else "")
+        shown = "with figures in the question or the solution"
+    else:
+        funnel = (f"{f['parts']} parts in {f['exams']} exams; {f['solution figures']} are not graded yet, since "
+                  f"their solution is a figure ({f['drawings']} of them ask for a drawing);\n" if f else "")
+        shown = "with figures in the question"
+    funnel += ("All " * bool(f and len(subset) == f["parts"]) +
+               f"{len(subset)} are graded: {len(without)} without any figure (from {exams_without} exams) and "
+               f"{len(subset) - len(without)} {shown}. A part is one sub-question with its own points.")
     fig, ax = plt.subplots(figsize=(13, 0.45 * len(rows) + 2.6))
     frame(fig, "What was measured", funnel, r.footer(), top=1.45, bottom=0.45, left=0.01, right=0.99)
     ax.axis("off")
-    header = ["Model", "Parts\ngiven", f"Answers asked\n(× {r.runs} runs)", "Written\nout",
-              "Cut off before\nanything was written", "Never received\n(10-minute limit)", ""]
+    header = (["Model", "Parts\ngiven", f"Answers asked\n(× {r.runs} run{'s' * (r.runs != 1)})", "Written\nout",
+               "Cut off before\nanything was written", "Never\nreceived" if r.has_answers else "Never received\nor not graded"]
+              + (["Not graded\n(left out)"] if r.has_answers else []) + [""])
     cells = [[row["model"], row["parts given"], row["answers asked"], row["written"],
-              row["cut off before anything was written"], row["never received (ten-minute limit or error)"],
-              row["note"]] for row in rows]
+              row["cut off before anything was written"], row[r.missing_label]]
+             + ([row["not graded by the grader (left out)"]] if r.has_answers else []) + [row["note"]] for row in rows]
+    widths = ([0.15, 0.06, 0.10, 0.07, 0.15, 0.08, 0.10, 0.29] if r.has_answers
+              else [0.16, 0.07, 0.11, 0.07, 0.16, 0.14, 0.29])
     table = ax.table(cellText=cells, colLabels=header, loc="upper left", cellLoc="left", colLoc="left",
-                     colWidths=[0.16, 0.07, 0.11, 0.07, 0.16, 0.14, 0.29])
+                     colWidths=widths)
     table.auto_set_font_size(False)
     table.set_fontsize(LABEL)
     table.scale(1, 1.9)
@@ -308,7 +376,7 @@ def coverage(r: Report, order: list[str], subset: list, out: Path) -> list[dict]
         if i == 0:
             cell.set_text_props(color=SECONDARY, fontsize=SMALL + 1)
             cell.set_height(cell.get_height() * 1.5)
-        elif j == 6:
+        elif j == len(header) - 1:
             cell.set_text_props(color=SECONDARY, fontsize=SMALL + 1)
     fig.savefig(out / "coverage.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
@@ -337,9 +405,11 @@ def overall(r: Report, order: list[str], subset: list, out: Path, stats: list[di
     subtitle = (f"The only parts every model was given: {len(without)} parts from {len(exams_without)} of the "
                 f"{len(exams_all)} exams, mostly the easier ones" + (f" ({', '.join(missing)} have none)" if missing
                                                                     else "") + ".")
-    if len(tied) > 1:
-        subtitle += (f"\n{', '.join(tied[:-1])} and {tied[-1]} cannot be told apart: the interval of each one's "
-                     f"difference to {ranked[0]} includes 0.")
+    others = [m for m in tied if m != ranked[0]]
+    if others:
+        subtitle += (f"\n{listing(others)} cannot be told apart from {ranked[0]}: the 95% "
+                     + ("interval of the paired difference includes" if len(others) == 1
+                        else "intervals of the paired differences include") + " 0.")
     fig, ax = plt.subplots(figsize=(12, 0.5 * len(rows) + 2.9))
     frame(fig, "Score on the parts without figures", subtitle,
           r.footer() + "\nInterval: which problems happen to be in the benchmark (2,000 draws), not grader or "
@@ -351,9 +421,11 @@ def overall(r: Report, order: list[str], subset: list, out: Path, stats: list[di
 
 
 def points(r: Report, order: list[str], subset: list, out: Path, stats: list[dict]) -> None:
-    labels = ["earned", "lost on a wrong or partial answer", "cut off before anything was written (token limit)",
-              "never received (ten-minute limit)"]
+    labels = ["earned", "lost on a wrong or partial answer",
+              "cut off before anything was written (token or time limit)", r.missing_label]
     colors = [BLUE, ORANGE, EMPTY, MISSING]
+    if r.has_answers:  # a hatched segment: answers the grader failed to grade, outside the score
+        labels.append("not graded by the grader (left out of the score)")
     images = [m for m in order if not r.text_only(m)]
     texts = [m for m in order if r.text_only(m)]
     total = sum(r.parts[p]["max"] for p in subset) * r.runs
@@ -362,17 +434,22 @@ def points(r: Report, order: list[str], subset: list, out: Path, stats: list[dic
     fig, ax = plt.subplots(figsize=(12, 0.55 * len(rows) + 3.1))
     for model, y in rows:
         o = r.outcome(model, subset)
-        values = [o["earned"], o["lost wrong"], o["lost empty"], o["lost missing"]]
+        values = ([o["earned"], o["lost wrong"], o["lost empty"], o["lost missing"]]
+                  + ([o["not graded points"]] if r.has_answers else []))
         shares = [100 * v / total for v in values]
         worse += (not r.text_only(model)) and values[2] + values[3] > values[1]
         stats.append({"chart": "points", "category": f"{len(subset)} parts", "model": model,
                       **{f"share {label}": round(s, 1) for label, s in zip(labels, shares)}})
         left = 0.0
-        for color, share in zip(colors, shares):
-            ax.barh(y, share, left=left, height=0.62, color=color, edgecolor=SURFACE, linewidth=1.5)
+        for k, share in enumerate(shares):
+            if k < len(colors):
+                ax.barh(y, share, left=left, height=0.62, color=colors[k], edgecolor=SURFACE, linewidth=1.5)
+            else:
+                ax.barh(y, share, left=left, height=0.62, facecolor=SURFACE, edgecolor=MUTED, hatch="///",
+                        linewidth=1)
             if share >= 5:
                 ax.text(left + share / 2, y, f"{share:.0f}%", ha="center", va="center", fontsize=NUMBER,
-                        color=ink_for(color))
+                        color=ink_for(colors[k]) if k < len(colors) else SECONDARY)
             left += share
         if left < 99.5:  # a model given only some of the parts
             ax.barh(y, 100 - left, left=left, height=0.62, facecolor=SURFACE, edgecolor=MUTED, linewidth=1)
@@ -381,15 +458,18 @@ def points(r: Report, order: list[str], subset: list, out: Path, stats: list[dic
     ax.set_yticks([y for _, y in rows], [m for m, _ in rows])
     ax.set_ylim(max(y for _, y in rows) + 0.6, -0.6)
     ax.set_xlim(0, 100)
-    ax.set_xlabel(f"share of the maximum points ({len(subset)} parts × {r.runs} runs)")
+    ax.set_xlabel(f"share of the maximum points ({len(subset)} parts × {r.runs} run{'s' * (r.runs != 1)})")
     ax.spines["left"].set_visible(False)
     ax.tick_params(axis="y", length=0)
-    fig.legend([Rectangle((0, 0), 1, 1, color=c) for c in colors], labels, ncol=4, frameon=False, fontsize=SMALL + 1,
+    handles = [Rectangle((0, 0), 1, 1, color=c) for c in colors]
+    if r.has_answers:
+        handles.append(Rectangle((0, 0), 1, 1, facecolor=SURFACE, edgecolor=MUTED, hatch="///"))
+    fig.legend(handles, labels, ncol=3 if r.has_answers else 4, frameon=False, fontsize=SMALL + 1,
                loc="upper left", bbox_to_anchor=(0.005, 1 - 1.0 / fig.get_figheight()), handlelength=1.2,
                columnspacing=1.2)
     subtitle = (f"For {worse} of the {len(images)} models that were given the figures, more points went to answers "
                 "that never came than to wrong answers.")
-    frame(fig, "Where the points went", subtitle, r.footer(), top=1.75, bottom=1.0)
+    frame(fig, "Where the points went", subtitle, r.footer(), top=2.05 if r.has_answers else 1.75, bottom=1.0)
     fig.savefig(out / "points.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
@@ -399,8 +479,9 @@ def panels(r: Report, order: list[str], groups: list[tuple[str, list]], title: s
     """Dot panels side by side, one per group of parts, the same models in each; a model that was not given all
     parts of a group shows a dash."""
     groups = [(t, parts) for t, parts in groups if len(parts) >= MIN_PARTS] or [(t, p) for t, p in groups if p]
-    fig, axes = plt.subplots(1, len(groups), figsize=(4.6 * len(groups) + 2.2, 0.5 * len(order) + 3.4),
-                             sharey=True, squeeze=False)
+    narrow = len(groups) >= 3  # narrower panels, so that the chart is not shrunk on a slide
+    fig, axes = plt.subplots(1, len(groups), figsize=((2.9 if narrow else 4.6) * len(groups) + 2.2,
+                                                      0.5 * len(order) + 3.4), sharey=True, squeeze=False)
     for ax, (group, parts) in zip(axes[0], groups):
         rows = []
         for model in order:
@@ -413,10 +494,13 @@ def panels(r: Report, order: list[str], groups: list[tuple[str, list]], title: s
                           "high": score[2], "parts": len(parts), "score of the written answers": ring})
             rows.append((model, score, ring))
         dot_rows(ax, rows, label_values=False)
+        if narrow:
+            ax.set_xticks([0, 50, 100])
         ax.set_title(f"{group} ({len(parts)} parts)")
         ax.set_xlabel("score, %")
-    frame(fig, title, subtitle, r.footer(), top=2.0, bottom=1.05, left=0.14)
-    legend_dots(fig, 1.15)
+    legend_at = 0.62 + 0.27 * (subtitle.count("\n") + 1) + 0.05  # inches from the top, under the subtitle
+    frame(fig, title, subtitle, r.footer(), top=legend_at + 0.85, bottom=1.05, left=0.14)
+    legend_dots(fig, legend_at)
     fig.savefig(out / f"{name}.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
@@ -463,7 +547,9 @@ def by_exam(r: Report, order: list[str], subset: list, out: Path, stats: list[di
     ax.tick_params(which="minor", length=0)
     texts = [m for m in order if r.text_only(m)]
     subtitle = ("Rows sorted by the mean over the models. Hatched: at least a quarter of the model's answers never "
-                "came (cut off or stopped).\nRows with fewer than 10 parts are very uncertain." +
+                "came (cut off or stopped)." +
+                (f"\nRows with fewer than {MIN_PARTS} parts are very uncertain." if min(counts.values()) < MIN_PARTS
+                 else "") +
                 (f" {', '.join(texts)} is left out: it was given only the parts without figures." if texts else ""))
     frame(fig, "Score per exam", subtitle, r.footer(), top=2.35, bottom=0.6, left=0.33, right=0.99)
     fig.savefig(out / "by_exam.png", dpi=200, bbox_inches="tight")
@@ -473,15 +559,26 @@ def by_exam(r: Report, order: list[str], subset: list, out: Path, stats: list[di
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Charts and statistics of a report of pipeline.py.")
     parser.add_argument("report", type=Path, help="a report folder, such as results/_reports/11-exams_no-figures")
+    parser.add_argument("--grader", help="the grader whose grades to read, by its name in the charts or its model "
+                                         "(such as \"Kimi K2.7 with figures\"); needed when the report has several")
     args = parser.parse_args(argv)
-    r = Report(args.report)
+    r = Report(args.report, args.grader)
+    names = ", ".join(f'"{name}"' for name in sorted(r.all_graders))
+    if args.grader and not r.graded:
+        sys.exit(f"No grader {args.grader!r} in {args.report}; it has {names}.")
+    if not args.grader and len(r.all_graders) > 1:
+        sys.exit(f"{args.report} has the grades of several graders, which would count as runs: {names}. "
+                 "Choose one with --grader.")
     if len(r.limits) > 1:
         print(f"Warning: the report mixes token limits {sorted(r.limits)}; use one results folder per protocol.")
     subset = sorted(r.parts)
     without = [p for p in subset if not r.parts[p]["figures"]] or subset
     order = sorted(r.models(), key=lambda m: -r.score(m, without)[0])
     out = args.report / "analysis"
-    out.mkdir(exist_ok=True)
+    if args.grader:  # one folder per grader, named like its folder of grades
+        model, images = next(key for key in r.all_graders.values() if matches(args.grader, *key))
+        out /= model_folder(model, images == "True")
+    out.mkdir(parents=True, exist_ok=True)
     style()
     stats: list[dict] = []
     coverage(r, order, subset, out)
@@ -489,17 +586,21 @@ def main(argv: list[str] | None = None) -> None:
     points(r, order, subset, out, stats)
     texts = [m for m in order if r.text_only(m)]
     note = f"\n{', '.join(texts)} reads no images and was given only the parts without figures." if texts else ""
+    seen = r.grader_images == {"True"}  # the grader saw the solution's figures, so those parts are graded too
+    where = "in the question or the solution" if seen else "in the question"
     panels(r, order, [("Without figures", [p for p in subset if not r.parts[p]["figures"]]),
-                      ("With figures in the question", [p for p in subset if r.parts[p]["figures"]])],
-           "Without and with figures in the question",
+                      (f"With figures {where}", [p for p in subset if r.parts[p]["figures"]])],
+           f"Without and with figures {where}",
            "Parts with figures come mostly from the calculation-heavy exams, so the gap is not only an effect of "
            "the figures." + note, "figures", out, stats)
+    kinds = [("Calculation", "derivation"), ("Written explanation", "explanation"), ("Multiple choice", "choice")]
+    drawings = ("A drawing is described in words and graded against the solution's figure." if seen
+                else "Drawings are not shown: few can be graded without the solution's figures.")
     panels(r, order, [(title, [p for p in subset if kind in r.parts[p]["types"]])
-                      for title, kind in (("Calculation", "derivation"), ("Written explanation", "explanation"),
-                                          ("Multiple choice", "choice"))],
+                      for title, kind in kinds + ([("Drawing", "drawing")] if seen else [])],
            "Score per kind of answer",
-           "A part with several kinds counts in each (a calculation with an explanation is in both). Drawings are "
-           "not shown: few can be graded yet." + note, "types", out, stats)
+           "A part with several kinds counts in each (a calculation with an explanation is in both).\n" + drawings
+           + note, "types", out, stats)
     by_exam(r, order, subset, out, stats)
     first = ["chart", "category", "model", "score", "low", "high", "parts"]
     fields = first + sorted({key for row in stats for key in row} - set(first))

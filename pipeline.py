@@ -291,7 +291,12 @@ def cmd_report(args: argparse.Namespace) -> None:
                 "exam_id": item["exam_id"], "item_id": item["item_id"], "problem": item["problem"],
                 "answer_type": "+".join(item["answer_type"]),
                 "figures": len(item["question"]["figures"]) + len(item["grading"]["solution_figures"]),
+                "question_figures": len(item["question"]["figures"]),
+                "solution_figures": len(item["grading"]["solution_figures"]),
                 "points": grade["points"], "max_points": grade["max_points"],
+                # what the grade cost: 0 attempts for an empty answer, graded without a request
+                "grade_attempts": grade["attempts"], "grade_seconds": grade.get("seconds", ""),
+                "grade_tokens": grade["usage"].get("completion_tokens", ""),
                 "max_tokens": answer.get("max_tokens", "") if answer else "",  # the planted answers have none
                 "finish_reason": answer["finish_reason"] if answer else "",
                 "answer_chars": len(answer["answer"].strip()) if answer else "",
@@ -302,6 +307,8 @@ def cmd_report(args: argparse.Namespace) -> None:
     folder = results / "_reports" / exams.report_name(items, exams.filters(args))
     folder.mkdir(parents=True, exist_ok=True)
     write_csv(folder / "items.csv", rows)
+    if answers:  # every answer to today's questions, graded or not: analysis.py tells a failed grade from no answer
+        write_csv(folder / "answers.csv", answers)
     keys = ("grader_model", "grader_images", "solver_model", "solver_images", "run")
     whole = "no" if exams.filters(args) else "yes"  # whether the selection holds every reviewed item of its exams
     summary = [{**row, "whole_exam": whole} for row in summarize(rows, items, keys, answers)]
@@ -326,7 +333,7 @@ def cmd_report(args: argparse.Namespace) -> None:
         stale = f", {row['stale']} stale" if row["stale"] else ""
         print(f"{solver} run{row['run']}, graded by {grader}: {result}, {row['items_graded']} items graded{stale}, "
               f"{row['flagged']} flagged")
-    print(f"-> {folder}: items.csv, summary.csv, by_type.csv, selection.json")
+    print(f"-> {folder}: items.csv, answers.csv, summary.csv, by_type.csv, selection.json")
 
 
 def main(argv: list[str] | None = None) -> None:

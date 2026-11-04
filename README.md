@@ -117,7 +117,7 @@ uv run python pipeline.py grade problemdb/data --model $G --no-figures
 uv run python pipeline.py report problemdb/data --no-figures
 ```
 
-`uv run python analysis.py results/_reports/<report>` draws the charts of a report and computes its statistics, as described in [docs/steps.md](docs/steps.md#charts-and-statistics). `caffeinate -is` before a command keeps the Mac awake during a long run, as long as it is plugged in and its lid stays open. The scripts of whole benchmark runs are kept in `runs/`, so that each run can be repeated exactly; the first, over all exams of the database, is started from the repository with `caffeinate -is zsh runs/2026-10-23_night.sh`. The options of each command, the helper commands and the use of local models in Ollama are described in [docs/steps.md](docs/steps.md).
+`uv run python analysis.py results/_reports/<report>` draws the charts of a report and computes its statistics, as described in [docs/steps.md](docs/steps.md#charts-and-statistics), and `uv run python graders.py results/_reports/<report>` compares the graders when several graded the same answers ([docs/steps.md](docs/steps.md#comparing-graders)). `caffeinate -is` before a command keeps the Mac awake during a long run, as long as it is plugged in and its lid stays open. The scripts of whole benchmark runs are kept in `runs/`, so that each run can be repeated exactly; the first, over all exams of the database, is started from the repository with `caffeinate -is zsh runs/2026-10-23_night.sh`. The options of each command, the helper commands and the use of local models in Ollama are described in [docs/steps.md](docs/steps.md).
 
 ## Repository structure
 
@@ -125,6 +125,7 @@ uv run python pipeline.py report problemdb/data --no-figures
 pipeline.py               the steps solve, grade and report, one cmd_<command> function each, and the command line
 exams.py                  the exams of the question database: checks, items, filters and report names
 analysis.py               charts and bootstrap statistics of a report, with matplotlib
+graders.py                agreement, bias and costs of several graders of the same answers
 tools.py                  the helper commands models, vision, probe and view
 common.py                 helpers shared by these: results folder, file names, JSON and CSV files, cleaning up
                           model replies
