@@ -376,8 +376,9 @@ def overall(r: Report, order: list[str], subset: list, out: Path, stats: list[di
                                                                     else "") + ".")
     others = [m for m in tied if m != ranked[0]]
     if others:
-        subtitle += (f"\n{listing(others)} cannot be told apart from {ranked[0]}: the 95% interval of the paired "
-                     f"difference {'includes' if len(others) == 1 else 'include'} 0.")
+        subtitle += (f"\n{listing(others)} cannot be told apart from {ranked[0]}: the 95% "
+                     + ("interval of the paired difference includes" if len(others) == 1
+                        else "intervals of the paired differences include") + " 0.")
     fig, ax = plt.subplots(figsize=(12, 0.5 * len(rows) + 2.9))
     frame(fig, "Score on the parts without figures", subtitle,
           r.footer() + "\nInterval: which problems happen to be in the benchmark (2,000 draws), not grader or "
