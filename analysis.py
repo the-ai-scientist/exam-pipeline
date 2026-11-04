@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Charts and statistics of a report: what was measured, and how the models compare overall and per kind of question.
 
-    uv run python analysis.py results/_reports/11-exams_no-solution-figures
-    uv run python analysis.py results/v2/_reports/11-exams --grader "Kimi K2.7 with figures"
+    uv run python analysis.py results/v2/_reports/11-exams --grader "DeepSeek V4.1 Flash with figures"
+    uv run python analysis.py results/v1/_reports/11-exams_no-solution-figures
 
 A report graded by several graders is read for one of them, named with --grader, and its charts go into
 <report>/analysis/<the grader's folder>/; graders.py compares the graders with each other.
@@ -558,9 +558,9 @@ def by_exam(r: Report, order: list[str], subset: list, out: Path, stats: list[di
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Charts and statistics of a report of pipeline.py.")
-    parser.add_argument("report", type=Path, help="a report folder, such as results/_reports/11-exams_no-figures")
+    parser.add_argument("report", type=Path, help="a report folder, such as results/v2/_reports/11-exams")
     parser.add_argument("--grader", help="the grader whose grades to read, by its name in the charts or its model "
-                                         "(such as \"Kimi K2.7 with figures\"); needed when the report has several")
+                                         "(such as \"DeepSeek V4.1 Flash with figures\"); needed when the report has several")
     args = parser.parse_args(argv)
     r = Report(args.report, args.grader)
     names = ", ".join(f'"{name}"' for name in sorted(r.all_graders))

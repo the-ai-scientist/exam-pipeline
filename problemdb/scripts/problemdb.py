@@ -127,11 +127,6 @@ def figure_files(problem: dict, ids: list[str], role: str) -> list[str]:
     ]
 
 
-def criterion_key(problem: dict, part: dict, criterion: dict) -> str:
-    """The stable name of one criterion across the database: 2.4.a.aT_3h."""
-    return f"{item_id(problem, part)}.{criterion['id']}"
-
-
 def solver_view(exam: dict, problem: dict) -> dict:
     """What a model under test may see: printed text and question figures only. Parts with nothing left to
     grade are left out, since an answer to them could not be scored."""

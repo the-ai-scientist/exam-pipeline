@@ -185,23 +185,6 @@ class LLM:
                 else:
                     time.sleep(delay)
 
-    def probe(self, model: str, interface: str, content: list[dict], meta: dict | None = None,
-              response_format: dict | None = None, max_tokens: int = 2000) -> str:
-        """One short request of the probe command, not streamed. interface "responses" uses the Responses
-        interface (POST /responses), as the toolkit's scorer does; "chat" uses the chat interface, with
-        reasoning switched off where the server supports it and an optional response_format (JSON schema).
-        `content` is the list of parts of one user message. Returns the reply text; server errors are raised."""
-        if self.fake:
-            return _fake_reply(model, "probe", meta or {})
-        message: list[Message] = [{"role": "user", "content": content}]
-        if interface == "responses":
-            return self.client.responses.create(model=model, input=message, max_output_tokens=max_tokens).output_text
-        options: dict = {"extra_body": {"chat_template_kwargs": {"enable_thinking": False}}}
-        if response_format:
-            options["response_format"] = response_format
-        reply = self.client.chat.completions.create(model=model, messages=message, max_tokens=max_tokens, **options)
-        return reply.choices[0].message.content or ""
-
 
 class RateLimit:
     """Requests spread evenly at per_minute per minute, shared by all the threads of a command. Even spacing rather
@@ -250,8 +233,6 @@ class _Progress:
 def _fake_reply(model: str, task: str, meta: dict) -> str:
     if task == "vision":
         return " ".join(str(number) for number in meta["numbers"])
-    if task == "probe":
-        return json.dumps({"number": meta["number"]}) if meta.get("json") else str(meta["number"])
     if task == "solve":
         return f"<think>scratch work</think>Synthetic answer by {model} to item {meta['item_id']}."
     if task == "grade":

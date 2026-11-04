@@ -3,7 +3,8 @@
 benchmark is chosen, and the answers that are graded by hand.
 
     uv run python graders.py results/v2/_reports/11-exams
-    uv run python graders.py results/v2/_reports/11-exams --retest results/v2_retest/_reports/11-exams
+    uv run python graders.py results/v2/_reports/11-exams
+    uv run python graders.py <report> --retest <report of a second grading of the same answers>
 
 Reads the report's items.csv (one row per grade) and writes into <report>/graders/:
 
