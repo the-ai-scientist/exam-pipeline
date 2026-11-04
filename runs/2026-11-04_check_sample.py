@@ -218,10 +218,12 @@ def compare(reference: str) -> None:
         draws = rng.integers(0, len(d), size=(DRAWS, len(d)))
         spread = (np.abs(d)[draws] * w[draws]).sum(1) / w[draws].sum(1)
         low, high = np.percentile(spread, [2.5, 97.5])
+        signed_low, signed_high = np.percentile((d[draws] * w[draws]).sum(1) / w[draws].sum(1), [2.5, 97.5])
         rows.append({"grader": name, "answers": len(d),
                      "mean absolute difference, % of the part": round(float(np.average(np.abs(d), weights=w)), 1),
                      "low": round(float(low), 1), "high": round(float(high), 1),
                      "mean signed difference, % of the part": round(float(np.average(d, weights=w)), 1),
+                     "signed low": round(float(signed_low), 1), "signed high": round(float(signed_high), 1),
                      "same points, %": round(100 * float(np.average(same, weights=w)), 0),
                      "unweighted mean absolute difference": round(float(np.abs(d).mean()), 1)})
     out = CLAUDE.parent / f"vs_{Path(reference).stem}.csv"
@@ -234,6 +236,78 @@ def compare(reference: str) -> None:
               f" ({r['low']}-{r['high']})  signed {r['mean signed difference, % of the part']:>+6}  "
               f"same {r['same points, %']:>4.0f}%")
     print(f"-> {out.relative_to(ROOT)}")
+
+
+def charts(reference: str) -> None:
+    """Two charts from the comparisons of both sets against the same reference: each grader's mean absolute
+    difference (accuracy.png) and mean signed difference (bias.png), the drawn sample left and the disputed set right,
+    in results/v2/samples/."""
+    from graders import BLUE, MUTED, SCORE, SOME, dot, reach, rows_axis, save
+    from analysis import style
+    import matplotlib.pyplot as plt
+
+    style()
+    stem = Path(reference).stem
+    sets = []
+    for name, title in (("check-50", "Drawn at random"), ("check-disputed", "Most disputed")):
+        path = V / "samples" / name / f"vs_{stem}.csv"
+        if path.exists():
+            sets.append((title, {r["grader"]: r for r in csv.DictReader(path.open(encoding="utf-8"))}))
+    if not sets:
+        sys.exit(f"No comparison against {reference} yet: run compare first.")
+    first = sets[0][1]
+    partial = {"GLM-5.3", "Nemotron 3 Super"}  # graded only a sample, or did not finish
+    median = "median of the graders"
+    found = {g for _, rows in sets for g in rows}
+    complete = sorted(found - partial - {median},
+                      key=lambda g: float(first[g]["mean absolute difference, % of the part"]) if g in first else 99)
+    order = complete + [median] + sorted(found & partial)  # the partial graders below a line, as in consensus.png
+    who = "Claude's grades" + (", checked by Leo" if stem == "leo" else " (not yet checked by hand)")
+    footer = (f"reference: {who} · written answers of run 1 of v2 · 95% intervals: resampling the answers "
+              f"({DRAWS:,} draws)")
+    out = V / "samples"
+    for key, low_key, high_key, name in (
+            ("mean absolute difference, % of the part", "low", "high", "accuracy.png"),
+            ("mean signed difference, % of the part", "signed low", "signed high", "bias.png")):
+        signed = name == "bias.png"
+        values = [float(r[k]) for _, rows in sets for r in rows.values() for k in (low_key, high_key)]
+        low, high = (-reach(values), reach(values)) if signed else (0, reach(values))
+        fig, axes = plt.subplots(1, len(sets), figsize=(6.4 * len(sets) + 1.5, 0.5 * len(order) + 3.6),
+                                 sharey=True, squeeze=False)
+        for ax, (title, rows) in zip(axes[0], sets):
+            rows_axis(ax, order, low, high, zero=signed)
+            for y, grader in enumerate(order):
+                r = rows.get(grader)
+                if r is None:
+                    ax.text(low + 0.5, y, "–", va="center", color=MUTED)
+                    continue
+                color = MUTED if grader == "median of the graders" else BLUE
+                dot(ax, y, float(r[key]), float(r[low_key]), float(r[high_key]), color=color,
+                    hollow=grader in partial)
+            ax.axhline(len(complete) + 0.5, color=MUTED, linewidth=1)
+            answers = max(int(r["answers"]) for r in rows.values())
+            ax.set_title(f"{title} ({answers} answers)")
+            ax.set_xlabel("← fewer points   grader minus reference, % of the part   more points →" if signed
+                          else "mean difference from the reference, % of the part")
+        fig.subplots_adjust(wspace=0.15)
+        if signed:
+            subtitle = ("How many points a grader gives on average compared with the reference, in % of the part: left of "
+                        "0 it is\nharsher, right of 0 more lenient. Left: answers drawn at random, weighted to all "
+                        f"{SAMPLE_OF:,} written answers.\nRight: the answers on which the graders disagreed most, "
+                        "each counted once.")
+            title = "Harsher or more lenient than the reference"
+        else:
+            subtitle = ("The mean absolute difference between a grader's points and the reference grade, in % of "
+                        "the part. Left: answers\ndrawn at random, weighted to all "
+                        f"{SAMPLE_OF:,} written answers of run 1. Right: the answers on which the graders\ndisagreed "
+                        "most (largest spread in points), each counted once. Text graders skip the parts whose solution "
+                        "is a figure.")
+            title = "How far each grader is from the reference grades"
+        legend = [(SCORE, "grader, with its 95% interval"), (SOME, "graded only some of the answers"),
+                  (plt.Line2D([], [], marker="o", linestyle="-", markersize=8, color=MUTED, linewidth=2),
+                   "median of the graders")]
+        save(fig, title, subtitle, footer, legend, out, f"{name[:-4]}_vs_{stem}.png", 0.24)
+        print(f"-> {(out / f'{name[:-4]}_vs_{stem}.png').relative_to(ROOT)}")
 
 
 def data_url(path: Path) -> str:
@@ -434,6 +508,7 @@ def main() -> None:
     sub.add_parser("draw-disputed").add_argument("--count", type=int, default=25)
     sub.add_parser("sheet")
     sub.add_parser("compare").add_argument("--reference", default="claude.json")
+    sub.add_parser("charts").add_argument("--reference", default="claude.json")
     for name in ("show", "graders"):
         sub.add_parser(name).add_argument("n", type=int)
     rec = sub.add_parser("record")
@@ -455,6 +530,8 @@ def main() -> None:
         compare(args.reference)
     elif args.command == "sheet":
         sheet()
+    elif args.command == "charts":
+        charts(args.reference)
     else:
         graders(args.n)
 
