@@ -8,6 +8,8 @@ from the same text the graders were sent, before seeing their points; Leo then c
     uv run python runs/2026-11-04_check_sample.py compare              # every grader against Claude's grades
     uv run python runs/2026-11-04_check_sample.py sheet                # the review sheet -> check-50/sheet.html
     uv run python runs/2026-11-04_check_sample.py compare --reference leo.json   # against Leo's checked grades
+    uv run python runs/2026-11-04_check_sample.py --sample check-disputed draw-disputed   # the 25 most disputed
+    uv run python runs/2026-11-04_check_sample.py --sample check-disputed show 3          # and so on, as above
 
 The answers are drawn from the written answers of run 1 (an empty answer gets 0 from every grader without a request)
 in six groups: the kind of part (no figures, figures in the question, figures in the solution) and whether the
@@ -37,10 +39,13 @@ from common import read_json, slug, write_csv, write_json  # noqa: E402
 V = ROOT / "results" / "v2"
 DATA = ROOT / "problemdb" / "data"
 DISAGREEMENTS = V / "_reports" / "11-exams" / "graders" / "disagreements.csv"
-SAMPLE = V / "samples" / "check-50.csv"
+SAMPLE = V / "samples" / "check-50.csv"  # the set in use, chosen with --sample
 CLAUDE = V / "samples" / "check-50" / "claude.json"
 SEED = 4
 SAMPLE_OF = 1872  # the written answers of run 1 the sample is drawn from
+# the complete graders, whose spread ranks the disputed answers (GLM-5.3 and Nemotron graded only some answers)
+COMPLETE = ["DeepSeek V4.1 Flash", "Kimi K2.7", "Qwen 3.6 35B", "gpt-oss-120b", "DeepSeek V4.1 Flash with figures",
+            "Kimi K2.7 with figures", "Qwen 3.6 35B with figures"]
 # the small groups first, so that the rule of one answer per part leaves them enough to choose from
 DRAWN = {("solution figures", "split"): 8, ("solution figures", "agreed"): 8, ("no figures", "split"): 9,
          ("question figures", "split"): 9, ("no figures", "agreed"): 8, ("question figures", "agreed"): 8}
@@ -71,6 +76,32 @@ def draw() -> None:
     print(f"{len(sample)} answers from {len(used)} parts -> {SAMPLE.relative_to(ROOT)}")
     for key, count in DRAWN.items():
         print(f"  {key[0]}, {key[1]}: {count} of {len(groups[key])}")
+
+
+def draw_disputed(count: int) -> None:
+    """The answers the complete graders disagree on most, by the standard deviation of their points (so that large
+    parts, where the grader moves a score most, come first), at most one per part and none of the 50 drawn before.
+    Not a random sample: each answer has weight 1 and the results describe only these answers."""
+    if SAMPLE.exists():
+        sys.exit(f"{SAMPLE} exists: the set is drawn once.")
+    drawn = {(r["exam_id"], r["item_id"], r["model"])
+             for r in csv.DictReader((V / "samples" / "check-50.csv").open(encoding="utf-8"))}
+    ranked = []
+    for r in csv.DictReader(DISAGREEMENTS.open(encoding="utf-8")):
+        points = [float(r[g]) for g in COMPLETE if r[g] != ""]
+        if len(points) >= 3 and (r["exam_id"], r["item_id"], r["model"]) not in drawn:
+            ranked.append((float(np.std(points)), r))
+    ranked.sort(key=lambda x: (-x[0], x[1]["exam_id"], x[1]["item_id"], x[1]["model"]))
+    used, chosen = set(), []
+    for spread, r in ranked:
+        if len(chosen) < count and (r["exam_id"], r["item_id"]) not in used:
+            used.add((r["exam_id"], r["item_id"]))
+            chosen.append({"exam_id": r["exam_id"], "item_id": r["item_id"], "model": r["model"], "run": r["run"],
+                           "kind": r["parts"], "graders": f"SD {spread:.2f} points of {r['max points']}",
+                           "group size": 1, "drawn": 1, "weight": 1.0, "answer": answer_path(r)})
+    random.Random(SEED).shuffle(chosen)  # the order tells nothing about the rank
+    write_csv(SAMPLE, [{"n": n, **row} for n, row in enumerate(chosen, 1)])
+    print(f"{len(chosen)} answers from {len(used)} parts -> {SAMPLE.relative_to(ROOT)}")
 
 
 def answer_path(r: dict) -> str:
@@ -138,7 +169,9 @@ def record(n: int, points: list[float], note: str) -> None:
                        "max_points": sum(c["points"] for c in rubric), "note": note}
     CLAUDE.parent.mkdir(parents=True, exist_ok=True)
     write_json(CLAUDE, dict(sorted(checked.items(), key=lambda kv: int(kv[0]))))
-    print(f"answer {n}: {sum(points):g} points ({' '.join(f'{p:g}' for p in points)}), {len(checked)} of 50 recorded")
+    total = sum(1 for _ in csv.DictReader(SAMPLE.open(encoding="utf-8")))
+    print(f"answer {n}: {sum(points):g} points ({' '.join(f'{p:g}' for p in points)}), {len(checked)} of {total} "
+          "recorded")
 
 
 def graders(n: int) -> None:
@@ -193,8 +226,9 @@ def compare(reference: str) -> None:
                      "unweighted mean absolute difference": round(float(np.abs(d).mean()), 1)})
     out = CLAUDE.parent / f"vs_{Path(reference).stem}.csv"
     write_csv(out, rows)
-    print(f"Against {reference}, weighted to the {SAMPLE_OF:,} written answers of run 1 (difference = grader minus "
-          "reference, % of the part):")
+    scope = (f"weighted to the {SAMPLE_OF:,} written answers of run 1" if SAMPLE.stem == "check-50"
+             else f"on these {max(r['answers'] for r in rows)} answers only, unweighted")
+    print(f"Against {reference}, {scope} (difference = grader minus reference, % of the part):")
     for r in rows:
         print(f"  {r['grader']:34} {r['answers']:>3} answers  |diff| {r['mean absolute difference, % of the part']:>5}"
               f" ({r['low']}-{r['high']})  signed {r['mean signed difference, % of the part']:>+6}  "
@@ -236,7 +270,8 @@ def sheet() -> None:
             "graders": graders})
     out = CLAUDE.parent / "sheet.html"
     data = json.dumps(answers, ensure_ascii=False).replace("</", "<\\/")  # no '</script>' inside the data
-    out.write_text(SHEET.replace("/*DATA*/", data), encoding="utf-8")
+    out.write_text(SHEET.replace("/*DATA*/", data).replace("check-50-leo", f"{SAMPLE.stem}-leo")
+                   .replace("Grader check", f"Grader check ({SAMPLE.stem})"), encoding="utf-8")
     print(f"{len(answers)} answers -> {out.relative_to(ROOT)} ({out.stat().st_size / 1e6:.1f} MB); open it in a browser")
 
 
@@ -245,7 +280,7 @@ SHEET = r"""<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Grader check, 50 answers</title>
+<title>Grader check</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
@@ -390,9 +425,13 @@ progress();
 
 
 def main() -> None:
+    global SAMPLE, CLAUDE
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--sample", choices=["check-50", "check-disputed"], default="check-50",
+                        help="the 50 drawn answers, or the most disputed ones")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("draw")
+    sub.add_parser("draw-disputed").add_argument("--count", type=int, default=25)
     sub.add_parser("sheet")
     sub.add_parser("compare").add_argument("--reference", default="claude.json")
     for name in ("show", "graders"):
@@ -402,8 +441,12 @@ def main() -> None:
     rec.add_argument("points", type=float, nargs="+")
     rec.add_argument("--note", default="")
     args = parser.parse_args()
+    SAMPLE = V / "samples" / f"{args.sample}.csv"
+    CLAUDE = V / "samples" / args.sample / "claude.json"
     if args.command == "draw":
         draw()
+    elif args.command == "draw-disputed":
+        draw_disputed(args.count)
     elif args.command == "show":
         show(args.n)
     elif args.command == "record":
