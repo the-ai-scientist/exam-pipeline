@@ -6,11 +6,11 @@ results folder, by default results/ in this repository (ignored by git):
 
     solve       exams -> <exam_id>/answers/<model>/run<k>/<item>.json
     grade       exams + answers -> <exam_id>/grades/<grader>/<model>/run<k>/<item>.json
-    report      exams + grades -> _reports/<name>/items.csv and summary.csv
+    report      exams + grades -> _reports/<name>/items.csv, answers.csv, summary.csv, by_type.csv, selection.json
 
-exams.py reads the exams from the question database, tools.py holds the helper commands models, vision, probe and
-view, and common.py the helpers shared by them. Console output never contains exam text. The points printed by
-grade and report are results and stay private. The commands are described in docs/steps.md.
+exams.py reads the exams from the question database, tools.py holds the helper commands models, vision and view, and
+common.py the helpers shared by them. Console output never contains exam text. The points printed by grade and
+report are results and stay private. The commands are described in docs/pipeline.md.
 """
 
 import argparse

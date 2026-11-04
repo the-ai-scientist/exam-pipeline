@@ -1,8 +1,7 @@
-"""PNG images and small PDFs for the vision and probe checks.
+"""PNG images for the vision check.
 
 number_png draws digits in a 5x7 pixel font with the standard library only, which is enough to test
-whether a model can read text in an image. number_pdf puts a number on a PDF page, also with the
-standard library only, to test whether a server accepts PDF files.
+whether a model can read text in an image.
 """
 
 import base64
@@ -69,47 +68,6 @@ def _number_drawing(number: int, scale: int, margin: int) -> tuple[int, int, Pix
 def number_png(number: int, scale: int = 8, margin: int = 2) -> bytes:
     """Draw a number in black on white, each font pixel as a scale x scale square."""
     return png(*_number_drawing(number, scale, margin))
-
-
-def number_pdf(number: int, as_image: bool = False) -> bytes:
-    """A one-page PDF (A6) that shows the number. By default the number is text in Helvetica, so a server
-    can also extract it as text; with as_image=True it is only a picture without a text layer, like a scan.
-
-    A PDF is a list of numbered objects followed by a table (xref) of the byte offset where each one starts.
-    Here: 1 catalog, 2 page list, 3 page, 4 drawing instructions, 5 font or image.
-    """
-    if as_image:
-        width, height, pixel = _number_drawing(number, scale=8, margin=2)
-        data = zlib.compress(_scanlines(width, height, pixel))
-        # Predictor 15 tells the reader that each row starts with a PNG filter byte, as _scanlines writes them.
-        fifth = (f"<< /Type /XObject /Subtype /Image /Width {width} /Height {height} /ColorSpace /DeviceRGB "
-                 f"/BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors 3 "
-                 f"/BitsPerComponent 8 /Columns {width} >> /Length {len(data)} >>\nstream\n").encode()
-        fifth += data + b"\nendstream"
-        resources = "/XObject << /Im1 5 0 R >>"
-        drawing = f"q {width} 0 0 {height} 40 300 cm /Im1 Do Q"  # one image pixel per point
-    else:
-        fifth = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
-        resources = "/Font << /F1 5 0 R >>"
-        drawing = f"BT /F1 36 Tf 40 300 Td ({number}) Tj ET"
-    objects = [
-        b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 298 420] /Resources << {resources} >> "
-        f"/Contents 4 0 R >>".encode(),
-        f"<< /Length {len(drawing)} >>\nstream\n{drawing}\nendstream".encode(),
-        fifth,
-    ]
-    pdf = bytearray(b"%PDF-1.4\n")
-    offsets = []
-    for n, body in enumerate(objects, 1):
-        offsets.append(len(pdf))
-        pdf += f"{n} 0 obj\n".encode() + body + b"\nendobj\n"
-    xref = len(pdf)
-    pdf += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()  # every entry is exactly 20 bytes
-    pdf += b"".join(f"{offset:010d} 00000 n \n".encode() for offset in offsets)
-    pdf += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
-    return bytes(pdf)
 
 
 def number_page_png(number: int, width: int = 1241, height: int = 1754, scale: int = 3, margin: int = 120) -> bytes:

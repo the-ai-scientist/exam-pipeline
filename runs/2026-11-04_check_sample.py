@@ -18,7 +18,6 @@ so each answer carries a weight, its group's size over the number drawn from it,
 most one answer per part, so that the 50 answers come from 50 parts; this makes the weights slightly approximate.
 """
 import argparse
-import base64
 import contextlib
 import csv
 import io
@@ -31,7 +30,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import numpy as np  # noqa: E402
 
+import exam_items  # noqa: E402
 import exams  # noqa: E402
+import images  # noqa: E402
 import prompts  # noqa: E402
 from analysis import DRAWS, short  # noqa: E402
 from common import read_json, slug, write_csv, write_json  # noqa: E402
@@ -163,7 +164,7 @@ def record(n: int, points: list[float], note: str) -> None:
         sys.exit(f"The part has {len(rubric)} steps, not {len(points)}.")
     for k, (p, criterion) in enumerate(zip(points, rubric), 1):
         if not any(abs(p - score) <= 1e-9 for score in criterion["allowed"]):
-            sys.exit(f"Step {k}: {p:g} is not one of the allowed scores {prompts.scores_text(criterion['allowed'])}.")
+            sys.exit(f"Step {k}: {p:g} is not one of the allowed scores {exam_items.scores_text(criterion['allowed'])}.")
     checked = read_json(DRAFT) if DRAFT.exists() else {}
     checked[str(n)] = {"exam_id": r["exam_id"], "item_id": r["item_id"], "steps": points, "points": sum(points),
                        "max_points": sum(c["points"] for c in rubric), "note": note}
@@ -310,11 +311,6 @@ def charts(reference: str) -> None:
         print(f"-> {(out / f'{name[:-4]}_vs_{stem}.png').relative_to(ROOT)}")
 
 
-def data_url(path: Path) -> str:
-    kind = "jpeg" if path.suffix.lower() in (".jpg", ".jpeg") else path.suffix.lower().lstrip(".")
-    return f"data:image/{kind};base64," + base64.b64encode(path.read_bytes()).decode()
-
-
 def sheet() -> None:
     """The review sheet: per answer the text the graders were sent (with the figures), the draft points per step with their
     reason, and the graders' points behind a toggle, without the model's name. Leo sets his points, ticks each answer
@@ -338,8 +334,8 @@ def sheet() -> None:
             "points": question["points"], "solution": grading["solution"], "notes": grading["notes"],
             "rubric": [{"points": c["points"], "allowed": c["allowed"], "criterion": c["criterion"]}
                        for c in grading["rubric"]],
-            "question_figures": [data_url(Path(item["exam_dir"]) / f) for f in question["figures"]],
-            "solution_figures": [data_url(Path(item["exam_dir"]) / f) for f in grading["solution_figures"]],
+            "question_figures": [images.file_url(Path(item["exam_dir"]) / f) for f in question["figures"]],
+            "solution_figures": [images.file_url(Path(item["exam_dir"]) / f) for f in grading["solution_figures"]],
             "answer": compact(read_json(ROOT / r["answer"])["answer"]), "draft": checked[r["n"]],
             "graders": graders})
     out = DRAFT.parent / "sheet.html"

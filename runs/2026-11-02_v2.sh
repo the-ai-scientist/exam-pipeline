@@ -2,7 +2,7 @@
 # Baseline v2 of November 2026: the eight models of v1 answer every part of the question database again, twice, with
 # a limit of 48,000 tokens or 590 seconds per answer (290 for Gemma 4 and Apertus), whichever comes first, instead of
 # 16,000 tokens. An answer cut off at either limit is kept and graded on what it wrote. The budget pilot of 1 November
-# (docs/experiments.md) showed that at 16,000 tokens the reasoning models had stopped before writing. At 32,000,
+# (docs/history.md) showed that at 16,000 tokens the reasoning models had stopped before writing. At 32,000,
 # DeepSeek still left one of its 15 pilot parts empty and Qwen 3.6's longest answer came within 500 tokens of the
 # limit; at 48,000 both answered all. The answers record their tokens, so their scores at 32,000 or 16,000 can be
 # worked out from this run as well.
@@ -52,7 +52,7 @@ if (exams.dataset_commit(), prompts.PROMPT_VERSION) != (dataset, prompt):
              f"{prompt} as in v1; nothing was sent.")
 now = {(i["exam_id"], i["item_id"]): i["question_hash"] for i in exams.load_items([Path("problemdb/data")], True)}
 v1 = {}
-for path in glob.glob("results/*/answers/*/run1/*.json"):  # the answers of v1
+for path in glob.glob("results/v1/*/answers/*/run1/*.json"):  # the answers of v1
     answer = json.loads(Path(path).read_text(encoding="utf-8"))
     v1[answer["exam_id"], answer["item_id"]] = answer["question_hash"]
 if now != v1:

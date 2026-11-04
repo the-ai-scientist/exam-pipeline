@@ -1,5 +1,6 @@
 #!/bin/zsh
-# Budget pilot of 24 October 2026, to choose the token limit of the baseline v2 (see docs/experiments.md).
+# Budget pilot to choose the token limit of the baseline v2, written on 24 October and run on 1 November 2026
+# (see docs/history.md).
 # At 16,000 tokens, DeepSeek V4.1 Flash, Qwen 3.6 and GLM-5.3 Flash wrote no answer on about a third of the parts.
 # 15 of those parts per model are answered again at 32,000 and at 48,000 tokens, with about ten requests per model at
 # a time as in a full run; the baseline takes the largest limit at which at most 5% of the answers reach the server's
@@ -8,7 +9,7 @@
 # reached the ten-minute limit, with only two requests at a time, to see whether the limit came from the load.
 # About 145 requests and no grading; the rates add up to 13 per minute.
 # Start it from the repository with:  caffeinate -is zsh runs/2026-10-24_budget_pilot.sh
-# Running it again continues where it stopped. Everything goes to results/pilot_budget/, which git ignores.
+# Running it again continues where it stopped. Everything goes to results/_archive/pilot_budget/, which git ignores.
 set -u
 # Ctrl-C or closing the window stops everything the script started. The requests run in the background, which a
 # script's Ctrl-C alone does not reach, so they would go on without it. Answers already written are kept.
@@ -16,7 +17,7 @@ trap 'trap - INT TERM HUP; kill 0' INT TERM HUP
 cd "${0:A:h}/.."  # the repository, wherever it is
 export PYTHONUNBUFFERED=1
 D=problemdb/data
-P=results/pilot_budget
+P=results/_archive/pilot_budget
 LOG=$P/pilot.log
 mkdir -p $P
 COMMON=(--allow-draft --runs 1)
@@ -25,9 +26,9 @@ QWEN=RCP-AIaaS/Qwen/Qwen3.6-35B-A3B
 GLM=RCP-AIaaS/zai-org/GLM-5.3-Flash
 KIMI=CSCS-Inference/moonshotai/Kimi-K2.7-Code
 
-# The parts, drawn once with a fixed seed from the night run in results/ and kept, so that a rerun uses the same ones.
+# The parts, drawn once with a fixed seed from the night run in results/v1/ and kept, so that a rerun uses the same ones.
 if [ ! -f $P/parts_kimi.txt ]; then
-  uv run python - results $P <<'EOF' >> $LOG 2>&1
+  uv run python - results/v1 $P <<'EOF' >> $LOG 2>&1
 import glob, json, random, sys
 from collections import defaultdict
 from pathlib import Path

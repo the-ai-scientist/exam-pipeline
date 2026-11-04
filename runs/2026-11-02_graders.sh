@@ -2,14 +2,14 @@
 # The grader panel on run 1 of baseline v2: six graders grade the same answers, so that they can be compared with
 # each other and, on a sample, with hand grading. It waits until runs/2026-11-02_v2.sh has finished, since both use
 # the server's 15 requests per minute.
-# Each grader first grades the five planted answers to the invented exam (examples/SYNTHETIC.md), whose correct
-# scores are known, in results/grader_preflight/; a grader that grades fewer than four of them is left out. The three
+# Each grader first grades the five planted answers to the invented exam (examples/README.md), whose correct
+# scores are known, in results/_archive/grader_preflight/; a grader that grades fewer than four of them is left out. The three
 # that read images also grade Gemma 4's answers to three parts whose solution has figures, since the invented exam
 # has none; a grader that grades fewer than two of them is graded without figures only. Then two streams grade
 # run 1 of v2 in results/v2/, next to the answers:
 #   fast, 9 requests per minute: gpt-oss-120b, DeepSeek V4.1 Flash and Qwen 3.6 on the text; then DeepSeek and Qwen
 #     again with the figures of the question and of the solution; then Nemotron, the grader of v1, and Nemotron
-#     again on a copy of the answers in results/v2_retest/, which shows how much its grades vary on their own.
+#     again on a copy of the answers in results/_archive/v2_retest/, which shows how much its grades vary on their own.
 #     Nemotron came first until 2 November, when from 01:00 CSCS answered nearly all its requests with error 500
 #     after about five minutes and held up the other graders for the night;
 #   slow, 4 requests per minute: GLM-5.3 on a sample of 55 parts, drawn once with seed 0 and kept in
@@ -29,8 +29,8 @@ cd "${0:A:h}/.."  # the repository, wherever it is
 export PYTHONUNBUFFERED=1  # write each log line at once, not in blocks
 D=problemdb/data
 V=results/v2
-R=results/v2_retest
-P=results/grader_preflight
+R=results/_archive/v2_retest
+P=results/_archive/grader_preflight
 SAMPLE=$V/samples/glm-5.3.txt
 FIGURES=$V/samples/image-preflight.txt
 mkdir -p $V/logs

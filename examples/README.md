@@ -1,8 +1,10 @@
+# Invented exam and planted answers
+
 Everything in this folder is invented to test the pipeline offline. It is not taken from any real exam.
 
 `synthetic-ml/2026_hs/` is an invented exam in the format of the question database (`problemdb/`), with three items: 1.a, 1.b and 2. Its solution PDF is a generated page with a number on it, which only has to match the sha256 in `exam.json`.
 
-`planted_answers/planted-errors/run1/` holds hand-written answers with one deliberate mistake each, in the format of the pipeline's answer files. Each file's `expected_steps` gives the points a correct grader should award per rubric step (5 of 8 in total), so copying them into `<results>/synthetic-ml_2026_hs/answers/` and running `grade` shows whether the grader actually deducts points. Their `question_hash` must match the exam's questions; a test checks it.
+`planted_answers/planted-errors/run1/` holds hand-written answers with one deliberate mistake each, in the format of the pipeline's answer files. Each file's `expected_steps` gives the points a correct grader should award per rubric criterion (5 of 8 in total), so copying them into `<results>/synthetic-ml_2026_hs/answers/` and running `grade` shows whether the grader actually deducts points. Their `question_hash` must match the exam's questions; a test checks it.
 
 `planted_answers/planted-unsupported-result/run1/1.a.json` tests a subtler case: the correct result written after a wrong derivative. A strict grader gives 1 of 3 points; a grader that rewards memorised results gives 2.
 

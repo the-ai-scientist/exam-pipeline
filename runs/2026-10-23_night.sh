@@ -7,13 +7,15 @@
 # ends every request after ten minutes, so the parallel requests rotate through the models, and Qwen 3.5 (397B), which
 # took five to seven minutes even for short questions, is left out of this run.
 # Start it from the repository with:  caffeinate -is zsh runs/2026-10-23_night.sh
-# Follow it with:                     tail -f results/logs/2026-10-23_night.log
-# Running it again continues where it stopped. Answers, grades and reports go to results/, which git ignores.
+# Follow it with:                     tail -f results/v1/logs/2026-10-23_night.log
+# Running it again continues where it stopped. Answers, grades and reports go to results/v1/, which git ignores
+# (until 4 November they were at the top of results/).
 set -u
 cd "${0:A:h}/.."  # the repository, wherever it is
 export PYTHONUNBUFFERED=1  # write each log line at once, not in blocks
 D=problemdb/data
-LOG=results/logs/2026-10-23_night.log
+R=results/v1
+LOG=$R/logs/2026-10-23_night.log
 mkdir -p ${LOG:h}
 G=CSCS-Inference/nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-BF16
 IMAGE_MODELS=CSCS-Inference/moonshotai/Kimi-K2.7-Code,CSCS-Inference/swiss-ai/Apertus-v1.5-70B,CSCS-Inference/google/gemma-4-31B-it,CSCS-Inference/swiss-ai/Apertus-v1.5-8B,RCP-AIaaS/deepseek-ai/DeepSeek-V4.1-Flash,RCP-AIaaS/zai-org/GLM-5.3-Flash,RCP-AIaaS/Qwen/Qwen3.6-35B-A3B
@@ -23,7 +25,7 @@ LIMIT=(--allow-draft --rate 13)
 step() {
   sleep 60  # so that the previous step's requests have left the server's one-minute window
   echo "=== $* ($(date '+%H:%M'))"
-  uv run python pipeline.py "$@"
+  uv run python pipeline.py --results $R "$@"
 }
 
 echo "started $(date '+%H:%M')" >> $LOG

@@ -1,5 +1,6 @@
 # Exam data: PDFs, solutions and extracted problems live in the private dataset, never in this repository
-data/
+# (no trailing slash, so that a symbolic link named data is ignored too)
+data
 
 # Secrets
 .env

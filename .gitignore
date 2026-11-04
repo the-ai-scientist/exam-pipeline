@@ -4,13 +4,16 @@
 !ollama.env
 
 # Exam data, which problemdb/scripts/hf_sync.py pulls into problemdb/data/ (also ignored there), and the pipeline's
-# answers, grades, reports and logs
-data/
-/results/
+# answers, grades, reports and logs. No trailing slash, so that a symbolic link of that name (as in a git
+# worktree) is ignored too.
+data
+/results
 
 # Python environment and caches
 .venv/
 __pycache__/
+.pytest_cache/
+.ruff_cache/
 
 # Folder created by Claude Code's sandbox, and macOS folder metadata
 .claude/
