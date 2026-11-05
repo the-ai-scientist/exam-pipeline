@@ -18,13 +18,16 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parent.parent
+import numpy as np
+
+ROOT =Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 import analysis  # noqa: E402
 import common  # noqa: E402
 import exam_items  # noqa: E402
 import exams  # noqa: E402
+import failures  # noqa: E402
 import graders  # noqa: E402
 import images  # noqa: E402
 import llm  # noqa: E402
@@ -1169,3 +1172,29 @@ class GraderPanel(PipelineTest):
         self.assertEqual((o["not graded"], o["missing"]), (1, 0))
         self.assertEqual(o["max"], top - failed_max)  # left out of the maximum, not counted as 0
         self.assertEqual(r.missing_label, "never received")
+
+
+class FailureModes(unittest.TestCase):
+    """failures.py: where on the rubric an answer lost points, and the regression on the features of a part."""
+
+    def test_where_on_the_rubric(self):
+        cases = [([1, 1, 1], ""), ([0], ""), ([0, 0, 0], "nothing right"), ([1, 1, 0.5], "only the last step lost"),
+                 ([1, 0, 1], "one earlier step lost"), ([0, 1, 1], "one earlier step lost"),
+                 ([0, 0.5, 1], "the first step and more lost"), ([1, 0, 0], "lost from a later step on"),
+                 ([1, 0.5, 0, 0], "lost from a later step on"), ([1, 0, 1, 0], "steps lost here and there")]
+        for shares, expected in cases:
+            self.assertEqual(failures.profile(shares), expected, shares)
+        self.assertEqual({failures.profile(s) for s, _ in cases} - {""}, set(failures.PROFILES))
+
+    def test_regression_finds_the_effects(self):
+        # without noise, every draw of the problems gives the same coefficients, so the interval is the point itself
+        rng = np.random.default_rng(0)
+        a, b = rng.integers(0, 2, 200).astype(float), rng.normal(size=200)
+        y = 0.8 - 0.3 * a + 0.1 * b
+        clusters = [n // 4 for n in range(200)]
+        rows = [{} for _ in range(200)]
+        found = failures.regression(rows, [("a", a), ("b", b)], y, clusters, np.random.default_rng(1))
+        for (name, coef, low, high), expected in zip(found, (-0.3, 0.1)):
+            self.assertAlmostEqual(coef, expected, places=9, msg=name)
+            self.assertAlmostEqual(low, expected, places=9, msg=name)
+            self.assertAlmostEqual(high, expected, places=9, msg=name)
