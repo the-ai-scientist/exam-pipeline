@@ -2,7 +2,8 @@
 # Rebuilds the report of baseline v2 and every chart used in the docs, from the answers and grades in results/v2,
 # without any request to a model. The charts of the models use DeepSeek V4.1 Flash shown the figures, the chosen
 # grader, over both runs; the charts of the graders compare them on run 1, the only run they all graded, and against
-# the checked reference grades (leo.json) of both samples. The charts are then copied into docs/figures/.
+# the checked reference grades (leo.json) of both samples; the failure-modes charts use the chosen grader as well.
+# The charts are then copied into docs/figures/.
 set -eu
 cd "${0:A:h}/.."  # the repository, wherever it is
 V=results/v2

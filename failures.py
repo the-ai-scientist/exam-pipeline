@@ -54,6 +54,7 @@ from analysis import (
     Report,
     frame,
     ink_for,
+    listing,
     matches,
     short,
     style,
@@ -270,6 +271,8 @@ def runs_table(a: Answers) -> list[dict]:
             "same points, %": 100 * sum(abs(x - y) < 1e-9 for x, y in both) / len(both),
             "failed in both": twice, "failed in one only": once, "failed in neither": failures.count(0),
             "failures that repeat, %": 100 * twice / (twice + once) if twice + once else "",
+            # the same counted over answers: a part failed in both runs holds two failed answers
+            "failed answers on parts failed in both runs, %": 200 * twice / (2 * twice + once) if twice + once else "",
             "mean difference, % of the part": 100 * sum(abs(x - y) for x, y in both) / len(both)})
     return table
 
@@ -366,8 +369,12 @@ def factors_table(a: Answers, rng: np.random.Generator) -> list[dict]:
             per_exam = [(f"exam {e}", np.array([float(p["exam_id"] == e) for p in parts])) for e in exams[1:]]
             german = [(GERMAN[0], np.array([GERMAN[1](p) for p in parts]))]
             clusters = [p["problem"] for p in parts]
+            # within the exams, a feature the same for every part of each exam is the exam itself: least squares would
+            # give it an arbitrary share of the exam terms, so it is left out
+            exam_of = np.array([p["exam_id"] for p in parts])
+            varying = [(name, v) for name, v in features if any(np.ptp(v[exam_of == e]) > 0 for e in exams)]
             for spec, columns in (("across exams", dummies + features + german),
-                                  ("within each exam", dummies + features + per_exam)):
+                                  ("within each exam", dummies + varying + per_exam)):
                 values = dict(columns)
                 for name, coef, low, high in regression(rows, columns, y, clusters, rng):
                     if name.startswith(("model ", "exam ")):
@@ -387,7 +394,7 @@ KINDS = ("a calculation", "an explanation only", "multiple choice", "a drawing")
 FIGURES = ("no figures", "question figures", "solution figures")
 FIGURE_LABELS = {"no figures": "no figures", "question figures": "figures in the question",
                  "solution figures": "the solution is a figure"}
-WAYS = ("earned", "lost on a wrong or partial answer", "lost on an empty answer (time limit)",
+WAYS = ("earned", "lost on a wrong or partial answer", "lost on an empty answer (time or token limit)",
         "never received or not graded")
 WAY_COLORS = (BLUE, ORANGE, EMPTY, MISSING)  # the colors of the same four parts in analysis.py's points chart
 BY = (("kind of answer", lambda p: answer_kind(p["answer_type"])), ("figures", lambda p: p["kind"]),
@@ -483,14 +490,25 @@ def ways_charts(a: Answers, table: list[dict], out: Path) -> None:
             tick.set_fontweight("bold")
     axes[0].set_ylim(len(lines) - 0.5, -0.5)
     legend(fig, 1.05)
-    solution, none = row[(STRONG_GROUP, "figures", "solution figures")], row[(STRONG_GROUP, "figures", "no figures")]
-    subtitle = (f"The strong models leave {solution[f'{WAYS[2]}, %']:.0f}% of the points of parts whose solution is a "
-                f"figure unanswered at the time limit, against {none[f'{WAYS[2]}, %']:.0f}% on parts without figures;\n"
-                "the other models answer every part and lose their points on wrong answers.")
+    empty = f"{WAYS[2]}, %"
+    solution = row.get((STRONG_GROUP, "figures", "solution figures"))
+    none = row.get((STRONG_GROUP, "figures", "no figures"))
+    if solution and none:
+        strong = (f"The strong models leave {solution[empty]:.0f}% of the points of parts whose solution is a figure "
+                  f"unanswered, against {none[empty]:.0f}% on parts without figures")
+    else:
+        given = [x for x in a.rows if x["model"] in members[STRONG_GROUP]]
+        strong = f"The strong models leave {ways(a, given)[empty]:.0f}% of the points unanswered"
+    other = ways(a, [x for x in a.rows if x["model"] in members[OTHER_GROUP]])
+    unanswered = "almost nothing" if other[empty] < 1 else f"{other[empty]:.0f}% of the points"
+    subtitle = (f"{strong};\nthe other models leave {unanswered} unanswered and lose "
+                f"{other[f'{WAYS[1]}, %']:.0f}% of the points on wrong or partial answers.")
     groups = " · ".join(f"{group}: {', '.join(members[group])}" for group in (STRONG_GROUP, OTHER_GROUP))
+    texts = [m for m in a.order if a.report.text_only(m)]
+    reads = "reads" if len(texts) == 1 else "read"
+    note = f" · {listing(texts)}, which {reads} no images, answered only the parts without figures" if texts else ""
     frame(fig, "How the answers earn and lose their points, by kind of part", subtitle,
-          f"{a.report.footer()}\n{groups} · gpt-oss-120b, which reads no images, was given only the parts without "
-          "figures", top=1.85, bottom=1.15, left=0.15)
+          f"{a.report.footer()}\n{groups}{note}", top=1.85, bottom=1.15, left=0.15)
     fig.savefig(out / "ways_types.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
@@ -508,7 +526,8 @@ def ways_charts(a: Answers, table: list[dict], out: Path) -> None:
     ax.tick_params(axis="y", length=0)
     legend(fig, 1.05)
     more = sum(r[f"{WAYS[2]}, %"] > r[f"{WAYS[1]}, %"] for r in exams)
-    subtitle = f"On {more} of the {len(exams)} exams the strong models lose more points to empty answers than to wrong ones."
+    subtitle = (f"On {more} of the {len(exams)} exams the strong models lose more points to empty answers than to wrong "
+                "ones.")
     frame(fig, "How the strong models earn and lose their points, by exam", subtitle,
           f"{a.report.footer()}\n{STRONG_GROUP}: {', '.join(a.strong)}", top=1.85, bottom=1.15, left=0.37)
     fig.savefig(out / "ways_exams.png", dpi=200, bbox_inches="tight")

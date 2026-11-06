@@ -73,7 +73,8 @@ class LLM:
                 raise SystemExit(f"{KEY_VAR} missing in {env_path}.")
             key = "local"  # a local server such as Ollama ignores the key, but the client needs a string
         # seconds of silence before a request is given up; local models may need much longer
-        timeout = timeout or float(env.get("API_TIMEOUT_SECONDS") or 600)
+        if timeout is None:
+            timeout = float(env.get("API_TIMEOUT_SECONDS") or 600)
         # No retries inside the openai library: they would bypass the rate limit (self.rate), and on a server that
         # counts refused requests too, retries sent faster than its limit keep every request refused.
         self.client = OpenAI(base_url=base_url, api_key=key, timeout=timeout, max_retries=0)

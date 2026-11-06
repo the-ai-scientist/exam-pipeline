@@ -20,7 +20,7 @@ from unittest import mock
 
 import numpy as np
 
-ROOT =Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 import analysis  # noqa: E402
@@ -370,6 +370,9 @@ class EnvFile(unittest.TestCase):
         client = llm.LLM(ROOT / "ollama.env").client
         self.assertEqual(client.base_url.host, "localhost")
         self.assertEqual(client.timeout, 1800)
+
+    def test_timeout_option_replaces_the_env_value(self):
+        self.assertEqual(llm.LLM(ROOT / "ollama.env", timeout=660).client.timeout, 660)
 
 
 class Streaming(unittest.TestCase):
@@ -1219,3 +1222,38 @@ class FailureModes(unittest.TestCase):
             self.assertAlmostEqual(coef, expected, places=9, msg=name)
             self.assertAlmostEqual(low, expected, places=9, msg=name)
             self.assertAlmostEqual(high, expected, places=9, msg=name)
+
+    def test_bootstrap_interval_covers_the_effect(self):
+        # with noise shared within each cluster, the draws over clusters give an interval around the true effect
+        rng = np.random.default_rng(2)
+        clusters = [n // 4 for n in range(400)]
+        a = rng.integers(0, 2, 400).astype(float)
+        y = 0.5 - 0.2 * a + np.repeat(rng.normal(scale=0.1, size=100), 4) + rng.normal(scale=0.1, size=400)
+        [(_, coef, low, high)] = failures.regression([{}] * 400, [("a", a)], y, clusters, np.random.default_rng(3))
+        self.assertLess(low, -0.2)
+        self.assertGreater(high, -0.2)
+        self.assertTrue(low < coef < high)
+        self.assertLess(high - low, 0.2)
+
+
+class FailuresReport(PipelineTest):
+    """failures.py on a report of the invented exam: every table, and both charts."""
+
+    def test_every_table_and_both_charts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results = Path(tmp) / "results"
+            self.run_pipeline(results, "solve", str(SYNTHETIC), "--models", "fake/a,fake/b", "--runs", "2")
+            self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", "fake/grader")
+            self.run_pipeline(results, "report", str(SYNTHETIC))
+            report = results / "_reports" / EXAM_ID
+            with mock.patch.object(failures, "STRONG", 0.0), redirect_stdout(StringIO()):
+                failures.main([str(report)])
+                a = failures.Answers(report, None)
+            out = report / "failures"
+            tables = {path.stem for path in out.glob("*.csv")}
+            # the fake models give the same answers, so the charts' strong and other groups are made by hand
+            a.strong = a.order[:1]
+            failures.ways_charts(a, failures.ways_table(a), out)
+            charts = {path.name for path in out.glob("*.png")}
+        self.assertLessEqual({"answers", "ways", "rubric", "parts", "runs", "chain"}, tables)
+        self.assertEqual(charts, {"ways_types.png", "ways_exams.png"})

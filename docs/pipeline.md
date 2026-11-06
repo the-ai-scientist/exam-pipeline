@@ -34,9 +34,9 @@ run<k>/<item>.json                   │
                     ▼
 _reports/<exams>_<filters>/: items.csv, answers.csv, summary.csv, by_type.csv, selection.json
                     │
-                    │ analysis.py, graders.py
+                    │ analysis.py, graders.py, failures.py
                     ▼
-_reports/<...>/analysis/ and graders/: charts and tables
+_reports/<...>/analysis/, graders/ and failures/: charts and tables
 ```
 
 The exam ID is `<subject>_<exam folder>`, such as `hydrology_2019_hs`, and the item ID is the problem's label followed by the part's, such as `1.a`. A folder ending in `-images` holds the answers or grades of a run with `--images`, so runs with and without figures stay apart. Grades are filed by grader first, so several graders can grade the same answers.
@@ -120,9 +120,13 @@ The 95% intervals come from a bootstrap over the problems, because the parts of 
 
 `--run` (default `1`) chooses the run to compare on, since run 2 was graded by one grader only; `--run all` reads every run. `--retest <report folder>` adds a second grading of the same answers by the same grader, which shows the least two graders can be expected to differ. [graders-v2.md](graders-v2.md) explains how we read these numbers.
 
+## Where the models fail: failures.py
+
+`uv run python failures.py <report folder> --grader "<grader>"` reads the same report and the grader's grade files, and writes into `<report folder>/failures/<grader folder>/` how the strong models and the others earn and lose their points by kind of answer, figures and exam (`ways.csv`, `ways_types.png`, `ways_exams.png`), where on the rubric the written answers lose points, the parts every strong model fails, the failures in both runs or in one, and a regression on the features of a part. Its docstring describes each table, and [failure-modes.md](failure-modes.md) the results for v2.
+
 ## Requests and limits
 
-All requests go through `LLM.chat` in [`llm.py`](../llm.py), which reads the server address and key from `~/dslab-private/.env` (`--env` changes it) and receives the reply as a stream. A reply that stops before the model has finished, other than at the token limit, raises `IncompleteReply`: `grade` asks again, and `solve` leaves the item for its next start.
+All requests go through `LLM.chat` in [`llm.py`](../llm.py), which reads the server address and key from `~/dslab-private/.env` (`--env` changes it) and receives the reply as a stream. A reply that stops before the model has finished, other than at the token limit, raises `IncompleteReply`: `grade` asks again, and `solve` leaves the item for its next start. A request that receives nothing for `API_TIMEOUT_SECONDS` of the `.env` file (600 if it is not set) is given up and counts as failed; `--timeout` sets another value for one command, which helps when a server stops replying without closing the connection.
 
 The Swiss AI server accepts at most 15 requests per minute per key, over all models together, and counts refused requests too. `--rate N` spreads a command's requests evenly, one every 60/N seconds; we use `--rate 13` with one command at a time. A request refused all the same is sent again after the wait the server asks for, or a minute, for up to five attempts in all. The time recorded for an answer starts once the server has accepted it, so waiting for the rate limit does not count as the model's time.
 
