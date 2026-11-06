@@ -1186,6 +1186,27 @@ class FailureModes(unittest.TestCase):
             self.assertEqual(failures.profile(shares), expected, shares)
         self.assertEqual({failures.profile(s) for s, _ in cases} - {""}, set(failures.PROFILES))
 
+    def test_kinds_of_answer(self):
+        cases = {"derivation": "a calculation", "derivation+explanation": "a calculation",
+                 "explanation": "an explanation only", "choice": "multiple choice", "drawing": "a drawing",
+                 "derivation+drawing+explanation": "a drawing"}
+        for answer_type, kind in cases.items():
+            self.assertEqual(failures.answer_kind(answer_type), kind, answer_type)
+
+    def test_ways_split_every_point(self):
+        a = SimpleNamespace(parts={("e", "1"): {"max": 4.0}, ("e", "2"): {"max": 2.0}})
+        answers = [{"exam_id": "e", "item_id": "1", "outcome": "some points", "points": 1.0, "share": 0.25},
+                   {"exam_id": "e", "item_id": "1", "outcome": "empty", "points": 0.0, "share": 0.0},
+                   {"exam_id": "e", "item_id": "2", "outcome": "full marks", "points": 2.0, "share": 1.0},
+                   {"exam_id": "e", "item_id": "2", "outcome": "not graded", "points": "", "share": ""}]
+        row = failures.ways(a, answers)
+        shares = [row[f"{way}, %"] for way in failures.WAYS]  # of 12 points: 3 earned, 3 wrong, 4 empty, 2 missing
+        for share, expected in zip(shares, (25.0, 25.0, 100 / 3, 100 / 6)):
+            self.assertAlmostEqual(share, expected)
+        self.assertEqual((row["answers"], row["parts"]), (4, 2))
+        self.assertEqual((row["full marks, % of answers"], row["failed though written, % of answers"],
+                          row["empty, % of answers"]), (25.0, 25.0, 25.0))
+
     def test_regression_finds_the_effects(self):
         # without noise, every draw of the problems gives the same coefficients, so the interval is the point itself
         rng = np.random.default_rng(0)

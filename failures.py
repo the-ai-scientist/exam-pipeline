@@ -10,6 +10,9 @@ rubric is official or derived. Writes into <report>/failures/<the grader's folde
 
     answers.csv   one row per answer a model was given: its part, what came back, the points, and the share of each
                   criterion's points it got
+    ways.csv      for the strong models and the others, how the answers earn and lose their points (earned, lost on
+                  a wrong or partial answer, lost on an empty answer, never received or not graded), by kind of
+                  answer, by figures and by exam; drawn in ways_types.png and ways_exams.png
     rubric.csv    per model, the written answers that lost points, by where on the rubric they lost them
     parts.csv     per part, how the strong models did; the parts that every strong model failed come first
     runs.csv      per model, the parts written out and graded in both runs: failed in both, in one, or in neither
@@ -33,9 +36,28 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.patches import Rectangle
 
-from analysis import SEED, Report, matches, short
+from analysis import (
+    BLUE,
+    EMPTY,
+    LABEL,
+    MISSING,
+    NUMBER,
+    ORANGE,
+    SECONDARY,
+    SEED,
+    SMALL,
+    SURFACE,
+    Report,
+    frame,
+    ink_for,
+    matches,
+    short,
+    style,
+)
 from common import model_folder, read_json, slug
 from graders import draws, kind, percentile, write
 
@@ -357,6 +379,142 @@ def factors_table(a: Answers, rng: np.random.Generator) -> list[dict]:
     return table
 
 
+# --- how the answers fail, by kind of part ------------------------------------------------------------------------
+
+# the kind of answer a part asks for, from its answer type: a drawing, whatever comes with it; multiple choice; an
+# explanation alone; and otherwise a calculation (a derivation, alone or with an explanation)
+KINDS = ("a calculation", "an explanation only", "multiple choice", "a drawing")
+FIGURES = ("no figures", "question figures", "solution figures")
+FIGURE_LABELS = {"no figures": "no figures", "question figures": "figures in the question",
+                 "solution figures": "the solution is a figure"}
+WAYS = ("earned", "lost on a wrong or partial answer", "lost on an empty answer (time limit)",
+        "never received or not graded")
+WAY_COLORS = (BLUE, ORANGE, EMPTY, MISSING)  # the colors of the same four parts in analysis.py's points chart
+BY = (("kind of answer", lambda p: answer_kind(p["answer_type"])), ("figures", lambda p: p["kind"]),
+      ("exam", lambda p: p["exam_id"]))
+
+
+def answer_kind(answer_type: str) -> str:
+    if "drawing" in answer_type:
+        return "a drawing"
+    if "choice" in answer_type:
+        return "multiple choice"
+    return "an explanation only" if answer_type == "explanation" else "a calculation"
+
+
+def ways(a: Answers, answers: list[dict]) -> dict:
+    """The maximum points of the answers, split into the points earned and the points lost on wrong or partial
+    answers, on empty answers and on answers never received or not graded, in %; and the answers by outcome."""
+    points: Counter = Counter()
+    for x in answers:
+        top = a.parts[(x["exam_id"], x["item_id"])]["max"]
+        if x["points"] == "":
+            points[WAYS[3]] += top
+        elif x["outcome"] == "empty":
+            points[WAYS[2]] += top
+        else:
+            points[WAYS[0]] += x["points"]
+            points[WAYS[1]] += top - x["points"]
+    total = sum(points.values())
+    written = [x for x in answers if x["outcome"] in ("full marks", "some points", "no points")]
+    return {"answers": len(answers), "parts": len({(x["exam_id"], x["item_id"]) for x in answers}),
+            **{f"{way}, %": 100 * points[way] / total if total else "" for way in WAYS},
+            "full marks, % of answers": 100 * sum(x["outcome"] == "full marks" for x in answers) / len(answers),
+            "failed though written, % of answers": 100 * sum(x["share"] < FAILED for x in written) / len(answers),
+            "empty, % of answers": 100 * sum(x["outcome"] == "empty" for x in answers) / len(answers)}
+
+
+def ways_table(a: Answers) -> list[dict]:
+    """For the strong models and for the others, how their answers earned and lost their points, by the kind of
+    answer a part asks for, by its figures and by exam."""
+    table = []
+    for group, models in a.groups()[-2:]:
+        given = [x for x in a.rows if x["model"] in models]
+        for by, key in BY:
+            values: dict[str, list[dict]] = defaultdict(list)
+            for x in given:
+                values[key(a.parts[(x["exam_id"], x["item_id"])])].append(x)
+            for value, answers in sorted(values.items()):
+                table.append({"models": group, "by": by, "group": value, **ways(a, answers)})
+    return table
+
+
+def stacked(ax: plt.Axes, y: float, row: dict) -> None:
+    """One bar of the four ways, labelled where a part is wide enough, with the number of answers after it."""
+    left = 0.0
+    for way, color in zip(WAYS, WAY_COLORS):
+        share = row[f"{way}, %"]
+        ax.barh(y, share, left=left, height=0.62, color=color, edgecolor=SURFACE, linewidth=1.5)
+        if share >= 6:
+            ax.text(left + share / 2, y, f"{share:.0f}%", ha="center", va="center", fontsize=NUMBER,
+                    color=ink_for(color))
+        left += share
+    ax.text(101.5, y, f"{row['answers']:,}", va="center", fontsize=SMALL, color=SECONDARY)
+
+
+def legend(fig: plt.Figure, top: float) -> None:
+    fig.legend([Rectangle((0, 0), 1, 1, color=c) for c in WAY_COLORS], WAYS, ncol=4, frameon=False,
+               fontsize=SMALL + 1, loc="upper left", bbox_to_anchor=(0.005, 1 - top / fig.get_figheight()),
+               handlelength=1.2, columnspacing=1.2)
+
+
+def ways_charts(a: Answers, table: list[dict], out: Path) -> None:
+    """Two charts of how the answers earned and lost their points: by kind of part for the strong and the other
+    models side by side, and by exam for the strong models."""
+    style()
+    row = {(r["models"], r["by"], r["group"]): r for r in table}
+    lines = ([("Kind of answer", None)] + [(k, ("kind of answer", k)) for k in KINDS]
+             + [("Figures", None)] + [(FIGURE_LABELS[f], ("figures", f)) for f in FIGURES])
+    members = dict(a.groups()[-2:])
+    fig, axes = plt.subplots(1, 2, figsize=(13, 0.5 * len(lines) + 3.4), sharey=True)
+    for ax, group in zip(axes, (STRONG_GROUP, OTHER_GROUP)):
+        for y, (_, key) in enumerate(lines):
+            if key and (group, *key) in row:
+                stacked(ax, y, row[(group, *key)])
+        ax.set_title(group.capitalize(), fontsize=LABEL + 1, loc="left")
+        ax.set_xlim(0, 108)
+        ax.set_xticks(range(0, 101, 20))
+        ax.set_xlabel("share of the maximum points (number of answers after each bar)")
+        ax.spines["left"].set_visible(False)
+        ax.tick_params(axis="y", length=0)
+    axes[0].set_yticks(range(len(lines)), [label for label, _ in lines])
+    for tick, (_, key) in zip(axes[0].get_yticklabels(), lines):
+        if key is None:
+            tick.set_fontweight("bold")
+    axes[0].set_ylim(len(lines) - 0.5, -0.5)
+    legend(fig, 1.05)
+    solution, none = row[(STRONG_GROUP, "figures", "solution figures")], row[(STRONG_GROUP, "figures", "no figures")]
+    subtitle = (f"The strong models leave {solution[f'{WAYS[2]}, %']:.0f}% of the points of parts whose solution is a "
+                f"figure unanswered at the time limit, against {none[f'{WAYS[2]}, %']:.0f}% on parts without figures;\n"
+                "the other models answer every part and lose their points on wrong answers.")
+    groups = " · ".join(f"{group}: {', '.join(members[group])}" for group in (STRONG_GROUP, OTHER_GROUP))
+    frame(fig, "How the answers earn and lose their points, by kind of part", subtitle,
+          f"{a.report.footer()}\n{groups} · gpt-oss-120b, which reads no images, was given only the parts without "
+          "figures", top=1.85, bottom=1.15, left=0.15)
+    fig.savefig(out / "ways_types.png", dpi=200, bbox_inches="tight")
+    plt.close(fig)
+
+    exams = sorted((r for r in table if r["models"] == STRONG_GROUP and r["by"] == "exam"),
+                   key=lambda r: -r[f"{WAYS[0]}, %"])
+    fig, ax = plt.subplots(figsize=(12, 0.5 * len(exams) + 3.2))
+    for y, r in enumerate(exams):
+        stacked(ax, y, r)
+    ax.set_yticks(range(len(exams)), [a.report.exam_label(r["group"], r["parts"]) for r in exams])
+    ax.set_ylim(len(exams) - 0.5, -0.5)
+    ax.set_xlim(0, 108)
+    ax.set_xticks(range(0, 101, 20))
+    ax.set_xlabel("share of the maximum points (number of answers after each bar)")
+    ax.spines["left"].set_visible(False)
+    ax.tick_params(axis="y", length=0)
+    legend(fig, 1.05)
+    more = sum(r[f"{WAYS[2]}, %"] > r[f"{WAYS[1]}, %"] for r in exams)
+    subtitle = f"On {more} of the {len(exams)} exams the strong models lose more points to empty answers than to wrong ones."
+    frame(fig, "How the strong models earn and lose their points, by exam", subtitle,
+          f"{a.report.footer()}\n{STRONG_GROUP}: {', '.join(a.strong)}", top=1.85, bottom=1.15, left=0.37)
+    fig.savefig(out / "ways_exams.png", dpi=200, bbox_inches="tight")
+    plt.close(fig)
+
+
 # --- the summary --------------------------------------------------------------------------------------------------
 
 
@@ -366,6 +524,11 @@ def number(value, digits: int = 0) -> str:
 
 def summary(a: Answers, tables: dict[str, list[dict]]) -> None:
     print(f"Strong models (at least {STRONG:g}% on the parts without figures): {', '.join(a.strong)}")
+    print("\nHow the answers earn and lose their points, in % of the maximum points: earned | wrong or partial | "
+          "empty | missing (answers)")
+    for row in tables["ways"]:
+        print(f"  {row['models']:13s} {row['by']:14s} {row['group'][:34]:34s} "
+              + " | ".join(f"{row[f'{way}, %']:5.1f}" for way in WAYS) + f"  ({row['answers']})")
     print("\nWhere on the rubric the written answers that lost points lost them (parts with 2+ criteria), %:")
     print(f"{'':22s} {'lost':>5s}  " + "  ".join(f"{p[:14]:>14s}" for p in PROFILES) + "   first middle  last")
     for row in tables["rubric"]:
@@ -415,11 +578,13 @@ def main(argv: list[str] | None = None) -> None:
         out /= model_folder(model, images == "True")
     out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(SEED)
-    tables = {"answers": a.rows, "rubric": rubric_table(a), "parts": parts_table(a), "runs": runs_table(a),
-              "chain": chain_table(a, rng), "factors": factors_table(a, rng)}
+    tables = {"answers": a.rows, "ways": ways_table(a), "rubric": rubric_table(a), "parts": parts_table(a),
+              "runs": runs_table(a), "chain": chain_table(a, rng), "factors": factors_table(a, rng)}
     for name, rows in tables.items():
         if rows:
             write(out / f"{name}.csv", rows)
+    if a.strong and len(a.order) > len(a.strong):  # both panels have models
+        ways_charts(a, tables["ways"], out)
     summary(a, tables)
     print(f"\n{len(a.rows)} answers of {len(a.order)} models -> {out}: "
           + ", ".join(f"{name}.csv" for name, rows in tables.items() if rows))

@@ -24,8 +24,9 @@ for sample in check-50 check-disputed; do
   uv run python runs/2026-11-04_check_sample.py --sample $sample compare --reference leo.json
 done
 uv run python runs/2026-11-04_check_sample.py charts --reference leo.json
+uv run python failures.py $REPORT --grader "DeepSeek V4.1 Flash with figures"
 
-mkdir -p docs/figures/baseline-v2 docs/figures/graders-v2
+mkdir -p docs/figures/baseline-v2 docs/figures/graders-v2 docs/figures/failure-modes
 for name in coverage overall points figures types by_exam; do
   cp $REPORT/analysis/RCP-AIaaS_deepseek-ai_DeepSeek-V4.1-Flash-images/$name.png docs/figures/baseline-v2/
 done
@@ -35,5 +36,8 @@ done
 for name in accuracy bias; do
   cp $V/samples/${name}_vs_leo.png docs/figures/graders-v2/$name.png
 done
+for name in ways_types ways_exams; do
+  cp $REPORT/failures/RCP-AIaaS_deepseek-ai_DeepSeek-V4.1-Flash-images/$name.png docs/figures/failure-modes/
+done
 echo "Figures in docs/figures that differ from the last commit:"
-git status --short docs/figures/baseline-v2 docs/figures/graders-v2
+git status --short docs/figures/baseline-v2 docs/figures/graders-v2 docs/figures/failure-modes

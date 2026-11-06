@@ -11,6 +11,7 @@ Each script here is one experiment as we ran it; the date in its name is about w
 | [`2026-11-04_run2_grades.sh`](2026-11-04_run2_grades.sh) | Grades run 2 of v2 with the chosen grader, DeepSeek V4.1 Flash shown the figures | `results/v2/` (grades) | current |
 | [`2026-11-04_check_sample.py`](2026-11-04_check_sample.py) | The check of the graders: draws 50 random and 25 disputed answers, the reference grades, the comparison and its charts | `results/v2/samples/` | current |
 | [`2026-11-05_ablation.sh`](2026-11-05_ablation.sh) | The figure ablation: DeepSeek V4.1 Flash and Qwen 3.6 35B answer the 164 parts with figures in the question twice without the figures, graded as in v2 | `results/ablation/` | current |
-| [`rebuild_figures.sh`](rebuild_figures.sh) | Rebuilds the v2 report and every chart used in the docs, and copies them into `docs/figures/` | `docs/figures/baseline-v2/`, `graders-v2/` | current |
+| [`2026-11-06_ablation_parts.py`](2026-11-06_ablation_parts.py) | The figure ablation part by part: each of the 164 parts with and without its figures, against the noise between the two runs of v2 | `results/ablation/_reports/…/parts_vs_v2.csv` | current |
+| [`rebuild_figures.sh`](rebuild_figures.sh) | Rebuilds the v2 report and every chart used in the docs, and copies them into `docs/figures/` | `docs/figures/baseline-v2/`, `graders-v2/`, `failure-modes/` | current |
 
 The scripts that started the server requests (`night`, `budget_pilot`, `v2`, `graders`, `run2_grades`, `ablation`) can be run again: each one skips the answers and grades already saved, so a second start continues where the first stopped. Run them with `caffeinate -is zsh runs/<script>` so that the Mac does not sleep.
