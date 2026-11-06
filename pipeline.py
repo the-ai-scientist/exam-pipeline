@@ -87,7 +87,7 @@ def cmd_solve(args: argparse.Namespace) -> None:
     unseen = sum(bool(item["question"]["figures"]) for item in items)
     if unseen and not args.images:
         print(f"{unseen} item(s) have figures that the models will not see; --images sends them")
-    llm = LLM(args.env, args.fake)
+    llm = LLM(args.env, args.fake, args.timeout)
     llm.require_models(args.models)
     llm.progress = args.parallel == 1  # one progress line per request would overwrite the others
     llm.rate = RateLimit(args.rate) if args.rate else None
@@ -190,7 +190,7 @@ def grade_one(llm: LLM, args: argparse.Namespace, item: exam_items.ExamItem, ans
 def cmd_grade(args: argparse.Namespace) -> None:
     results = open_results(args.results)
     items = exams.selected_items(args)
-    llm = LLM(args.env, args.fake)
+    llm = LLM(args.env, args.fake, args.timeout)
     llm.require_grader(args.model)
     llm.require_models([args.model])
     llm.progress = args.parallel == 1
@@ -343,6 +343,9 @@ def main(argv: list[str] | None = None) -> None:
                         help="file with API_BASE_URL and SWISSAI_RESEARCH_API_KEY (default: %(default)s)")
     parser.add_argument("--results", default=str(DEFAULT_RESULTS),
                         help="folder for the answers, grades and reports of every exam (default: %(default)s)")
+    parser.add_argument("--timeout", type=float,
+                        help="seconds of silence after which a request is given up and counts as failed (default: "
+                             "API_TIMEOUT_SECONDS of the --env file, or 600)")
     parser.add_argument("--fake", action="store_true",
                         help="use canned synthetic replies instead of real models, for testing")
     sub = parser.add_subparsers(dest="command", required=True)

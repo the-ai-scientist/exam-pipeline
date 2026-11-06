@@ -49,7 +49,7 @@ class ReplyInfo(TypedDict):
 
 
 class LLM:
-    def __init__(self, env_path: str | Path = DEFAULT_ENV, fake: bool = False) -> None:
+    def __init__(self, env_path: str | Path = DEFAULT_ENV, fake: bool = False, timeout: float | None = None) -> None:
         self.fake = fake
         self.local = False  # True for a server on localhost, such as Ollama on this Mac
         self.progress = True  # the progress line of each request; off when several requests run at the same time
@@ -72,7 +72,8 @@ class LLM:
             if not self.local:
                 raise SystemExit(f"{KEY_VAR} missing in {env_path}.")
             key = "local"  # a local server such as Ollama ignores the key, but the client needs a string
-        timeout = float(env.get("API_TIMEOUT_SECONDS") or 600)  # local models may need much longer
+        # seconds of silence before a request is given up; local models may need much longer
+        timeout = timeout or float(env.get("API_TIMEOUT_SECONDS") or 600)
         # No retries inside the openai library: they would bypass the rate limit (self.rate), and on a server that
         # counts refused requests too, retries sent faster than its limit keep every request refused.
         self.client = OpenAI(base_url=base_url, api_key=key, timeout=timeout, max_retries=0)
