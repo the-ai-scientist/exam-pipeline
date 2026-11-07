@@ -34,7 +34,7 @@ The second chart shows the same split for the strong models, exam by exam. In Ph
 
 These two views overlap, since the calculations, drawings and figures are mostly in the structural and geotechnical exams. To separate the kind of part from the exam, we fitted a regression that compares parts within the same exam. Within an exam, figures in the question do not clearly make the strong models' written answers worse (−6 points, with a 95% interval from −13 to +1), but they make an empty answer more likely (+4 points, from +1 to +8). Later parts of a problem and parts with more points also run out of time more often. This is probably because long parts based on a figure take the reasoning models longer, so that they reach the time limit, which itself depends on the server ([benchmark page](benchmark-v2.md#the-time-limit-depends-on-the-server)).
 
-Only three parts were failed by every strong model that wrote an answer: Stahlbeton Beispiel-Prüfung 5 3.b, Wasserbau HS 2024 1.2 and Verkehrsplanung FS 2020 5.d. Since the problems are still unreviewed drafts, these three parts should be checked in the database before they are counted as failures of the models.
+Only three parts were failed by every strong model that wrote an answer: Stahlbeton Beispiel-Prüfung 5 3.b, Wasserbau HS 2024 1.2 and Verkehrsplanung FS 2020 5.d. This could suggest a problem with the data, and these questions should be checked more thoroughly.
 
 ## Do the models use the figures?
 
