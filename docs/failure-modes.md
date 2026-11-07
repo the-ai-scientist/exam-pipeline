@@ -53,9 +53,8 @@ Without the figures, the written answers of both models score 15 to 20 points lo
 
 - **Run to run.** 72% of the strong models' failed answers are on parts they also failed in the other run. The failure rate of a single run is therefore reliable, but whether one particular part counts as failed can change from one run to the next.
 - **The grader.** The [check of the graders](graders-v2.md#check-against-reference-grades) found that DeepSeek, shown the figures, gives about 3% of the part fewer points than the reference grades on answers drawn at random, and that on the answers the graders disagreed on most, it often did not credit a result carried forward or a correct method that differs from the official one. Some of the wrong answers above are therefore partly due to the grader.
-- **The time limit.** The empty answers measure the models together with the time limit and the server. With a longer limit, Kimi and GLM would answer more parts, and some of their empty answers would become wrong ones. Running the empty parts again with a longer limit would show how much of this comes from the models' speed and how much from parts they cannot solve.
+- **The time limit.** The empty answers measure the models together with the time limit and the server. We cannot raise the limit, since the servers end every request after a fixed time (ten minutes at CSCS), but we could try to work around it in the harness, for example by letting a second request continue from where the first one was cut off, or by sending the figures at a lower resolution so that the models need less time to read them.
 - **Two models in the experiment.** The figure experiment used two of the strong models, and the others may depend on the figures more or less.
-- **Unreviewed drafts.** The problems of the database are not reviewed yet, and some parts need a value from an earlier part that their own text does not give ([graders-v2.md](graders-v2.md#limits-and-possible-improvements)).
 
 ## How to reproduce
 
