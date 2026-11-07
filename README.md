@@ -16,6 +16,7 @@ In baseline v2, eight open models answered the 278 parts of eleven D-BAUG exams 
 
 - [Baseline v2](docs/benchmark-v2.md): the scores of eight models on eleven exams, two runs, and where the models lost their points.
 - [Choosing the grader](docs/graders-v2.md): six graders compared on the same answers and checked against reference grades on 75 answers.
+- [Failure modes](docs/failure-modes.md): which kinds of questions the models fail, whether they run out of time or answer wrongly, and whether they use the figures.
 - [How the project developed](docs/history.md): what we tried before, from a pilot on one exam to the first baseline, and why we changed course.
 
 ## How it works
@@ -31,7 +32,7 @@ answers/
 grades/
    │ report   points per grader, model and run, as CSV
    ▼
-_reports/ ── analysis.py: charts of the models ── graders.py: comparison of the graders
+_reports/ ── analysis.py: charts of the models ── graders.py: comparison of the graders ── failures.py: where the models fail
 ```
 
 Each part of an exam is sent on its own, with the exam's instructions and the problem's introduction. A model under test never sees the solution, the rubric or the grading notes; a test checks this. The grader replies with a score for every criterion, chosen from the scores the criterion allows, and the pipeline checks each reply before accepting it. Every answer and grade is a file of its own that records a fingerprint of what the model saw, so a run can be stopped and continued, and a later correction in the database shows which results it affects. [docs/pipeline.md](docs/pipeline.md) describes each command.
@@ -78,6 +79,7 @@ exam_items.py        the shape of items, answers and grades, and the check of th
 llm.py               the connection to the server, its rate limit, and fake models for the tests
 analysis.py          charts and bootstrap statistics of a report
 graders.py           agreement, bias and costs of several graders on the same answers
+failures.py          where the models fail: kinds of part, empty and wrong answers, runs, rubric steps
 tools.py             helper commands: models, vision, view
 common.py, images.py shared helpers: files, names, images
 runs/                the scripts of each benchmark run, and rebuild_figures.sh

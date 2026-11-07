@@ -18,6 +18,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+import numpy as np
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
@@ -25,6 +27,7 @@ import analysis  # noqa: E402
 import common  # noqa: E402
 import exam_items  # noqa: E402
 import exams  # noqa: E402
+import failures  # noqa: E402
 import graders  # noqa: E402
 import images  # noqa: E402
 import llm  # noqa: E402
@@ -367,6 +370,9 @@ class EnvFile(unittest.TestCase):
         client = llm.LLM(ROOT / "ollama.env").client
         self.assertEqual(client.base_url.host, "localhost")
         self.assertEqual(client.timeout, 1800)
+
+    def test_timeout_option_replaces_the_env_value(self):
+        self.assertEqual(llm.LLM(ROOT / "ollama.env", timeout=660).client.timeout, 660)
 
 
 class Streaming(unittest.TestCase):
@@ -1169,3 +1175,85 @@ class GraderPanel(PipelineTest):
         self.assertEqual((o["not graded"], o["missing"]), (1, 0))
         self.assertEqual(o["max"], top - failed_max)  # left out of the maximum, not counted as 0
         self.assertEqual(r.missing_label, "never received")
+
+
+class FailureModes(unittest.TestCase):
+    """failures.py: where on the rubric an answer lost points, and the regression on the features of a part."""
+
+    def test_where_on_the_rubric(self):
+        cases = [([1, 1, 1], ""), ([0], ""), ([0, 0, 0], "nothing right"), ([1, 1, 0.5], "only the last step lost"),
+                 ([1, 0, 1], "one earlier step lost"), ([0, 1, 1], "one earlier step lost"),
+                 ([0, 0.5, 1], "the first step and more lost"), ([1, 0, 0], "lost from a later step on"),
+                 ([1, 0.5, 0, 0], "lost from a later step on"), ([1, 0, 1, 0], "steps lost here and there")]
+        for shares, expected in cases:
+            self.assertEqual(failures.profile(shares), expected, shares)
+        self.assertEqual({failures.profile(s) for s, _ in cases} - {""}, set(failures.PROFILES))
+
+    def test_kinds_of_answer(self):
+        cases = {"derivation": "a calculation", "derivation+explanation": "a calculation",
+                 "explanation": "an explanation only", "choice": "multiple choice", "drawing": "a drawing",
+                 "derivation+drawing+explanation": "a drawing"}
+        for answer_type, kind in cases.items():
+            self.assertEqual(failures.answer_kind(answer_type), kind, answer_type)
+
+    def test_ways_split_every_point(self):
+        a = SimpleNamespace(parts={("e", "1"): {"max": 4.0}, ("e", "2"): {"max": 2.0}})
+        answers = [{"exam_id": "e", "item_id": "1", "outcome": "some points", "points": 1.0, "share": 0.25},
+                   {"exam_id": "e", "item_id": "1", "outcome": "empty", "points": 0.0, "share": 0.0},
+                   {"exam_id": "e", "item_id": "2", "outcome": "full marks", "points": 2.0, "share": 1.0},
+                   {"exam_id": "e", "item_id": "2", "outcome": "not graded", "points": "", "share": ""}]
+        row = failures.ways(a, answers)
+        shares = [row[f"{way}, %"] for way in failures.WAYS]  # of 12 points: 3 earned, 3 wrong, 4 empty, 2 missing
+        for share, expected in zip(shares, (25.0, 25.0, 100 / 3, 100 / 6)):
+            self.assertAlmostEqual(share, expected)
+        self.assertEqual((row["answers"], row["parts"]), (4, 2))
+        self.assertEqual((row["full marks, % of answers"], row["failed though written, % of answers"],
+                          row["empty, % of answers"]), (25.0, 25.0, 25.0))
+
+    def test_regression_finds_the_effects(self):
+        # without noise, every draw of the problems gives the same coefficients, so the interval is the point itself
+        rng = np.random.default_rng(0)
+        a, b = rng.integers(0, 2, 200).astype(float), rng.normal(size=200)
+        y = 0.8 - 0.3 * a + 0.1 * b
+        clusters = [n // 4 for n in range(200)]
+        rows = [{} for _ in range(200)]
+        found = failures.regression(rows, [("a", a), ("b", b)], y, clusters, np.random.default_rng(1))
+        for (name, coef, low, high), expected in zip(found, (-0.3, 0.1)):
+            self.assertAlmostEqual(coef, expected, places=9, msg=name)
+            self.assertAlmostEqual(low, expected, places=9, msg=name)
+            self.assertAlmostEqual(high, expected, places=9, msg=name)
+
+    def test_bootstrap_interval_covers_the_effect(self):
+        # with noise shared within each cluster, the draws over clusters give an interval around the true effect
+        rng = np.random.default_rng(2)
+        clusters = [n // 4 for n in range(400)]
+        a = rng.integers(0, 2, 400).astype(float)
+        y = 0.5 - 0.2 * a + np.repeat(rng.normal(scale=0.1, size=100), 4) + rng.normal(scale=0.1, size=400)
+        [(_, coef, low, high)] = failures.regression([{}] * 400, [("a", a)], y, clusters, np.random.default_rng(3))
+        self.assertLess(low, -0.2)
+        self.assertGreater(high, -0.2)
+        self.assertTrue(low < coef < high)
+        self.assertLess(high - low, 0.2)
+
+
+class FailuresReport(PipelineTest):
+    """failures.py on a report of the invented exam: every table, and both charts."""
+
+    def test_every_table_and_both_charts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results = Path(tmp) / "results"
+            self.run_pipeline(results, "solve", str(SYNTHETIC), "--models", "fake/a,fake/b", "--runs", "2")
+            self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", "fake/grader")
+            self.run_pipeline(results, "report", str(SYNTHETIC))
+            report = results / "_reports" / EXAM_ID
+            with mock.patch.object(failures, "STRONG", 0.0), redirect_stdout(StringIO()):
+                failures.main([str(report)])
+                a = failures.Answers(report, None)
+            out = report / "failures"
+            tables = {path.stem for path in out.glob("*.csv")}
+            # the fake models give the same answers, so the charts' strong and other groups are made by hand
+            a.strong = a.order[:1]
+            failures.ways_charts(a, failures.ways_table(a), out)
+            charts = {path.name for path in out.glob("*.png")}
+        self.assertLessEqual({"answers", "ways", "rubric", "parts", "runs", "chain"}, tables)
+        self.assertEqual(charts, {"ways_types.png", "ways_exams.png"})
