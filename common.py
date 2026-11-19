@@ -14,6 +14,9 @@ from typing import Any
 
 DEFAULT_RESULTS = Path(__file__).resolve().parent / "results"  # answers, grades and reports; ignored by git
 IMAGES_SUFFIX = "-images"  # ends the folder of a model that was sent the figures (--images)
+BARE_HARNESS = "bare"  # the harness of baseline v2: one request with the v2 prompts (harnesses.py)
+HARNESS_SEPARATOR = "~"  # between a model's name and its harness in a folder name; slug() never writes it
+ANSWER_FIGURES = ".figures"  # <item>.figures/ next to <item>.json holds the figures an answer hands in
 
 
 def open_results(path: str | Path) -> Path:
@@ -70,6 +73,17 @@ def text_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def answer_hash(text: str, figures: list[Path]) -> str:
+    """The fingerprint of an answer that a grade records: of its text, and of the bytes of its figures when it hands
+    any in, so that a changed figure makes the grade stale too. Without figures it is text_hash, as before."""
+    if not figures:
+        return text_hash(text)
+    digest = hashlib.sha256(text.encode("utf-8"))
+    for figure in figures:
+        digest.update(hashlib.sha256(figure.read_bytes()).digest())
+    return digest.hexdigest()
+
+
 def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -78,10 +92,12 @@ def slug(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", name)
 
 
-def model_folder(model: str, images: bool) -> str:
-    """The folder of a model's answers or grades: its name, ending in -images when it was sent the figures, so that
-    runs with and without them stay apart."""
-    return slug(model) + (IMAGES_SUFFIX if images else "")
+def model_folder(model: str, images: bool, harness: str = BARE_HARNESS) -> str:
+    """The folder of a model's answers or grades: its name, followed by ~<harness> when it answered through a harness
+    other than the bare one, and ending in -images when it was sent the figures, so that runs with and without them,
+    and with each harness, stay apart. The bare harness adds nothing, so v2's folders keep their names."""
+    through = "" if harness == BARE_HARNESS else HARNESS_SEPARATOR + harness
+    return slug(model) + through + (IMAGES_SUFFIX if images else "")
 
 
 def model_list(text: str) -> list[str]:

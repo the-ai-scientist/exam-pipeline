@@ -2,7 +2,7 @@
 # Baseline v2 of November 2026: the eight models of v1 answer every part of the question database again, twice, with
 # a limit of 48,000 tokens or 590 seconds per answer (290 for Gemma 4 and Apertus), whichever comes first, instead of
 # 16,000 tokens. An answer cut off at either limit is kept and graded on what it wrote. The budget pilot of 1 November
-# (docs/history.md) showed that at 16,000 tokens the reasoning models had stopped before writing. At 32,000,
+# (docs/history/history.md) showed that at 16,000 tokens the reasoning models had stopped before writing. At 32,000,
 # DeepSeek still left one of its 15 pilot parts empty and Qwen 3.6's longest answer came within 500 tokens of the
 # limit; at 48,000 both answered all. The answers record their tokens, so their scores at 32,000 or 16,000 can be
 # worked out from this run as well.

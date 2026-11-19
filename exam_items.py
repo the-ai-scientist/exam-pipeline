@@ -151,6 +151,16 @@ class AnswerFile(TypedDict):
     usage: dict  # token counts as the server reports them
     answer: str  # the reply without its <think> block, which is what the grader sees
     raw_reply: str
+    # The fields below are missing in answers given before the harnesses (baseline v2), which were the bare harness.
+    harness: NotRequired[str]  # the harness that gave the answer, see harnesses.py
+    harness_version: NotRequired[str]
+    figures: NotRequired[list[str]]  # the figures the answer hands in, relative to this file's folder
+    submitted_by: NotRequired[str]  # the agent that wrote the answer, such as "answer", "corrector" or "judge"
+    requests: NotRequired[int]  # requests the harness sent for this answer
+    agents: NotRequired[dict[str, dict]]  # per agent: its requests, tokens and seconds
+    trace: NotRequired[list[dict]]  # every request: agent, messages (without the images), reply, reasoning, finish,
+    # usage, seconds
+    code_runs: NotRequired[list[dict]]  # every run of code in the sandbox: agent, code, output, error, files, seconds
 
 
 class GradeFile(TypedDict):
@@ -159,6 +169,7 @@ class GradeFile(TypedDict):
     item_id: str
     solver_model: str
     solver_images: bool  # whether the answer was given with the question's figures
+    solver_harness: NotRequired[str]  # the harness that gave the answer; missing before the harnesses, which was bare
     run: int
     grader_model: str
     grader_images: bool  # whether grade --images sent the question's and the solution's figures

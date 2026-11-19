@@ -3,7 +3,7 @@
 # without any request to a model. The charts of the models use DeepSeek V4.1 Flash shown the figures, the chosen
 # grader, over both runs; the charts of the graders compare them on run 1, the only run they all graded, and against
 # the checked reference grades (leo.json) of both samples; the failure-modes charts use the chosen grader as well.
-# The charts are then copied into docs/figures/.
+# The charts are then copied into docs/results/figures/.
 set -eu
 cd "${0:A:h}/.."  # the repository, wherever it is
 V=results/v2
@@ -27,18 +27,18 @@ done
 uv run python runs/2026-11-04_check_sample.py charts --reference leo.json
 uv run python failures.py $REPORT --grader "DeepSeek V4.1 Flash with figures"
 
-mkdir -p docs/figures/baseline-v2 docs/figures/graders-v2 docs/figures/failure-modes
+mkdir -p docs/results/figures/baseline-v2 docs/results/figures/graders-v2 docs/results/figures/failure-modes
 for name in coverage overall points figures types by_exam; do
-  cp $REPORT/analysis/RCP-AIaaS_deepseek-ai_DeepSeek-V4.1-Flash-images/$name.png docs/figures/baseline-v2/
+  cp $REPORT/analysis/RCP-AIaaS_deepseek-ai_DeepSeek-V4.1-Flash-images/$name.png docs/results/figures/baseline-v2/
 done
 for name in ranking consensus family images; do
-  cp $REPORT/graders/$name.png docs/figures/graders-v2/
+  cp $REPORT/graders/$name.png docs/results/figures/graders-v2/
 done
 for name in accuracy bias; do
-  cp $V/samples/${name}_vs_leo.png docs/figures/graders-v2/$name.png
+  cp $V/samples/${name}_vs_leo.png docs/results/figures/graders-v2/$name.png
 done
 for name in ways_types ways_exams; do
-  cp $REPORT/failures/RCP-AIaaS_deepseek-ai_DeepSeek-V4.1-Flash-images/$name.png docs/figures/failure-modes/
+  cp $REPORT/failures/RCP-AIaaS_deepseek-ai_DeepSeek-V4.1-Flash-images/$name.png docs/results/figures/failure-modes/
 done
-echo "Figures in docs/figures that differ from the last commit:"
-git status --short docs/figures/baseline-v2 docs/figures/graders-v2 docs/figures/failure-modes
+echo "Figures in docs/results/figures that differ from the last commit:"
+git status --short docs/results/figures/baseline-v2 docs/results/figures/graders-v2 docs/results/figures/failure-modes

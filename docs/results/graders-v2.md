@@ -20,7 +20,7 @@ Every grader gives a score per rubric criterion, chosen from the scores the crit
 | GLM-5.3 (sample of 55 parts) | 401 of 411 | 10 | 20 |
 | Nemotron 3 Super | 1,346 of 1,753 | 407 | 4 |
 
-An answer is not graded when every request for it failed, mostly because the grader ran into the server's time limit or its own token limit. GLM-5.3 is slow on long answers (a tenth of its grades took nearly three minutes), so it graded only a random sample of 55 parts, and Nemotron's requests failed with server errors on two days, so it did not finish. We call the other seven passes complete (at least 90% graded) and compare them on the written answers that every complete grader of the same kind graded, in % of the part, the share of the part's maximum points. The intervals come from the bootstrap over problems described in [pipeline.md](pipeline.md#charts-of-the-models-analysispy).
+An answer is not graded when every request for it failed, mostly because the grader ran into the server's time limit or its own token limit. GLM-5.3 is slow on long answers (a tenth of its grades took nearly three minutes), so it graded only a random sample of 55 parts, and Nemotron's requests failed with server errors on two days, so it did not finish. We call the other seven passes complete (at least 90% graded) and compare them on the written answers that every complete grader of the same kind graded, in % of the part, the share of the part's maximum points. The intervals come from the bootstrap over problems described in [pipeline.md](../system/pipeline.md#charts-of-the-models-analysispy).
 
 ## How much the graders agree
 
@@ -83,4 +83,4 @@ On the disputed answers DeepSeek with figures is further from the reference than
 
 ## How to reproduce
 
-The grading passes are in [`runs/2026-11-02_graders.sh`](../runs/2026-11-02_graders.sh), the grading of run 2 in [`runs/2026-11-04_run2_grades.sh`](../runs/2026-11-04_run2_grades.sh), and the check in [`runs/2026-11-04_check_sample.py`](../runs/2026-11-04_check_sample.py). The reference grades stay in `results/v2/samples/`, with the other results. [`runs/rebuild_figures.sh`](../runs/rebuild_figures.sh) recomputes every number and chart on this page from the saved grades.
+The grading passes are in [`runs/2026-11-02_graders.sh`](../../runs/2026-11-02_graders.sh), the grading of run 2 in [`runs/2026-11-04_run2_grades.sh`](../../runs/2026-11-04_run2_grades.sh), and the check in [`runs/2026-11-04_check_sample.py`](../../runs/2026-11-04_check_sample.py). The reference grades stay in `results/v2/samples/`, with the other results. [`runs/rebuild_figures.sh`](../../runs/rebuild_figures.sh) recomputes every number and chart on this page from the saved grades.
