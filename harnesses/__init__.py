@@ -25,7 +25,15 @@ from pathlib import Path
 
 from exam_items import Question
 from harnesses.bare import Bare
-from harnesses.base import IMAGE_PLACEHOLDER, Answer, BudgetSpent, Modifier, Request, Session, Strategy
+from harnesses.base import (
+    IMAGE_PLACEHOLDER,
+    Answer,
+    BudgetSpent,
+    Modifier,
+    Request,
+    Session,
+    Strategy,
+)
 from harnesses.concise import Concise
 from harnesses.correct import Correct
 from harnesses.judge import Judge
@@ -76,4 +84,4 @@ def harness(strategy: str, modifiers: list[str], sandbox: str | None = None, ima
 
 
 __all__ = ["BACKENDS", "IMAGE_PLACEHOLDER", "MODIFIERS", "SANDBOX", "STRATEGIES", "Answer", "Bare", "BudgetSpent",
-           "Concise", "Correct", "Harness", "Judge", "Modifier", "Request", "Session", "Strategy", "harness"]
+           "Concise", "Correct", "Harness", "Judge", "Modifier", "Request", "Sandbox", "Session", "Strategy", "harness"]

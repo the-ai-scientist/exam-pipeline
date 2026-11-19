@@ -66,7 +66,7 @@ def respond(session: Session, agent: str, messages: list[Message]) -> Answer:
             parts.append(f"Output:\n```\n{output}```" if output else "No output.")
             if run["error"]:
                 parts.append(f"Error:\n```\n{run['error']}```")
-            shown = [name for name in run["files"] if (path := sandbox.path(name))][:MAX_IMAGES]
+            shown = [name for name in run["files"] if sandbox.path(name)][:MAX_IMAGES]
             if shown:
                 parts.append(f"Images saved: {', '.join(shown)}, shown above in this order.")
                 urls += [images.file_url(sandbox.path(name)) for name in shown]  # type: ignore[arg-type]

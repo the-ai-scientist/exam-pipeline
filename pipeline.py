@@ -110,7 +110,8 @@ def check_sandbox(harness: harnesses.Harness) -> None:
     """Stop before any request when the sandbox cannot start: Docker without the image, or a missing Apptainer file.
     The local backend is not isolated, so it is named on every start."""
     if harness.sandbox == "docker":
-        found = subprocess.run(["docker", "image", "inspect", harness.image], capture_output=True).returncode == 0
+        found = subprocess.run(["docker", "image", "inspect", harness.image], capture_output=True,
+                               check=False).returncode == 0
         if not found:
             sys.exit(f"The sandbox image {harness.image} is missing, or Docker is not running; build it with\n"
                      f"    docker build -t {harness.image} harnesses/sandbox")

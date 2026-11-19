@@ -44,13 +44,29 @@ def show_figure(name: str, grid: int = 50):
 
     image = plt.imread(WORK / "figures" / name)
     height, width = image.shape[:2]
-    fig, ax = plt.subplots(figsize=(width / 100, height / 100), dpi=100)
+    _, ax = plt.subplots(figsize=(width / 100, height / 100), dpi=100)
     ax.imshow(image, extent=(0, width, height, 0))
     ax.set_xticks(range(0, width + 1, grid))
     ax.set_yticks(range(0, height + 1, grid))
     ax.tick_params(labelsize=6)
     ax.grid(True, color="red", alpha=0.3, linewidth=0.5)
     return ax
+
+
+def _mark_saved_figures() -> None:
+    """Make Figure.savefig mark its figure, so that a figure the code saved itself is not saved a second time."""
+    try:
+        from matplotlib.figure import Figure
+    except ImportError:  # a sandbox without matplotlib still runs code
+        return
+
+    savefig = Figure.savefig
+
+    def marking(self, *args, **kwargs):
+        self._saved_by_code = True
+        return savefig(self, *args, **kwargs)
+
+    Figure.savefig = marking
 
 
 def _save_open_figures(counter: list[int]) -> None:
@@ -60,7 +76,7 @@ def _save_open_figures(counter: list[int]) -> None:
 
     for number in plt.get_fignums():
         figure = plt.figure(number)
-        if figure.axes:
+        if figure.axes and not getattr(figure, "_saved_by_code", False):
             counter[0] += 1
             while (WORK / f"plot_{counter[0]}.png").exists():
                 counter[0] += 1
@@ -73,6 +89,7 @@ def main() -> None:
     counter = [0]
     reply = sys.stdout  # the protocol's channel; the code's own output goes to a buffer
     signal.signal(signal.SIGALRM, _alarm)
+    _mark_saved_figures()
     for line in sys.stdin:
         request = json.loads(line)
         before = _pngs()
@@ -80,7 +97,7 @@ def main() -> None:
         signal.alarm(max(1, int(request.get("timeout", 60))))
         try:
             with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
-                exec(compile(request["code"], "<code>", "exec"), namespace)
+                exec(compile(request["code"], "<code>", "exec"), namespace)  # noqa: S102  running it is the point
                 _save_open_figures(counter)
         except RunTimeout:
             error = f"the code was stopped after {request.get('timeout', 60)} seconds"
