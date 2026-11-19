@@ -10,4 +10,6 @@ One request per part, exactly as in baseline v2:
 
 Without modifiers, it sends the same request as v2, and a test checks this, so its answers can be compared with v2's. It is the reference that every other harness is measured against, on the same parts, models and runs.
 
-**Limits:** the model sees each part on its own, without its own answers to the earlier parts of the problem, and it can only answer in text, so a drawing has to be described in words. An answer cut off during the reasoning is empty.
+With the [sandbox](../tools/sandbox.md), the one agent can also run code and hand in figures.
+
+**Limits:** the model sees each part on its own, without its own answers to the earlier parts of the problem, and without the sandbox it can only answer in text, so a drawing has to be described in words. An answer cut off during the reasoning is empty.

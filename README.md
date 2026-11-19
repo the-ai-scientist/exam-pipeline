@@ -72,7 +72,7 @@ The project's rules keep solutions and rubrics away from closed-model APIs, and 
 
 ```text
 pipeline.py          the commands solve, grade and report
-harnesses/           how a model answers a part: strategies (bare, …) and modifiers (concise, …), one file each
+harnesses/           how a model answers a part: strategies (bare, correct, judge), the sandbox, modifiers (concise)
 exams.py             reads the exams of the database: checks, items, filters
 prompts.py           the instructions for the models under test and the grader
 exam_items.py        the shape of items, answers and grades, and the check of the grader's replies

@@ -13,11 +13,11 @@ flowchart TD
     subgraph H["solve, through a harness (harnesses/)"]
         direction LR
         S["strategy<br/>bare | correct | judge"]
-        T["tools<br/>sandbox (planned)"]
+        T["tools<br/>sandbox"]
         M["modifiers<br/>concise"]
-        SE["Session<br/>budget of the whole answer, trace"]
+        SE["Session<br/>budget of each agent, trace, sandbox"]
     end
-    H --> A["<b>answers/{model}[~{harness}][-images]/run{k}/{part}.json</b><br/>answer, finish reason, tokens, time,<br/>trace of every request with the reasoning"]
+    H --> A["<b>answers/{model}[~{harness}][-images]/run{k}/{part}.json</b><br/>answer and its figures, finish reason, tokens, time,<br/>trace of every request with the reasoning, code runs"]
     A --> GR["grade: the grader scores each answer per rubric criterion<br/>JSON schema, each reply checked, up to three attempts"]
     G --> GR
     GR --> GF["<b>grades/{grader}[-images]/{model}[~{harness}][-images]/run{k}/{part}.json</b>"]
@@ -45,7 +45,7 @@ A model under test never receives the solution, the rubric or the grading notes,
 - **Servers:** the Swiss AI server, with models run by CSCS (`CSCS-Inference/`) and by EPFL's RCP (`RCP-AIaaS/`). Only these may receive solutions, so only these may grade.
 - **Models for the harness work:** DeepSeek V4.1 Flash and Qwen 3.6 35B (China, RCP), Gemma 4 31B (USA, CSCS) and Apertus v1.5 70B (Switzerland, CSCS). All four read images.
 - **Grader:** DeepSeek V4.1 Flash shown the figures of the question and the solution, chosen after comparing six graders; it gives about 3% of a part fewer points than reference grades on random answers ([graders](results/graders-v2.md)).
-- **Limits of an answer:** 48,000 tokens, reasoning included, or 590 seconds (290 for Gemma and Apertus), for all its requests together. CSCS ends a request after ten minutes (five for Gemma and Apertus 70B) and keeps nothing, so the pipeline cuts off just before and keeps what was written.
+- **Limits of an answer:** 48,000 tokens, reasoning included, or 590 seconds (290 for Gemma and Apertus), for all the requests of each agent together; a strategy of several agents gives each of them that budget. CSCS ends a request after ten minutes (five for Gemma and Apertus 70B) and keeps nothing, so the pipeline cuts off just before and keeps what was written.
 - **Rate:** 15 requests per minute per key, over all models; the run scripts use 13. Baseline v2 took about 9 hours of answers and 4 hours of grading per run; a harness with several requests per answer takes proportionally longer.
 
 ## Where the results stand
@@ -64,16 +64,15 @@ What v2 can and cannot say:
 - **Data:** every problem is an unreviewed draft; 11 parts score at most 15% for every strong model and need checking; 2 parts need a value from an earlier part that their text does not give.
 - **Measurement:** the time limit makes the score depend on the server; the time limit is checked only when text arrives, so 7 answers ran 30 to 290 seconds over; answers cut off have no token count; there is no held-out set of exams yet for tuning harnesses.
 - **Code** (from a review, not yet fixed): the analysis scripts count run 2 against graders that graded only run 1; `failures.py` and `analysis.py` count an ungraded answer differently; answers of one model with and without figures would be merged; an unclosed `<think>` block would reach the grader; a network error after the time limit loses the text; `--timeout 0` makes every request time out; the rate-limit pause does not stop requests already waiting.
-- **Fixed with the harnesses:** the reasoning is kept, a report no longer mixes harnesses and warns about mixed prompt versions, and the budget holds for the whole answer.
+- **Fixed with the harnesses:** the reasoning is kept, a report no longer mixes harnesses and warns about mixed prompt versions, and a budget holds for all the requests of an agent.
 
 ## The harness plan
 
-| | Strategy | Tools | Modifiers |
-|---|---|---|---|
-| Built | `bare` | – | `concise` |
-| Planned | `correct` (proposal and corrector), `judge` (2–3 answers, a judge picks and corrects) | `sandbox` (calculation and plots, shared by all agents of an answer) | – |
+| Strategy | Tools | Modifiers |
+|---|---|---|
+| `bare` (one agent), `correct` (proposal and corrector), `judge` (three answers, a judge picks and corrects) | `sandbox` (calculation and plots, shared by all agents of an answer) | `concise` |
 
-Each harness is one strategy, with or without the sandbox, and with or without each modifier: 12 combinations with the parts above. Each is compared with the bare strategy alone on the same parts and models, at the same time. Later, Meta-Harness ([arXiv 2603.28052](https://arxiv.org/abs/2603.28052)) could search over these combinations; its proposer reads the full traces, which contain exam content, so the project's rule that solutions and rubrics never reach closed-model APIs decides what it may see.
+Each harness is one strategy, with or without the sandbox, and with or without each modifier: 12 combinations. Each is compared with the bare strategy alone on the same parts and models, at the same time. Later, Meta-Harness ([arXiv 2603.28052](https://arxiv.org/abs/2603.28052)) could search over these combinations; its proposer reads the full traces, which contain exam content, so the project's rule that solutions and rubrics never reach closed-model APIs decides what it may see.
 
 ## Rules on data
 

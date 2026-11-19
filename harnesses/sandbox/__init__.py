@@ -26,7 +26,7 @@ import time
 from pathlib import Path
 from typing import TypedDict
 
-SANDBOX_VERSION = "1"  # of the runner and the image together; recorded in every answer that used the sandbox
+SANDBOX_VERSION = "2"  # of the runner, the image and the loop in agent.py; recorded in every answer that used it
 DEFAULT_IMAGE = "exam-sandbox:1"
 BACKENDS = ("docker", "apptainer", "local")
 RUNNER = Path(__file__).resolve().parent / "runner.py"
@@ -50,6 +50,7 @@ class Sandbox:
         if backend not in BACKENDS:
             raise ValueError(f"unknown sandbox backend {backend!r}; one of {', '.join(BACKENDS)}")
         self.backend, self.image, self.timeout = backend, image, timeout
+        self.figures = [figure.name for figure in figures]  # the question's figures, in figures/
         self.folder = Path(tempfile.mkdtemp(prefix="exam-sandbox-"))
         self.work = self.folder / "work"
         (self.work / "figures").mkdir(parents=True)

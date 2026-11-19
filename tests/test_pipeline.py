@@ -513,6 +513,22 @@ class Streaming(unittest.TestCase):
         self.assertEqual((text, info["finish_reason"]), ("", "time"))
         self.assertEqual((info["reasoning"], info["reasoning_chars"]), ("first second", len("first second")))
 
+    def test_a_native_tool_call_becomes_a_python_block(self):
+        def call(index, name=None, arguments=None):
+            return SimpleNamespace(index=index, function=SimpleNamespace(name=name, arguments=arguments))
+
+        def chunk(calls, finish=None):
+            delta = SimpleNamespace(content=None, model_extra={}, tool_calls=calls)
+            return SimpleNamespace(choices=[SimpleNamespace(delta=delta, finish_reason=finish)], usage=None)
+
+        client, _ = self.client([self.chunk(reasoning="Let's examine the figure."),
+                                 chunk([call(0, "python", '{"code": "print(')]),
+                                 chunk([call(0, None, '6 * 7)"}')], finish="tool_calls")])
+        text, info = client.chat("some-model", [], "solve")
+        self.assertEqual(text, "\n\n```python\nprint(6 * 7)\n```")
+        self.assertEqual((info["finish_reason"], info["tool_calls"]),
+                         ("stop", [{"name": "python", "arguments": '{"code": "print(6 * 7)"}'}]))
+
     def test_stream_ended_by_the_server_after_the_time_limit_is_kept(self):
         clock = [0.0]
 
@@ -1197,7 +1213,41 @@ class Harnesses(PipelineTest):
         self.assertEqual(feedback[0]["type"], "image_url")
         self.assertIn("42", feedback[-1]["text"])
         self.assertEqual(calls[1]["max_tokens"], 900)  # one budget for all the requests of one agent
-        self.assertEqual((len(session.trace), len(session.code_runs)), (2, 1))
+        self.assertIn("missing.png, which do not exist", self.text_of(calls[2]["messages"][-1]))  # told once
+        self.assertEqual((len(session.trace), len(session.code_runs)), (3, 1))
+
+    def test_code_next_to_the_final_answer_is_run_first_and_only_one_block_per_reply(self):
+        def replies(messages):
+            if len(messages) == 2:
+                return "```python\nprint('first')\n```\n```python\nprint('second')\n```"
+            return ("## Final answer\nSee the plot.\n[figure: p.png]\n```python\nimport matplotlib.pyplot as plt\n"
+                    "plt.plot([0, 1], [1, 0])\nplt.savefig('p.png')\n```")
+
+        client, calls = self.scripted(replies)
+        session = harnesses.Session(client, "fake/solver", "1.a", None, 10000, 600,
+                                    sandbox=harnesses.Sandbox([], "local", timeout=30))
+        try:
+            answer = harnesses.agent.respond(session, "answer", [{"role": "system", "content": "Exam."},
+                                                                 {"role": "user", "content": "Question?"}])
+        finally:
+            session.close()
+        self.assertEqual([run["stdout"] for run in session.code_runs], ["first\n", ""])  # one block per reply
+        self.assertIn("Only the first of your 2 code blocks was run", self.text_of(calls[1]["messages"][-1]))
+        self.assertEqual(answer.figures, ["p.png"])  # the code beside the final answer made the figure it cites
+        self.assertIn("This question has no figures.", calls[0]["messages"][0]["content"])
+
+    def test_an_agent_low_on_budget_is_asked_for_its_final_answer(self):
+        client, calls = self.scripted(lambda messages: "```python\nprint(1)\n```" if len(messages) == 2
+                                      else "## Final answer\nDone.")
+        session = harnesses.Session(client, "fake/solver", "1.a", None, 120, 600,
+                                    sandbox=harnesses.Sandbox([], "local", timeout=30))
+        try:
+            answer = harnesses.agent.respond(session, "answer", [{"role": "system", "content": "Exam."},
+                                                                 {"role": "user", "content": "Question?"}])
+        finally:
+            session.close()
+        self.assertIn("without more code", self.text_of(calls[1]["messages"][-1]))  # 100 of 120 tokens spent
+        self.assertEqual(answer.text, "Done.")
 
     def test_correct_hands_in_the_corrected_answer_or_else_the_proposal(self):
         for corrector, expected in (("The answer is 42.", ("The answer is 42.", "corrector")),

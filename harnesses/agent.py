@@ -1,11 +1,14 @@
 """One agent answering: the loop every strategy uses for each of its agents.
 
 Without the sandbox, an agent sends one request and its reply is its answer, so the bare strategy sends exactly the
-request of baseline v2. With the sandbox, the agent's system message gets prompts.TOOLS_NOTE, and every reply that ends
-in ```python blocks without a "## Final answer" has its code run; the output, the errors and the images the code
-saved go back to the model in the next message, until it writes its final answer, its budget is spent, or it has run
-code MAX_RUNS times, after which it is asked for its final answer. The code is written as plain text rather than as
-tool calls, which not every server enables, so the same loop works on every model.
+request of baseline v2. With the sandbox, the agent's system message gets prompts.TOOLS_NOTE, which names the
+question's figures, and the first ```python block of each reply is run, also when the reply already holds its final
+answer, so that the figures it cites exist; the output, the errors and the images the code saved go back to the model
+in the next message. The loop ends when the model writes "## Final answer" or a reply without code. When a final
+answer cites files that do not exist, the model is told once and may create them. After MAX_RUNS runs, or once the
+agent has less than RESERVE of its budget left, the model is asked for its final answer without more code. A reply
+cut off empty leaves the last reply that had text as the answer. The code is plain text rather than tool calls, which
+not every server enables; LLM.chat writes a native tool call out as such a block, so both work.
 """
 
 import re
@@ -16,9 +19,11 @@ import prompts
 from common import strip_thinking
 from exam_items import Question
 from harnesses.base import Answer, BudgetSpent, Session
+from harnesses.sandbox import Run, Sandbox
 from llm import Message
 
 MAX_RUNS = 8  # runs of code per agent
+RESERVE = 0.25  # the share of its tokens or time an agent keeps for its final answer
 MAX_IMAGES = 4  # images shown back after one run
 MAX_OUTPUT = 6000  # characters of printed output shown back after one run
 FINAL = "## Final answer"
@@ -42,39 +47,73 @@ def respond(session: Session, agent: str, messages: list[Message]) -> Answer:
     if sandbox is None:
         reply, _ = session.chat(messages, agent)
         return Answer(reply, [], agent)
-    messages = [{**messages[0], "content": messages[0]["content"] + "\n\n" + prompts.TOOLS_NOTE.format(runs=MAX_RUNS)},
-                *messages[1:]]
-    runs, text = 0, ""
+    note = prompts.TOOLS_NOTE.format(runs=MAX_RUNS, figures=_figures_sentence(sandbox))
+    messages = [{**messages[0], "content": messages[0]["content"] + "\n\n" + note}, *messages[1:]]
+    runs, written, warned, closing = 0, "", False, False
     while True:
         try:
             reply, info = session.chat(messages, agent)
         except BudgetSpent:
-            if not text:  # nothing written yet
+            if not written:  # nothing written yet
                 raise
-            return final_answer(session, text, agent)  # the last reply, as far as it went
+            return final_answer(session, written, agent)  # the last reply with text, as far as it went
         text = strip_thinking(reply)
+        written = text or written
+        if info["finish_reason"] != "stop" or closing:
+            return final_answer(session, written, agent)
         code = CODE.findall(text)
-        if FINAL in text or not code or info["finish_reason"] != "stop" or runs >= MAX_RUNS:
-            return final_answer(session, text, agent)
         parts: list[str] = []
         urls: list[str] = []
-        for piece in code:
-            run = sandbox.run(piece, agent)
+        if code:
+            run = sandbox.run(code[0], agent)
             session.code_runs.append(run)
             runs += 1
-            output = run["stdout"][:MAX_OUTPUT] + ("\n[output cut]" if len(run["stdout"]) > MAX_OUTPUT else "")
-            parts.append(f"Output:\n```\n{output}```" if output else "No output.")
-            if run["error"]:
-                parts.append(f"Error:\n```\n{run['error']}```")
-            shown = [name for name in run["files"] if sandbox.path(name)][:MAX_IMAGES]
-            if shown:
-                parts.append(f"Images saved: {', '.join(shown)}, shown above in this order.")
-                urls += [images.file_url(sandbox.path(name)) for name in shown]  # type: ignore[arg-type]
-        if runs >= MAX_RUNS:
-            parts.append(f"You have run code {MAX_RUNS} times, the most allowed. Write your final answer now, "
-                         f'after a line "{FINAL}".')
+            parts, urls = _feedback(sandbox, run)
+            if len(code) > 1:
+                parts.append(f"Only the first of your {len(code)} code blocks was run; send one block per message.")
+        if FINAL in text or not code:
+            answer = final_answer(session, text, agent)
+            missing = [name for name in dict.fromkeys(FIGURE.findall(answer.text)) if name not in answer.figures]
+            if not missing or warned or runs >= MAX_RUNS or _low(session, agent):
+                return answer
+            warned = True
+            parts.append(f"Your answer cites {', '.join(missing)}, which do not exist. Create them with one code "
+                         f'block and write your final answer again after "{FINAL}", or leave out the citations.')
+        if runs >= MAX_RUNS or _low(session, agent):
+            closing = True
+            parts.append(f'Write your final answer now, after a line "{FINAL}", without more code: you have '
+                         + ("used every run of code allowed." if runs >= MAX_RUNS else "almost no time left."))
         messages = [*messages, {"role": "assistant", "content": text},
                     {"role": "user", "content": prompts.with_figures("\n\n".join(parts), urls)}]
+
+
+def _figures_sentence(sandbox: Sandbox) -> str:
+    if not sandbox.figures:
+        return "This question has no figures."
+    names = ", ".join(f"figures/{name}" for name in sandbox.figures)
+    return (f"The question's figures are {names}; show_figure(\"{sandbox.figures[0]}\") draws one with a pixel grid, "
+            "returning the axes so that you can draw on top of it in its pixel coordinates (y points down); save the "
+            'result with plt.savefig("<name>.png").')
+
+
+def _feedback(sandbox: Sandbox, run: Run) -> tuple[list[str], list[str]]:
+    """What a run sends back to the model: its output, its error and the images it saved, as text and image URLs."""
+    output = run["stdout"][:MAX_OUTPUT] + ("\n[output cut]" if len(run["stdout"]) > MAX_OUTPUT else "")
+    parts = [f"Output:\n```\n{output}```" if output else "No output."]
+    if run["error"]:
+        parts.append(f"Error:\n```\n{run['error']}```")
+    shown = [name for name in run["files"] if sandbox.path(name)][:MAX_IMAGES]
+    urls = [images.file_url(path) for name in shown if (path := sandbox.path(name))]
+    if shown:
+        parts.append(f"Images saved: {', '.join(shown)}, shown above in this order.")
+    return parts, urls
+
+
+def _low(session: Session, agent: str) -> bool:
+    """Whether the agent has less than RESERVE of its tokens or of its time left."""
+    seconds = session.remaining_seconds(agent)
+    return (session.remaining_tokens(agent) < RESERVE * session.max_tokens
+            or (seconds is not None and session.time_limit is not None and seconds < RESERVE * session.time_limit))
 
 
 def final_answer(session: Session, text: str, agent: str) -> Answer:
