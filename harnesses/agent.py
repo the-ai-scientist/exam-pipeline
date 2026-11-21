@@ -2,13 +2,18 @@
 
 Without the sandbox, an agent sends one request and its reply is its answer, so the bare strategy sends exactly the
 request of baseline v2. With the sandbox, the agent's system message gets prompts.TOOLS_NOTE, which names the
-question's figures, and the first ```python block of each reply is run, also when the reply already holds its final
-answer, so that the figures it cites exist; the output, the errors and the images the code saved go back to the model
-in the next message. The loop ends when the model writes "## Final answer" or a reply without code. When a final
+question's figures, and the first ```python block of each reply is run; the output, the errors and the images the code
+saved go back to the model in the next message. A reply with "## Final answer" has every one of its blocks run, in
+order, so that the figures it cites exist. The loop ends with such a reply or a reply without code. When a final
 answer cites files that do not exist, the model is told once and may create them. After MAX_RUNS runs, or once the
-agent has less than RESERVE of its budget left, the model is asked for its final answer without more code. A reply
-cut off empty leaves the last reply that had text as the answer. The code is plain text rather than tool calls, which
-not every server enables; LLM.chat writes a native tool call out as such a block, so both work.
+agent has less than RESERVE of its budget left, the model is asked for its final answer without more code. The code is
+plain text rather than tool calls, which not every server enables; LLM.chat writes a native tool call out as such a
+block, so both work.
+
+The answer an agent hands in is everything it wrote, all its replies in order, as without the sandbox the whole reply
+is: models write their work before "## Final answer" and often only a summary after it. Its code blocks are left out,
+since the prompt tells the model that code is not graded, and a grader shown plotting code takes it for a drawing; the
+results must stand in the text or in a figure it hands in.
 """
 
 import re
@@ -49,30 +54,36 @@ def respond(session: Session, agent: str, messages: list[Message]) -> Answer:
         return Answer(reply, [], agent)
     note = prompts.TOOLS_NOTE.format(runs=MAX_RUNS, figures=_figures_sentence(sandbox))
     messages = [{**messages[0], "content": messages[0]["content"] + "\n\n" + note}, *messages[1:]]
-    runs, written, warned, closing = 0, "", False, False
+    runs, written, warned, closing = 0, [], False, False  # written: the agent's replies so far, without reasoning
     while True:
         try:
             reply, info = session.chat(messages, agent)
         except BudgetSpent:
             if not written:  # nothing written yet
                 raise
-            return final_answer(session, written, agent)  # the last reply with text, as far as it went
+            return final_answer(session, written, agent)  # what it wrote, as far as it went
         text = strip_thinking(reply)
-        written = text or written
+        if text:
+            written.append(text)
         if info["finish_reason"] != "stop" or closing:
             return final_answer(session, written, agent)
         code = CODE.findall(text)
+        final = FINAL in text
         parts: list[str] = []
         urls: list[str] = []
-        if code:
-            run = sandbox.run(code[0], agent)
+        for piece in code if final else code[:1]:  # a final reply's code makes the figures it cites
+            if runs >= MAX_RUNS:
+                break
+            run = sandbox.run(piece, agent)
             session.code_runs.append(run)
             runs += 1
-            parts, urls = _feedback(sandbox, run)
-            if len(code) > 1:
-                parts.append(f"Only the first of your {len(code)} code blocks was run; send one block per message.")
-        if FINAL in text or not code:
-            answer = final_answer(session, text, agent)
+            shown, images_shown = _feedback(sandbox, run)
+            parts += shown
+            urls += images_shown
+        if len(code) > 1 and not final:
+            parts.append(f"Only the first of your {len(code)} code blocks was run; send one block per message.")
+        if final or not code:
+            answer = final_answer(session, written, agent)
             missing = [name for name in dict.fromkeys(FIGURE.findall(answer.text)) if name not in answer.figures]
             if not missing or warned or runs >= MAX_RUNS or _low(session, agent):
                 return answer
@@ -116,11 +127,10 @@ def _low(session: Session, agent: str) -> bool:
             or (seconds is not None and session.time_limit is not None and seconds < RESERVE * session.time_limit))
 
 
-def final_answer(session: Session, text: str, agent: str) -> Answer:
-    """The part of a reply after its "## Final answer" line, or the whole reply without one, and the sandbox files it
-    cites as [figure: <file>]."""
-    if FINAL in text:
-        text = text.split(FINAL, 1)[1].strip()
+def final_answer(session: Session, written: list[str], agent: str) -> Answer:
+    """Everything the agent wrote, its replies in order without their code blocks, and the sandbox files it cites
+    as [figure: <file>] that exist."""
+    text = re.sub(r"\n{3,}", "\n\n", CODE.sub("", "\n\n".join(written))).strip()
     sandbox = session.sandbox
     cited = dict.fromkeys(FIGURE.findall(text))  # in order, each once
     return Answer(text, [name for name in cited if sandbox and sandbox.path(name)], agent)

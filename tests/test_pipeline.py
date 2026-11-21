@@ -1206,8 +1206,11 @@ class Harnesses(PipelineTest):
                                                                  {"role": "user", "content": "Question?"}])
         finally:
             session.close()
-        self.assertEqual(answer, harnesses.Answer("The result is $42$.\n[figure: line.png]\n[figure: missing.png]",
-                                                  ["line.png"], "answer"))  # only files that exist are handed in
+        # everything the agent wrote, without its code, and only the cited files that exist
+        self.assertEqual(answer, harnesses.Answer("I compute it.\n\n## Final answer\nThe result is $42$.\n"
+                                                  "[figure: line.png]\n[figure: missing.png]\n\n## Final answer\n"
+                                                  "The result is $42$.\n[figure: line.png]\n[figure: missing.png]",
+                                                  ["line.png"], "answer"))
         self.assertIn("Python sandbox", calls[0]["messages"][0]["content"])
         feedback = calls[1]["messages"][-1]["content"]  # the output and the image go back to the model
         self.assertEqual(feedback[0]["type"], "image_url")
@@ -1234,6 +1237,23 @@ class Harnesses(PipelineTest):
         self.assertEqual([run["stdout"] for run in session.code_runs], ["first\n", ""])  # one block per reply
         self.assertIn("Only the first of your 2 code blocks was run", self.text_of(calls[1]["messages"][-1]))
         self.assertEqual(answer.figures, ["p.png"])  # the code beside the final answer made the figure it cites
+        self.assertNotIn("```", answer.text)  # no code reaches the grader
+        self.assertEqual(answer.text, "## Final answer\nSee the plot.\n[figure: p.png]")
+
+    def test_every_code_block_of_a_final_reply_runs(self):
+        reply = ("## Final answer\nThe two plots.\n[figure: a.png]\n[figure: b.png]\n"
+                 "```python\nimport matplotlib.pyplot as plt\nplt.plot([0, 1])\nplt.savefig('a.png')\n```\n"
+                 "```python\nplt.figure()\nplt.plot([1, 0])\nplt.savefig('b.png')\n```")
+        client, calls = self.scripted(lambda messages: reply)
+        session = harnesses.Session(client, "fake/solver", "1.a", None, 10000, 600,
+                                    sandbox=harnesses.Sandbox([], "local", timeout=30))
+        try:
+            answer = harnesses.agent.respond(session, "answer", [{"role": "system", "content": "Exam."},
+                                                                 {"role": "user", "content": "Question?"}])
+        finally:
+            session.close()
+        self.assertEqual((len(calls), len(session.code_runs)), (1, 2))  # both blocks ran, no further request
+        self.assertEqual(answer.figures, ["a.png", "b.png"])
         self.assertIn("This question has no figures.", calls[0]["messages"][0]["content"])
 
     def test_an_agent_low_on_budget_is_asked_for_its_final_answer(self):
@@ -1247,7 +1267,7 @@ class Harnesses(PipelineTest):
         finally:
             session.close()
         self.assertIn("without more code", self.text_of(calls[1]["messages"][-1]))  # 100 of 120 tokens spent
-        self.assertEqual(answer.text, "Done.")
+        self.assertEqual(answer.text, "## Final answer\nDone.")
 
     def test_correct_hands_in_the_corrected_answer_or_else_the_proposal(self):
         for corrector, expected in (("The answer is 42.", ("The answer is 42.", "corrector")),
