@@ -1212,12 +1212,39 @@ class Harnesses(PipelineTest):
                                                   "The result is $42$.\n[figure: line.png]\n[figure: missing.png]",
                                                   ["line.png"], "answer"))
         self.assertIn("Python sandbox", calls[0]["messages"][0]["content"])
+        self.assertIn(harnesses.sandbox.libraries(), calls[0]["messages"][0]["content"])  # what it may import
         feedback = calls[1]["messages"][-1]["content"]  # the output and the image go back to the model
         self.assertEqual(feedback[0]["type"], "image_url")
         self.assertIn("42", feedback[-1]["text"])
         self.assertEqual(calls[1]["max_tokens"], 900)  # one budget for all the requests of one agent
         self.assertIn("missing.png, which do not exist", self.text_of(calls[2]["messages"][-1]))  # told once
         self.assertEqual((len(session.trace), len(session.code_runs)), (3, 1))
+
+    def test_the_model_is_told_what_the_image_installs(self):
+        sandbox = harnesses.sandbox
+        dockerfile = (sandbox.FOLDER / "Dockerfile").read_text()
+        self.assertIn(f"FROM python:{sandbox.PYTHON_VERSION}.", dockerfile)  # the version the prompt names
+        self.assertIn("pip install --no-cache-dir -r /tmp/requirements.txt", dockerfile)  # and nothing else
+        told = sandbox.libraries()
+        for name, version in sandbox.packages():
+            shown, module = sandbox.IMPORT_NAMES.get(name, (name, name))
+            self.assertIn(f"{shown} {version}", told)
+            if module != shown:
+                self.assertIn(f"(import {module})", told)
+        self.assertEqual(dict(sandbox.packages())["opencv-python-headless"].split(".")[0], "4")
+
+    def test_the_model_is_told_the_size_of_each_figure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            figure = Path(tmp) / "beam.png"
+            figure.write_bytes(images.number_png(1234))
+            sandbox = harnesses.Sandbox([figure], "local", timeout=30)
+            try:
+                width, height = sandbox.sizes["beam.png"]
+                sentence = harnesses.agent._figures_sentence(sandbox)
+            finally:
+                sandbox.close()
+        self.assertIn(f"figures/beam.png ({width} × {height} pixels)", sentence)
+        self.assertIn('show_figure("beam.png")', sentence)
 
     def test_code_next_to_the_final_answer_is_run_first_and_only_one_block_per_reply(self):
         def replies(messages):

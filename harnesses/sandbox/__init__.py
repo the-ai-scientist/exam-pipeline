@@ -13,6 +13,10 @@ and files persist between runs and are shared by every agent of the answer. Thre
 
 A run that takes longer than its timeout is stopped inside the process; a process that dies, or does not answer, is
 started again with an empty namespace, and the run says so.
+
+The image installs exactly requirements.txt, which libraries() reads to tell the model what it can import, with the
+Python version, the limits of a run and the size of each figure, so that it does not write code the sandbox cannot run.
+The local backend runs this computer's Python instead, which may lack some of them; it is for tests only.
 """
 
 import json
@@ -26,11 +30,44 @@ import time
 from pathlib import Path
 from typing import TypedDict
 
-SANDBOX_VERSION = "2"  # of the runner, the image and the loop in agent.py; recorded in every answer that used it
-DEFAULT_IMAGE = "exam-sandbox:1"
+SANDBOX_VERSION = "3"  # of the runner, the image and the loop in agent.py; recorded in every answer that used it
+DEFAULT_IMAGE = "exam-sandbox:2"  # its tag changes with requirements.txt and the Dockerfile
 BACKENDS = ("docker", "apptainer", "local")
-RUNNER = Path(__file__).resolve().parent / "runner.py"
+FOLDER = Path(__file__).resolve().parent
+RUNNER = FOLDER / "runner.py"
+REQUIREMENTS = FOLDER / "requirements.txt"
+PYTHON_VERSION = "3.12"  # of the Dockerfile's base image
+MEMORY = "2 GB"  # the Docker backend's --memory
 RUN_TIMEOUT = 60  # seconds of one run of code
+# How the model imports a package whose name on PyPI differs, and the name it knows the package by
+IMPORT_NAMES = {"pillow": ("Pillow", "PIL"), "opencv-python-headless": ("OpenCV", "cv2")}
+
+
+def packages() -> list[tuple[str, str]]:
+    """The packages of the image, as (name on PyPI, version), from requirements.txt."""
+    lines = [line.split("#")[0].strip() for line in REQUIREMENTS.read_text().splitlines()]
+    return [tuple(line.split("==", 1)) for line in lines if line]  # type: ignore[misc]
+
+
+def libraries() -> str:
+    """The packages as the model is told them, such as "numpy 2.1.3, …, OpenCV 4.10.0.84 (import cv2)"."""
+    named = []
+    for name, version in packages():
+        shown, module = IMPORT_NAMES.get(name, (name, name))
+        named.append(f"{shown} {version}" + (f" (import {module})" if module != shown else ""))
+    return ", ".join(named)
+
+
+def image_size(path: Path) -> tuple[int, int] | None:
+    """A figure's width and height in pixels, or None if it cannot be read."""
+    try:
+        # matplotlib depends on Pillow, so it is installed with the pipeline
+        from PIL import Image
+
+        with Image.open(path) as image:
+            return image.size
+    except Exception:  # noqa: BLE001  a size the model is not told is no reason to fail the answer
+        return None
 GRACE = 15  # seconds the process gets beyond a run's timeout before it is taken for dead
 
 
@@ -51,6 +88,7 @@ class Sandbox:
             raise ValueError(f"unknown sandbox backend {backend!r}; one of {', '.join(BACKENDS)}")
         self.backend, self.image, self.timeout = backend, image, timeout
         self.figures = [figure.name for figure in figures]  # the question's figures, in figures/
+        self.sizes = {figure.name: image_size(figure) for figure in figures}
         self.folder = Path(tempfile.mkdtemp(prefix="exam-sandbox-"))
         self.work = self.folder / "work"
         (self.work / "figures").mkdir(parents=True)
@@ -64,7 +102,8 @@ class Sandbox:
             return [sys.executable, "-I", "-u", str(RUNNER)]
         if self.backend == "docker":
             return ["docker", "run", "-i", "--rm", "--network", "none", "--read-only", "--tmpfs", "/tmp",
-                    "--memory", "2g", "--cpus", "1", "--pids-limit", "128", "--user", f"{os.getuid()}:{os.getgid()}",
+                    "--memory", MEMORY.replace(" GB", "g"), "--cpus", "1", "--pids-limit", "128",
+                    "--user", f"{os.getuid()}:{os.getgid()}",
                     "-e", "HOME=/tmp", "-v", f"{self.work}:/work",
                     "-v", f"{RUNNER}:/runner.py:ro", "-w", "/work", self.image, "python", "-u", "/runner.py"]
         return ["apptainer", "exec", "--containall", "--cleanenv", "--no-home",

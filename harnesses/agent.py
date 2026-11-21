@@ -24,7 +24,7 @@ import prompts
 from common import strip_thinking
 from exam_items import Question
 from harnesses.base import Answer, BudgetSpent, Session
-from harnesses.sandbox import Run, Sandbox
+from harnesses.sandbox import MEMORY, PYTHON_VERSION, Run, Sandbox, libraries
 from llm import Message
 
 MAX_RUNS = 8  # runs of code per agent
@@ -52,7 +52,9 @@ def respond(session: Session, agent: str, messages: list[Message]) -> Answer:
     if sandbox is None:
         reply, _ = session.chat(messages, agent)
         return Answer(reply, [], agent)
-    note = prompts.TOOLS_NOTE.format(runs=MAX_RUNS, figures=_figures_sentence(sandbox))
+    note = prompts.TOOLS_NOTE.format(python=PYTHON_VERSION, libraries=libraries(), output=MAX_OUTPUT, images=MAX_IMAGES,
+                                     timeout=f"{sandbox.timeout:g}", memory=MEMORY, runs=MAX_RUNS,
+                                     figures=_figures_sentence(sandbox))
     messages = [{**messages[0], "content": messages[0]["content"] + "\n\n" + note}, *messages[1:]]
     runs, written, warned, closing = 0, [], False, False  # written: the agent's replies so far, without reasoning
     while True:
@@ -99,12 +101,16 @@ def respond(session: Session, agent: str, messages: list[Message]) -> Answer:
 
 
 def _figures_sentence(sandbox: Sandbox) -> str:
+    """The question's figures as the model is told them: their files and sizes in pixels, and how to draw on one."""
     if not sandbox.figures:
         return "This question has no figures."
-    names = ", ".join(f"figures/{name}" for name in sandbox.figures)
-    return (f"The question's figures are {names}; show_figure(\"{sandbox.figures[0]}\") draws one with a pixel grid, "
-            "returning the axes so that you can draw on top of it in its pixel coordinates (y points down); save the "
-            'result with plt.savefig("<name>.png").')
+    files = []
+    for name in sandbox.figures:
+        size = sandbox.sizes.get(name)
+        files.append(f"figures/{name}" + (f" ({size[0]} × {size[1]} pixels)" if size else ""))
+    return (f"The question's figures are {', '.join(files)}. show_figure(\"{sandbox.figures[0]}\") draws one with a "
+            "pixel grid and returns the matplotlib axes, so that you can draw on top of it in its pixel coordinates, "
+            "with y pointing down; then save it with plt.savefig.")
 
 
 def _feedback(sandbox: Sandbox, run: Run) -> tuple[list[str], list[str]]:

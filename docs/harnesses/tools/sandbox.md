@@ -1,8 +1,25 @@
 # Tools: sandbox (calculation and plots)
 
-**Status:** built ([`harnesses/sandbox/`](../../../harnesses/sandbox/), loop in [`harnesses/agent.py`](../../../harnesses/agent.py)) · version 1 · `--sandbox`, with every strategy and modifier
+**Status:** built ([`harnesses/sandbox/`](../../../harnesses/sandbox/), loop in [`harnesses/agent.py`](../../../harnesses/agent.py)) · version 3 · `--sandbox`, with every strategy and modifier
 
-A Python process, one per answer, with numpy, scipy, sympy and matplotlib. Every agent's system message gets `TOOLS_NOTE` ([`prompts.py`](../../../prompts.py)), which tells it how to use the sandbox:
+A Python process, one per answer. Every agent's system message gets `TOOLS_NOTE` ([`prompts.py`](../../../prompts.py)), which gives it the sandbox's specification, so that it does not write code the sandbox cannot run, and tells it how to use it.
+
+## What it has
+
+| Package | Version | For |
+|---|---|---|
+| numpy, scipy | 2.1.3, 1.14.1 | numerics, solving equations, integration, interpolation |
+| sympy | 1.13.3 | symbolic derivations |
+| matplotlib | 3.9.2 | plots and drawings, to files only |
+| pandas | 2.2.3 | tables of data |
+| Pillow (`import PIL`) | 11.0.0 | opening and cropping the figures |
+| OpenCV (`import cv2`) | 4.10.0.84, headless | finding lines and points in a figure |
+
+They run on Python 3.12, with the standard library and nothing else: there is no internet, and nothing can be installed. Domain solvers, such as frame-analysis packages, are left out on purpose, since they would do the engineering for the model. [`harnesses/sandbox/requirements.txt`](../../../harnesses/sandbox/requirements.txt) is the one list: the Dockerfile installs exactly it, and the prompt is written from it, so the two cannot drift apart; a test checks this.
+
+The specification the model receives names the Python version and every package with its version and import name, says that there is no internet and no display, gives the limits of a run (60 seconds, 2 GB of memory, 6,000 characters of output, 4 images, 8 runs), and lists the question's figures with their size in pixels.
+
+## How the model uses it
 
 - **Running code:** the model ends its message with a ```` ```python ```` block. The block is run, and the next message gives back what it printed, its errors and up to four images it saved, as images. This repeats until the model writes `## Final answer`, at most 8 runs per agent, after which it is asked for its final answer. The code is plain text in the reply rather than a tool call, so it works on every server.
 - **Shared state:** variables and files persist between runs and between the agents of one answer. Figures still open after a run are saved as `plot_<n>.png`.
@@ -19,4 +36,4 @@ A run stops after 60 seconds; a sandbox that dies is started again with an empty
 | `apptainer` | Euler | `--containall`, no home folder, a clean environment; no network switch for ordinary users, so it relies on the sandbox holding nothing worth sending |
 | `local` | tests only | none: the code can read every file you can, the API key included |
 
-Build the image once with `docker build -t exam-sandbox:1 harnesses/sandbox`, and on Euler turn it into a `.sif` file passed with `--sandbox-image`. `solve` checks that the image exists before sending any request.
+Build the image once with `docker build -t exam-sandbox:2 harnesses/sandbox`, again whenever `requirements.txt` or the Dockerfile changes (with a new tag), and on Euler turn it into a `.sif` file passed with `--sandbox-image`. `solve` checks that the image exists before sending any request.

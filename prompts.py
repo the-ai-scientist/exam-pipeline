@@ -15,7 +15,11 @@ CONCISE_NOTE = """Your time for this question is limited: an answer still unfini
 
 # Added to the system message of every agent that has the sandbox (harnesses/agent.py). The model writes plain
 # Python blocks in its reply rather than tool calls, which not every server enables.
-TOOLS_NOTE = """You have a Python sandbox with numpy, scipy, sympy and matplotlib, for calculations and drawings. To run code, write one ```python block at the end of your message and stop there; you will receive what it printed, its errors and the images it saved, and you can then continue. Variables and files persist between runs. Figures still open after a run are saved as plot_<n>.png. {figures} You can run code at most {runs} times.
+TOOLS_NOTE = """You have a Python sandbox for calculations and drawings. Its specification:
+- Python {python} with the standard library and only these packages: {libraries}. Nothing else can be installed, and there is no internet. There is no display: matplotlib draws to files only, and plt.show() does nothing.
+- To run code, end your message with one ```python block and stop there; you receive what it printed (at most {output} characters), its errors and at most {images} of the images it saved, and you can then continue. Variables and files persist between runs. A run is stopped after {timeout} seconds, and the sandbox has {memory} of memory. You can run code at most {runs} times.
+- Save every plot with plt.savefig("<name>.png"); figures still open after a run are saved as plot_<n>.png.
+- {figures}
 
 When you are done, write a line "## Final answer" followed by your complete answer as you would hand it in: the main steps and every result in words and LaTeX, since the code and its output are not graded. To hand in a drawing or a plot, cite its file on a line of its own as [figure: <file>.png], only for files your code has saved; only the figures cited there are graded."""
 
