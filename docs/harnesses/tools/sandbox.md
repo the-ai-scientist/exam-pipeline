@@ -1,6 +1,6 @@
 # Tools: sandbox (calculation and plots)
 
-**Status:** built ([`harnesses/sandbox/`](../../../harnesses/sandbox/), loop in [`harnesses/agent.py`](../../../harnesses/agent.py)) · version 3 · `--sandbox`, with every strategy and modifier
+**Status:** built ([`harnesses/sandbox/`](../../../harnesses/sandbox/), loop in [`harnesses/agent.py`](../../../harnesses/agent.py)) · version 4 · `--sandbox`, with every strategy and modifier
 
 A Python process, one per answer. Every agent's system message gets `TOOLS_NOTE` ([`prompts.py`](../../../prompts.py)), which gives it the sandbox's specification, so that it does not write code the sandbox cannot run, and tells it how to use it.
 
@@ -21,12 +21,14 @@ The specification the model receives names the Python version and every package 
 
 ## How the model uses it
 
-- **Running code:** the model ends its message with a ```` ```python ```` block. The block is run, and the next message gives back what it printed, its errors and up to four images it saved, as images. This repeats until the model writes `## Final answer`, at most 8 runs per agent, after which it is asked for its final answer. The code is plain text in the reply rather than a tool call, so it works on every server.
+- **Running code:** the model ends its message with a ```` ```python ```` block. The block is run, and the next message gives back what it printed, its errors and up to four images it saved, as images. This repeats until the model writes `## Final answer`, at most 8 runs per agent. The code is plain text in the reply rather than a tool call, so it works on every server.
 - **Shared state:** variables and files persist between runs and between the agents of one answer. Figures still open after a run are saved as `plot_<n>.png`.
 - **The question's figures** are in `figures/`, never the solution's; `show_figure("<name>")` draws one with a pixel grid so that the model can draw on top of it.
 - **Handing in figures:** the final answer cites them as `[figure: <file>.png]`. They are saved next to the answer in `<part>.figures/`, and the grader, with `--images`, sees them after the solution's figures. Without `--images`, `grade` leaves such answers out rather than grading them blind. A grade records a fingerprint of the figures too, so a changed figure makes it stale.
 
 A run stops after 60 seconds; a sandbox that dies is started again with an empty namespace, and the model is told. Running code does not count against the agent's time.
+
+**Budget and the closing request.** An agent's code rounds get the budget of a bare answer (`--max-tokens`, `--time-limit`), so the tools buy no extra time. When it is spent, when a round is cut off, after 8 runs, or when the last reply was only code, one closing request follows (`CLOSING_REQUEST` in [`prompts.py`](../../../prompts.py)): reasoning switched off, the list of files the code saved, and an allowance of its own of 2,000 tokens and 60 seconds on top of the budget. Code in its reply is not run. This way work already done, such as a drawing, is always handed in; in the debug run, two models lost their 3.c answers because nothing was left for that last step.
 
 ## Backends
 

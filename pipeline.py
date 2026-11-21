@@ -108,12 +108,17 @@ def solve_one(llm: LLM, args: argparse.Namespace, harness: harnesses.Harness, mo
 
 def check_sandbox(harness: harnesses.Harness) -> None:
     """Stop before any request when the sandbox cannot start: Docker without the image, or a missing Apptainer file.
-    The local backend is not isolated, so it is named on every start."""
+    Docker's image is tried by running it and importing every package of requirements.txt, since `docker image
+    inspect` can miss an image that runs (Docker Desktop's containerd store), and an old image under the same tag would
+    lack packages the model is told it has. The local backend is not isolated, so it is named on every start."""
     if harness.sandbox == "docker":
-        found = subprocess.run(["docker", "image", "inspect", harness.image], capture_output=True,
-                               check=False).returncode == 0
-        if not found:
-            sys.exit(f"The sandbox image {harness.image} is missing, or Docker is not running; build it with\n"
+        modules = [harnesses.sandbox.IMPORT_NAMES.get(name, (name, name))[1] for name, _ in harnesses.sandbox.packages()]
+        tried = subprocess.run(["docker", "run", "--rm", "--network", "none", harness.image, "python", "-c",
+                                "import " + ", ".join(modules)], capture_output=True, text=True, check=False)
+        if tried.returncode != 0:
+            last = (tried.stderr.strip().splitlines() or ["no output"])[-1]
+            sys.exit(f"The sandbox image {harness.image} does not run with every package of requirements.txt "
+                     f"({last}); start Docker, or build the image with\n"
                      f"    docker build -t {harness.image} harnesses/sandbox")
     elif harness.sandbox == "apptainer" and not Path(harness.image).is_file():
         sys.exit(f"The sandbox image {harness.image} is not a file; pass the .sif file with --sandbox-image")

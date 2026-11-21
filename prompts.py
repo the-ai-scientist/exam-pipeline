@@ -23,6 +23,10 @@ TOOLS_NOTE = """You have a Python sandbox for calculations and drawings. Its spe
 
 When you are done, write a line "## Final answer" followed by your complete answer as you would hand it in: the main steps and every result in words and LaTeX, since the code and its output are not graded. To hand in a drawing or a plot, cite its file on a line of its own as [figure: <file>.png], only for files your code has saved; only the figures cited there are graded."""
 
+# The closing request of an agent with the sandbox, when its budget or its runs of code are spent, or when its last
+# reply was only code (harnesses/agent.py). Sent with reasoning switched off; code in its reply is not run.
+CLOSING_REQUEST = """Stop working now and hand in your answer: write a line "## Final answer", then your complete answer in words and LaTeX, from the work above: the main steps and every result. Do not write any more code; it would not be run. {saved}"""
+
 # The second agent of the correct strategy, after the question (harnesses/correct.py).
 CORRECT_REQUEST = """Another student wrote the candidate answer below to this question. Check it carefully: every step, every number and the final results, against the question. Then write the complete answer you would hand in yourself: keep what is right, correct what is wrong and complete what is missing. Write it as a full answer, not as a list of corrections, and do not mention the candidate. If the candidate is empty, answer the question yourself.
 

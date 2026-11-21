@@ -30,7 +30,7 @@ import time
 from pathlib import Path
 from typing import TypedDict
 
-SANDBOX_VERSION = "3"  # of the runner, the image and the loop in agent.py; recorded in every answer that used it
+SANDBOX_VERSION = "4"  # of the runner, the image and the loop in agent.py; recorded in every answer that used it
 DEFAULT_IMAGE = "exam-sandbox:2"  # its tag changes with requirements.txt and the Dockerfile
 BACKENDS = ("docker", "apptainer", "local")
 FOLDER = Path(__file__).resolve().parent
@@ -144,6 +144,11 @@ class Sandbox:
             return json.loads(line) if line else None
         except (OSError, ValueError):
             return None
+
+    def saved(self) -> list[str]:
+        """The PNG files the code has saved so far, not the question's figures, as names in the working folder."""
+        return sorted(str(path.relative_to(self.work)) for path in self.work.rglob("*.png")
+                      if path.relative_to(self.work).parts[0] != "figures")
 
     def path(self, name: str) -> Path | None:
         """The file of that name in the working folder, or None if there is none or the name leads outside it."""

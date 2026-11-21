@@ -85,13 +85,20 @@ class Session:
     def remaining_seconds(self, agent: str = DEFAULT_AGENT) -> float | None:
         return None if self.time_limit is None else self.time_limit - self.used[agent][1]
 
-    def chat(self, messages: list[Message], agent: str = DEFAULT_AGENT, **options) -> tuple[str, ReplyInfo]:
+    def chat(self, messages: list[Message], agent: str = DEFAULT_AGENT, allowance: tuple[int, float] | None = None,
+             **options) -> tuple[str, ReplyInfo]:
         """Send one request of this agent, changed by the modifiers, with what is left of the agent's budget, and
-        record it as sent. Options such as thinking=False go on to LLM.chat. Raises BudgetSpent when nothing is left,
+        record it as sent. allowance, (tokens, seconds), gives the request that much instead, whatever the agent has
+        left: the closing request of an agent with the sandbox (agent.py), which comes on top of its budget and is
+        counted with it. Options such as thinking=False go on to LLM.chat. Raises BudgetSpent when nothing is left,
         and what LLM.chat raises."""
-        tokens, seconds = self.remaining_tokens(agent), self.remaining_seconds(agent)
-        if tokens <= 0 or (seconds is not None and seconds <= 0):
-            raise BudgetSpent(f"the {agent} has used {self.used[agent][0]:.0f} tokens and {self.used[agent][1]:.0f}s")
+        if allowance:
+            tokens, seconds = allowance
+        else:
+            tokens, seconds = self.remaining_tokens(agent), self.remaining_seconds(agent)
+            if tokens <= 0 or (seconds is not None and seconds <= 0):
+                raise BudgetSpent(f"the {agent} has used {self.used[agent][0]:.0f} tokens and "
+                                  f"{self.used[agent][1]:.0f}s")
         for modifier in self.modifiers:
             messages = modifier.apply(messages)
         reply, info = self.llm.chat(self.model, messages, "solve", {"item_id": self.item_id},

@@ -5,10 +5,14 @@ request of baseline v2. With the sandbox, the agent's system message gets prompt
 question's figures, and the first ```python block of each reply is run; the output, the errors and the images the code
 saved go back to the model in the next message. A reply with "## Final answer" has every one of its blocks run, in
 order, so that the figures it cites exist. The loop ends with such a reply or a reply without code. When a final
-answer cites files that do not exist, the model is told once and may create them. After MAX_RUNS runs, or once the
-agent has less than RESERVE of its budget left, the model is asked for its final answer without more code. The code is
-plain text rather than tool calls, which not every server enables; LLM.chat writes a native tool call out as such a
-block, so both work.
+answer cites files that do not exist, the model is told once and may create them. The code is plain text rather than
+tool calls, which not every server enables; LLM.chat writes a native tool call out as such a block, so both work.
+
+The agent's code rounds get the budget of a bare answer, so tools buy no extra time. When it is spent, when a round is
+cut off, when the model has run code MAX_RUNS times, or when its last reply was only code, one closing request
+follows (prompts.CLOSING_REQUEST): with reasoning switched off, the list of the files its code saved, and CLOSING
+tokens and seconds of its own on top of the budget, so that work already done is always handed in. Code in that reply
+is not run.
 
 The answer an agent hands in is everything it wrote, all its replies in order, as without the sandbox the whole reply
 is: models write their work before "## Final answer" and often only a summary after it. Its code blocks are left out,
@@ -28,7 +32,7 @@ from harnesses.sandbox import MEMORY, PYTHON_VERSION, Run, Sandbox, libraries
 from llm import Message
 
 MAX_RUNS = 8  # runs of code per agent
-RESERVE = 0.25  # the share of its tokens or time an agent keeps for its final answer
+CLOSING = (2000, 60.0)  # tokens and seconds of the closing request, on top of the agent's budget
 MAX_IMAGES = 4  # images shown back after one run
 MAX_OUTPUT = 6000  # characters of printed output shown back after one run
 FINAL = "## Final answer"
@@ -56,19 +60,20 @@ def respond(session: Session, agent: str, messages: list[Message]) -> Answer:
                                      timeout=f"{sandbox.timeout:g}", memory=MEMORY, runs=MAX_RUNS,
                                      figures=_figures_sentence(sandbox))
     messages = [{**messages[0], "content": messages[0]["content"] + "\n\n" + note}, *messages[1:]]
-    runs, written, warned, closing = 0, [], False, False  # written: the agent's replies so far, without reasoning
+    runs, written, warned = 0, [], False  # written: the agent's replies so far, without reasoning
     while True:
         try:
             reply, info = session.chat(messages, agent)
         except BudgetSpent:
-            if not written:  # nothing written yet
+            if not written and not session.trace:  # the agent never had a budget to begin with
                 raise
-            return final_answer(session, written, agent)  # what it wrote, as far as it went
+            return _close(session, agent, messages, written)
         text = strip_thinking(reply)
         if text:
             written.append(text)
-        if info["finish_reason"] != "stop" or closing:
-            return final_answer(session, written, agent)
+            messages = [*messages, {"role": "assistant", "content": text}]
+        if info["finish_reason"] != "stop":  # cut off at the budget, maybe in the middle of a round
+            return _close(session, agent, messages, written)
         code = CODE.findall(text)
         final = FINAL in text
         parts: list[str] = []
@@ -86,18 +91,48 @@ def respond(session: Session, agent: str, messages: list[Message]) -> Answer:
             parts.append(f"Only the first of your {len(code)} code blocks was run; send one block per message.")
         if final or not code:
             answer = final_answer(session, written, agent)
+            if not answer.text.replace(FINAL, "").strip():  # only code, which is not graded, and the heading
+                return _close(session, agent, messages, written)
             missing = [name for name in dict.fromkeys(FIGURE.findall(answer.text)) if name not in answer.figures]
-            if not missing or warned or runs >= MAX_RUNS or _low(session, agent):
+            if not missing or warned or runs >= MAX_RUNS:
                 return answer
             warned = True
             parts.append(f"Your answer cites {', '.join(missing)}, which do not exist. Create them with one code "
                          f'block and write your final answer again after "{FINAL}", or leave out the citations.')
-        if runs >= MAX_RUNS or _low(session, agent):
-            closing = True
-            parts.append(f'Write your final answer now, after a line "{FINAL}", without more code: you have '
-                         + ("used every run of code allowed." if runs >= MAX_RUNS else "almost no time left."))
-        messages = [*messages, {"role": "assistant", "content": text},
-                    {"role": "user", "content": prompts.with_figures("\n\n".join(parts), urls)}]
+        if runs >= MAX_RUNS:
+            return _close(session, agent, messages, written)
+        messages = [*messages, {"role": "user", "content": prompts.with_figures("\n\n".join(parts), urls)}]
+
+
+def _close(session: Session, agent: str, messages: list[Message], written: list[str]) -> Answer:
+    """The closing request: the conversation so far, then CLOSING_REQUEST with the files the code saved, with reasoning
+    switched off and the CLOSING allowance. Its reply is added to what the agent wrote, and its code is not run; if it
+    fails, the agent hands in what it wrote before."""
+    sandbox = session.sandbox
+    files = sandbox.saved() if sandbox else []
+    saved = (f"Your code saved {', '.join(files)}; cite those you want graded as [figure: <file>.png]." if files
+             else "Your code saved no figures.")
+    request = {"role": "user", "content": prompts.CLOSING_REQUEST.format(saved=saved)}
+    if messages[-1]["role"] == "user":  # two messages of the same role in a row would confuse some chat templates
+        request = {"role": "user", "content": _merged(messages[-1]["content"], request["content"])}
+        messages = messages[:-1]
+    try:
+        reply, _ = session.chat([*messages, request], agent, allowance=CLOSING, thinking=False)
+    except Exception:  # noqa: BLE001  the answer so far is better than none
+        reply = ""
+    text = strip_thinking(reply)
+    if text:
+        written.append(text)
+    if not written:
+        raise BudgetSpent(f"the {agent} wrote nothing, not even in its closing request")
+    return final_answer(session, written, agent)
+
+
+def _merged(content: str | list[dict], text: str) -> str | list[dict]:
+    """A user message's content with more text at its end, whether it is plain text or parts with images."""
+    if isinstance(content, str):
+        return content + "\n\n" + text
+    return [*content, {"type": "text", "text": text}]
 
 
 def _figures_sentence(sandbox: Sandbox) -> str:
@@ -124,13 +159,6 @@ def _feedback(sandbox: Sandbox, run: Run) -> tuple[list[str], list[str]]:
     if shown:
         parts.append(f"Images saved: {', '.join(shown)}, shown above in this order.")
     return parts, urls
-
-
-def _low(session: Session, agent: str) -> bool:
-    """Whether the agent has less than RESERVE of its tokens or of its time left."""
-    seconds = session.remaining_seconds(agent)
-    return (session.remaining_tokens(agent) < RESERVE * session.max_tokens
-            or (seconds is not None and session.time_limit is not None and seconds < RESERVE * session.time_limit))
 
 
 def final_answer(session: Session, written: list[str], agent: str) -> Answer:

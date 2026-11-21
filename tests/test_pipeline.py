@@ -1283,18 +1283,64 @@ class Harnesses(PipelineTest):
         self.assertEqual(answer.figures, ["a.png", "b.png"])
         self.assertIn("This question has no figures.", calls[0]["messages"][0]["content"])
 
-    def test_an_agent_low_on_budget_is_asked_for_its_final_answer(self):
-        client, calls = self.scripted(lambda messages: "```python\nprint(1)\n```" if len(messages) == 2
-                                      else "## Final answer\nDone.")
-        session = harnesses.Session(client, "fake/solver", "1.a", None, 120, 600,
+    def test_an_agent_whose_budget_is_spent_hands_in_its_work_in_a_closing_request(self):
+        given = []
+
+        def chat(model, messages, task, meta=None, max_tokens=0, time_limit=None, **kwargs):
+            given.append({"max_tokens": max_tokens, "time_limit": time_limit, **kwargs, "messages": messages})
+            if len(given) == 1:
+                return ("```python\nimport matplotlib.pyplot as plt\nplt.plot([0, 1])\nplt.savefig('line.png')\n```",
+                        {"usage": {"completion_tokens": 120}, "finish_reason": "stop", "reasoning_chars": 0,
+                         "reasoning": "", "seconds": 1.0})
+            return ("## Final answer\nThe line rises.\n[figure: line.png]\n```python\nprint('not run')\n```",
+                    {"usage": {"completion_tokens": 30}, "finish_reason": "stop", "reasoning_chars": 0,
+                     "reasoning": "", "seconds": 1.0})
+
+        session = harnesses.Session(SimpleNamespace(chat=chat), "fake/solver", "1.a", None, 120, 600,
                                     sandbox=harnesses.Sandbox([], "local", timeout=30))
         try:
             answer = harnesses.agent.respond(session, "answer", [{"role": "system", "content": "Exam."},
                                                                  {"role": "user", "content": "Question?"}])
         finally:
             session.close()
-        self.assertIn("without more code", self.text_of(calls[1]["messages"][-1]))  # 100 of 120 tokens spent
-        self.assertEqual(answer.text, "## Final answer\nDone.")
+        closing = given[1]  # the 120 tokens were spent by the first round
+        self.assertEqual((closing["max_tokens"], closing["time_limit"]), harnesses.agent.CLOSING)
+        self.assertIs(closing["thinking"], False)
+        self.assertIn("Your code saved line.png", self.text_of(closing["messages"][-1]))
+        self.assertEqual(len(session.code_runs), 1)  # the code of the closing reply is not run
+        self.assertEqual((answer.text, answer.figures), ("## Final answer\nThe line rises.\n[figure: line.png]",
+                                                         ["line.png"]))
+        self.assertEqual(session.used["answer"][0], 150)  # the closing request is counted with the agent
+
+    def test_a_reply_of_only_code_at_the_end_gets_a_closing_request(self):
+        replies = iter(["## Final answer\n```python\nprint(1)\n```", "## Final answer\nThe result is 1."])
+        client, calls = self.scripted(lambda messages: next(replies))
+        session = harnesses.Session(client, "fake/solver", "1.a", None, 10000, 600,
+                                    sandbox=harnesses.Sandbox([], "local", timeout=30))
+        try:
+            answer = harnesses.agent.respond(session, "answer", [{"role": "system", "content": "Exam."},
+                                                                 {"role": "user", "content": "Question?"}])
+        finally:
+            session.close()
+        self.assertIn("Your code saved no figures.", self.text_of(calls[1]["messages"][-1]))
+        self.assertEqual(calls[1]["messages"][-2]["role"], "assistant")  # roles still alternate
+        self.assertEqual(answer.text, "## Final answer\n\n## Final answer\nThe result is 1.")
+
+    def test_a_failed_closing_request_leaves_what_the_agent_wrote(self):
+        def chat(model, messages, task, meta=None, max_tokens=0, **kwargs):
+            if kwargs.get("thinking") is False:
+                raise llm.IncompleteReply("the server stopped")
+            return "I start.\n```python\nprint(1)\n```", {"usage": {}, "finish_reason": "length",
+                                                              "reasoning_chars": 0, "reasoning": "", "seconds": 1.0}
+
+        session = harnesses.Session(SimpleNamespace(chat=chat), "fake/solver", "1.a", None, 1000, 600,
+                                    sandbox=harnesses.Sandbox([], "local", timeout=30))
+        try:
+            answer = harnesses.agent.respond(session, "answer", [{"role": "system", "content": "Exam."},
+                                                                 {"role": "user", "content": "Question?"}])
+        finally:
+            session.close()
+        self.assertEqual(answer.text, "I start.")
 
     def test_correct_hands_in_the_corrected_answer_or_else_the_proposal(self):
         for corrector, expected in (("The answer is 42.", ("The answer is 42.", "corrector")),
