@@ -66,7 +66,8 @@ EMPTY, MISSING = "#e1e0d9", "#898781"  # the two greys of answers that never cam
 RAMP = ["#cde2fb", "#b7d3f6", "#9ec5f4", "#86b6ef", "#6da7ec", "#5598e7", "#3987e5", "#2a78d6", "#256abf",
         "#1c5cab", "#184f95", "#104281", "#0d366b"]  # sequential blue, steps 100 to 700
 
-NAMES = {"Kimi-K2.7-Code": "Kimi K2.7", "DeepSeek-V4.1-Flash": "DeepSeek V4.1 Flash", "GLM-5.3-Flash": "GLM-5.3 Flash",
+NAMES = {"Kimi-K2.7-Code": "Kimi K2.7", "DeepSeek-V4.1-Flash": "DeepSeek V4.1 Flash",
+         "DeepSeek-V4.1-Flash-1017": "DeepSeek V4.1 Flash 1017", "GLM-5.3-Flash": "GLM-5.3 Flash",
          "Qwen3.6-35B-A3B": "Qwen 3.6 35B", "gemma-4-31B-it": "Gemma 4 31B", "Apertus-v1.5-70B": "Apertus v1.5 70B",
          "Apertus-v1.5-8B": "Apertus v1.5 8B", "gpt-oss-120b": "gpt-oss-120b",
          "NVIDIA-Nemotron-3-Super-120B-A12B-BF16": "Nemotron 3 Super", "GLM-5.3": "GLM-5.3"}
@@ -364,6 +365,9 @@ def coverage(r: Report, order: list[str], subset: list, out: Path) -> list[dict]
              + ([row["not graded by the grader (left out)"]] if r.has_answers else []) + [row["note"]] for row in rows]
     widths = ([0.15, 0.06, 0.10, 0.09, 0.14, 0.08, 0.09, 0.29] if r.has_answers
               else [0.15, 0.07, 0.11, 0.09, 0.16, 0.13, 0.29])
+    wider = max(0.0, (max(len(row["model"]) for row in rows) - 20) * 0.0075)  # 0.15 holds a name of 20 characters
+    widths[0] += wider
+    widths[-1] -= wider
     table = ax.table(cellText=cells, colLabels=header, loc="upper left", cellLoc="left", colLoc="left",
                      colWidths=widths)
     table.auto_set_font_size(False)
