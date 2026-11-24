@@ -12,30 +12,29 @@ This repository holds both halves of our benchmark. The question database, built
 
 In baseline v2, eight open models answered the 278 parts of eleven D-BAUG exams twice (gpt-oss-120b, which reads no images, only the 108 parts without figures). DeepSeek V4.1 Flash graded the answers, shown the figures of the question and the solution. On the parts without figures, DeepSeek V4.1 Flash, GLM-5.3 Flash, Qwen 3.6 35B, Kimi K2.7 and gpt-oss-120b score between 83% and 94%, far ahead of the two Apertus models and Gemma 4 31B (37–50%). The parts with figures come mostly from the engineering exams and are harder for every model; there GLM-5.3 Flash and Kimi K2.7 lose most of their points to answers cut off at the time limit, and how many answers reach that limit depends on how busy the server was. The problems are still unreviewed drafts, so these scores are preliminary.
 
-![Score of each model on the parts without figures](docs/figures/baseline-v2/overall.png)
+![Score of each model on the parts without figures](docs/results/figures/baseline-v2/overall.png)
 
-- [Baseline v2](docs/benchmark-v2.md): the scores of eight models on eleven exams, two runs, and where the models lost their points.
-- [Choosing the grader](docs/graders-v2.md): six graders compared on the same answers and checked against reference grades on 75 answers.
-- [Failure modes](docs/failure-modes.md): which kinds of questions the models fail, whether they run out of time or answer wrongly, and whether they use the figures.
-- [How the project developed](docs/history.md): what we tried before, from a pilot on one exam to the first baseline, and why we changed course.
+- [Summary of the system](docs/summary.md): the whole pipeline on one page, from the exams to the charts, with the harnesses and what is known to be wrong.
+- [Harnesses](docs/harnesses/README.md): how a model answers a part, as one strategy combined with modifiers, one page each.
+- [Baseline v2](docs/results/benchmark-v2.md): the scores of eight models on eleven exams, two runs, and where the models lost their points.
+- [Choosing the grader](docs/results/graders-v2.md): six graders compared on the same answers and checked against reference grades on 75 answers.
+- [Failure modes](docs/results/failure-modes.md): which kinds of questions the models fail, whether they run out of time or answer wrongly, and whether they use the figures.
+- [How the project developed](docs/history/history.md): what we tried before, from a pilot on one exam to the first baseline, and why we changed course.
 
 ## How it works
 
-```text
-problemdb/data/<subject>/<exam>/    exams as JSON: questions, solutions, rubrics, figures
-   │
-   │ solve    each model under test answers each part, seeing only the question and its figures
-   ▼
-answers/
-   │ grade    the grader scores each answer per rubric criterion, seeing the solution and its figures
-   ▼
-grades/
-   │ report   points per grader, model and run, as CSV
-   ▼
-_reports/ ── analysis.py: charts of the models ── graders.py: comparison of the graders ── failures.py: where the models fail
+```mermaid
+flowchart TD
+    DB["<b>problemdb/data/{subject}/{exam}/</b><br/>exams as JSON: questions, solutions, rubrics, figures"]
+    DB -->|"solve: each model under test answers each part through a harness,<br/>seeing only the question and its figures"| A["answers/"]
+    A -->|"grade: the grader scores each answer per rubric criterion,<br/>seeing the solution and its figures"| G["grades/"]
+    G -->|"report: points per grader, model and run, as CSV"| R["_reports/"]
+    R --> AN["analysis.py<br/>charts of the models"]
+    R --> GD["graders.py<br/>comparison of the graders"]
+    R --> F["failures.py<br/>where the models fail"]
 ```
 
-Each part of an exam is sent on its own, with the exam's instructions and the problem's introduction. A model under test never sees the solution, the rubric or the grading notes; a test checks this. The grader replies with a score for every criterion, chosen from the scores the criterion allows, and the pipeline checks each reply before accepting it. Every answer and grade is a file of its own that records a fingerprint of what the model saw, so a run can be stopped and continued, and a later correction in the database shows which results it affects. [docs/pipeline.md](docs/pipeline.md) describes each command.
+Each part of an exam is sent on its own, with the exam's instructions and the problem's introduction. A model under test never sees the solution, the rubric or the grading notes; a test checks this. The grader replies with a score for every criterion, chosen from the scores the criterion allows, and the pipeline checks each reply before accepting it. Every answer and grade is a file of its own that records a fingerprint of what the model saw, so a run can be stopped and continued, and a later correction in the database shows which results it affects. [docs/system/pipeline.md](docs/system/pipeline.md) describes each command.
 
 ## How to run
 
@@ -73,6 +72,7 @@ The project's rules keep solutions and rubrics away from closed-model APIs, and 
 
 ```text
 pipeline.py          the commands solve, grade and report
+harnesses/           how a model answers a part: strategies (bare, correct, judge), the sandbox, modifiers (concise)
 exams.py             reads the exams of the database: checks, items, filters
 prompts.py           the instructions for the models under test and the grader
 exam_items.py        the shape of items, answers and grades, and the check of the grader's replies
@@ -83,7 +83,8 @@ failures.py          where the models fail: kinds of part, empty and wrong answe
 tools.py             helper commands: models, vision, view
 common.py, images.py shared helpers: files, names, images
 runs/                the scripts of each benchmark run, and rebuild_figures.sh
-docs/                the write-ups and their figures; docs/archive/ holds the lab log of 11 Oct–2 Nov and the v1 report
+docs/                summary.md (the whole system), system/ (commands), harnesses/ (one page per strategy and
+                     modifier), results/ (the write-ups and their figures), history/ (the story, the lab log, v1)
 examples/            an invented exam with planted answers, for the tests
 tests/               offline tests of the pipeline
 problemdb/           the question database: format, conversion rules, checks and sync, with its own README and tests

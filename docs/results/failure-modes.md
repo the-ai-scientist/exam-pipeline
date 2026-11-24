@@ -58,7 +58,7 @@ Without the figures, the written answers of both models score 15 to 20 points lo
 
 ## How to reproduce
 
-`uv run python failures.py results/v2/_reports/11-exams --grader "DeepSeek V4.1 Flash with figures"` computes every table on this page from the saved grades and draws the two charts into the report, in `failures/<grader folder>/`. The figure experiment is [`runs/2026-11-05_ablation.sh`](../runs/2026-11-05_ablation.sh), with its results in `results/ablation/`, and [`runs/2026-11-06_ablation_parts.py`](../runs/2026-11-06_ablation_parts.py) compares it with v2 part by part. [`runs/rebuild_figures.sh`](../runs/rebuild_figures.sh) rebuilds the charts and copies them into `docs/figures/`.
+`uv run python failures.py results/v2/_reports/11-exams --grader "DeepSeek V4.1 Flash with figures"` computes every table on this page from the saved grades and draws the two charts into the report, in `failures/<grader folder>/`. The figure experiment is [`runs/2026-11-05_ablation.sh`](../../runs/2026-11-05_ablation.sh), with its results in `results/ablation/`, and [`runs/2026-11-06_ablation_parts.py`](../../runs/2026-11-06_ablation_parts.py) compares it with v2 part by part. [`runs/rebuild_figures.sh`](../../runs/rebuild_figures.sh) rebuilds the charts and copies them into `docs/figures/`.
 
 ## Appendix: other results of the grades
 

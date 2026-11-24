@@ -29,6 +29,7 @@ import exam_items  # noqa: E402
 import exams  # noqa: E402
 import failures  # noqa: E402
 import graders  # noqa: E402
+import harnesses  # noqa: E402
 import images  # noqa: E402
 import llm  # noqa: E402
 import pipeline  # noqa: E402
@@ -42,7 +43,7 @@ EXAM_ID = "synthetic-ml_2026_hs"
 
 def reply_info(finish="stop"):
     """What LLM.chat returns next to the reply text, for a reply that ended as given and had no token count."""
-    return {"usage": {}, "finish_reason": finish, "reasoning_chars": 0, "seconds": 0.0}
+    return {"usage": {}, "finish_reason": finish, "reasoning_chars": 0, "reasoning": "", "seconds": 0.0}
 
 
 def synthetic_items(exam=SYNTHETIC, allow_draft=False):
@@ -446,7 +447,8 @@ class Streaming(unittest.TestCase):
 
         self.assertEqual(text, "Hello world")
         self.assertGreaterEqual(info.pop("seconds"), 0)
-        self.assertEqual(info, {"usage": usage, "finish_reason": "stop", "reasoning_chars": len("let me think")})
+        self.assertEqual(info, {"usage": usage, "finish_reason": "stop", "reasoning_chars": len("let me think"),
+                                "reasoning": "let me think"})
         self.assertTrue(create.call_args.kwargs["stream"])
         self.assertNotIn("temperature", create.call_args.kwargs)
         self.assertNotIn("extra_body", create.call_args.kwargs)
@@ -492,6 +494,40 @@ class Streaming(unittest.TestCase):
         self.assertEqual(text, "The answer so far")
         self.assertEqual((info["finish_reason"], info["seconds"]), ("time", 595.0))
         stream.close.assert_called_once()  # so that the server stops writing
+
+    def test_reasoning_cut_off_at_the_time_limit_is_kept(self):
+        clock = [0.0]
+
+        def chunks():
+            yield self.chunk(reasoning="first ")
+            clock[0] = 595.0
+            yield self.chunk(reasoning="second")
+            yield self.chunk(content="never read", finish="stop")
+
+        client, create = self.client([])
+        stream = mock.MagicMock()
+        stream.__iter__.return_value = chunks()
+        create.return_value = stream
+        with mock.patch.object(llm.time, "monotonic", lambda: clock[0]):
+            text, info = client.chat("some-model", [], "solve", time_limit=590)
+        self.assertEqual((text, info["finish_reason"]), ("", "time"))
+        self.assertEqual((info["reasoning"], info["reasoning_chars"]), ("first second", len("first second")))
+
+    def test_a_native_tool_call_becomes_a_python_block(self):
+        def call(index, name=None, arguments=None):
+            return SimpleNamespace(index=index, function=SimpleNamespace(name=name, arguments=arguments))
+
+        def chunk(calls, finish=None):
+            delta = SimpleNamespace(content=None, model_extra={}, tool_calls=calls)
+            return SimpleNamespace(choices=[SimpleNamespace(delta=delta, finish_reason=finish)], usage=None)
+
+        client, _ = self.client([self.chunk(reasoning="Let's examine the figure."),
+                                 chunk([call(0, "python", '{"code": "print(')]),
+                                 chunk([call(0, None, '6 * 7)"}')], finish="tool_calls")])
+        text, info = client.chat("some-model", [], "solve")
+        self.assertEqual(text, "\n\n```python\nprint(6 * 7)\n```")
+        self.assertEqual((info["finish_reason"], info["tool_calls"]),
+                         ("stop", [{"name": "python", "arguments": '{"code": "print(6 * 7)"}'}]))
 
     def test_stream_ended_by_the_server_after_the_time_limit_is_kept(self):
         clock = [0.0]
@@ -1015,6 +1051,370 @@ class Reports(PipelineTest):
                           summary["planted-errors"]["percent"]), ("2/3", "1", ""))
         self.assertIn("planted-errors run1, graded by fake/grader: incomplete, 3 points so far, 2/3 items graded, "
                       "1 stale", output)
+
+
+class Harnesses(PipelineTest):
+    """How the models answer: the bare harness sends v2's request, others are filed and reported apart, and one
+    budget holds for all the requests of an answer."""
+
+    @staticmethod
+    def capture():
+        """A stand-in for LLM.chat that records the messages and what it was given, and replies with reasoning."""
+        calls = []
+
+        def chat(self_, model, messages, task, meta=None, **kwargs):
+            calls.append({"messages": messages, "task": task, **kwargs})
+            info = {**reply_info(), "reasoning": "thought", "reasoning_chars": len("thought")}
+            return llm._fake_reply(model, task, meta or {}), info
+
+        return calls, chat
+
+    def test_bare_harness_sends_the_request_of_v2(self):
+        calls, chat = self.capture()
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", chat):
+            exam, results = exam_with_figures(tmp), Path(tmp) / "results"
+            self.run_pipeline(results, "solve", str(exam), "--models", "fake/solver", "--images", "--max-tokens",
+                              "48000", "--time-limit", "590")
+            item = next(i for i in synthetic_items(exam) if i["item_id"] == "1.a")
+            answer = json.loads((results / EXAM_ID / "answers" / "fake_solver-images" / "run1" / "1.a.json")
+                                .read_text())
+            figure = images.file_url(exam / "figures" / "1_fig1.png")
+        question = item["question"]
+        text = prompts.figures_note(1) + prompts.solve_user("1.a", question)
+        v2 = [{"role": "system", "content": prompts.SOLVE_SYSTEM.format(course=question["course"])},
+              {"role": "user", "content": prompts.with_figures(text, [figure])}]
+        first = calls[0]
+        self.assertEqual(first["messages"], v2)
+        self.assertEqual((first["task"], first["max_tokens"], first["time_limit"]), ("solve", 48000, 590))
+        self.assertEqual((answer["harness"], answer["requests"]), ("bare", 1))
+        self.assertEqual(answer["answer"], "Synthetic answer by fake/solver to item 1.a.")
+        self.assertEqual(answer["trace"][0]["reasoning"], "thought")
+        self.assertNotIn("data:image", json.dumps(answer["trace"]))  # the trace names the image, without its bytes
+        self.assertIn(harnesses.IMAGE_PLACEHOLDER, json.dumps(answer["trace"]))
+
+    def test_concise_modifier_adds_its_note_and_keeps_its_answers_apart(self):
+        calls, chat = self.capture()
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", chat):
+            results = Path(tmp) / "results"
+            self.run_pipeline(results, "solve", str(SYNTHETIC), "--models", "fake/solver")
+            output = self.run_pipeline(results, "solve", str(SYNTHETIC), "--models", "fake/solver", "--concise")
+            folders = sorted(path.name for path in (results / EXAM_ID / "answers").iterdir())
+            answer = json.loads((results / EXAM_ID / "answers" / "fake_solver~bare+concise" / "run1" / "1.a.json")
+                                .read_text())
+        self.assertIn("3 answered, 0 already there", output)  # the bare answers are not taken for concise ones
+        self.assertEqual(folders, ["fake_solver", "fake_solver~bare+concise"])
+        bare, concise = calls[0]["messages"], calls[3]["messages"]
+        self.assertEqual(concise[0]["content"], bare[0]["content"] + "\n\n" + prompts.CONCISE_NOTE)
+        self.assertEqual(concise[1:], bare[1:])  # the question itself is unchanged
+        self.assertEqual(answer["trace"][0]["messages"][0]["content"], concise[0]["content"])  # recorded as sent
+        self.assertEqual((answer["harness"], answer["harness_version"]), ("bare+concise", "bare 1, concise 1"))
+
+    def test_report_holds_the_answers_of_one_harness(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results = Path(tmp) / "results"
+            self.run_pipeline(results, "solve", str(SYNTHETIC), "--models", "fake/solver")
+            self.run_pipeline(results, "solve", str(SYNTHETIC), "--models", "fake/solver", "--concise")
+            graded = self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", "fake/grader",
+                                       "--solvers", "fake/solver")
+            self.run_pipeline(results, "report", str(SYNTHETIC))
+            self.run_pipeline(results, "report", str(SYNTHETIC), "--concise")
+            reports = results / "_reports"
+            summaries = {name: Reports.read_csv(reports / name / "summary.csv")
+                         for name in (EXAM_ID, EXAM_ID + "~bare+concise")}
+            selection = json.loads((reports / (EXAM_ID + "~bare+concise") / "selection.json").read_text())
+            grade = json.loads((results / EXAM_ID / "grades" / "fake_grader" / "fake_solver~bare+concise" / "run1"
+                                / "1.a.json").read_text())
+        self.assertIn("6 graded", graded)  # --solvers finds the answers of both harnesses
+        for summary in summaries.values():
+            self.assertEqual([(row["solver_model"], row["answers"], row["items_graded"]) for row in summary],
+                             [("fake/solver", "3/3", "3/3")])
+        self.assertEqual((selection["harness"], grade["solver_harness"]), ("bare+concise", "bare+concise"))
+
+    def test_one_budget_holds_for_all_the_requests_of_an_answer(self):
+        replies = iter([({"completion_tokens": 300}, "stop", 50.0), ({}, "length", 40.0)])
+        given = []
+
+        def chat(model, messages, task, meta=None, max_tokens=0, time_limit=None, **kwargs):
+            usage, finish, seconds = next(replies)
+            given.append((max_tokens, time_limit))
+            return "reply", {"usage": usage, "finish_reason": finish, "reasoning_chars": 0, "reasoning": "",
+                             "seconds": seconds}
+
+        session = harnesses.Session(SimpleNamespace(chat=chat), "fake/solver", "1.a", None, 1000, 120)
+        session.chat([{"role": "user", "content": "first"}])
+        session.chat([{"role": "user", "content": "second"}])
+        with self.assertRaises(harnesses.BudgetSpent):  # the second reply used every token it was given
+            session.chat([{"role": "user", "content": "third"}])
+        self.assertEqual(given, [(1000, 120), (700, 70.0)])
+        self.assertEqual((session.tokens, session.seconds, len(session.trace)), (1000, 90.0, 2))
+        self.assertEqual(session.usage()["completion_tokens"], 300)  # the server counted only the first
+
+    @staticmethod
+    def scripted(replies):
+        """A stand-in for LLM whose chat gives each request the reply that replies(messages) returns, and records the
+        messages and the budget it was given."""
+        calls = []
+
+        def chat(model, messages, task, meta=None, max_tokens=0, time_limit=None, **kwargs):
+            calls.append({"messages": messages, "max_tokens": max_tokens, "time_limit": time_limit})
+            return replies(messages), {"usage": {"completion_tokens": 100}, "finish_reason": "stop",
+                                       "reasoning_chars": 0, "reasoning": "", "seconds": 1.0}
+
+        return SimpleNamespace(chat=chat), calls
+
+    @staticmethod
+    def text_of(message):
+        content = message["content"]
+        return content if isinstance(content, str) else " ".join(p.get("text", "") for p in content)
+
+    def test_sandbox_keeps_variables_saves_plots_and_survives_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            figure = Path(tmp) / "beam.png"
+            figure.write_bytes(images.number_png(1234))
+            sandbox = harnesses.Sandbox([figure], "local", timeout=30)
+            try:
+                first = sandbox.run("x = 6 * 7\nprint(x)")
+                second = sandbox.run("print(x + 1)\nimport matplotlib.pyplot as plt\nplt.plot([0, 1], [0, x])")
+                drawn = sandbox.run("ax = show_figure('beam.png')\nax.plot([0, 20], [0, 20])\n"
+                                    "plt.savefig('drawn.png')")
+                failed = sandbox.run("1 / 0")
+                outside = sandbox.path("../../../etc/passwd")
+                found = (sandbox.path("drawn.png"), sandbox.path("figures/beam.png"))
+                folder = sandbox.folder
+            finally:
+                sandbox.close()
+        self.assertEqual((first["stdout"], second["stdout"]), ("42\n", "43\n"))  # the namespace persists
+        self.assertEqual(second["files"], ["plot_1.png"])  # an open figure is saved for the model
+        self.assertEqual(drawn["files"], ["drawn.png"])
+        self.assertIn("ZeroDivisionError", failed["error"])
+        self.assertIsNone(outside)
+        self.assertTrue(all(found))
+        self.assertFalse(folder.exists())  # the sandbox is deleted with the answer
+
+    def test_an_agent_runs_its_code_and_hands_in_its_figure(self):
+        def replies(messages):
+            if len(messages) == 2:
+                return ("I compute it.\n```python\nx = 6 * 7\nprint(x)\nimport matplotlib.pyplot as plt\n"
+                        "plt.plot([0, 1], [0, x])\nplt.savefig('line.png')\n```")
+            return "## Final answer\nThe result is $42$.\n[figure: line.png]\n[figure: missing.png]"
+
+        client, calls = self.scripted(replies)
+        sandbox = harnesses.Sandbox([], "local", timeout=30)
+        session = harnesses.Session(client, "fake/solver", "1.a", None, 1000, 120, sandbox=sandbox)
+        try:
+            answer = harnesses.agent.respond(session, "answer", [{"role": "system", "content": "Exam."},
+                                                                 {"role": "user", "content": "Question?"}])
+        finally:
+            session.close()
+        # everything the agent wrote, without its code, and only the cited files that exist
+        self.assertEqual(answer, harnesses.Answer("I compute it.\n\n## Final answer\nThe result is $42$.\n"
+                                                  "[figure: line.png]\n[figure: missing.png]\n\n## Final answer\n"
+                                                  "The result is $42$.\n[figure: line.png]\n[figure: missing.png]",
+                                                  ["line.png"], "answer"))
+        self.assertIn("Python sandbox", calls[0]["messages"][0]["content"])
+        self.assertIn(harnesses.sandbox.libraries(), calls[0]["messages"][0]["content"])  # what it may import
+        feedback = calls[1]["messages"][-1]["content"]  # the output and the image go back to the model
+        self.assertEqual(feedback[0]["type"], "image_url")
+        self.assertIn("42", feedback[-1]["text"])
+        self.assertEqual(calls[1]["max_tokens"], 900)  # one budget for all the requests of one agent
+        self.assertIn("missing.png, which do not exist", self.text_of(calls[2]["messages"][-1]))  # told once
+        self.assertEqual((len(session.trace), len(session.code_runs)), (3, 1))
+
+    def test_the_model_is_told_what_the_image_installs(self):
+        sandbox = harnesses.sandbox
+        dockerfile = (sandbox.FOLDER / "Dockerfile").read_text()
+        self.assertIn(f"FROM python:{sandbox.PYTHON_VERSION}.", dockerfile)  # the version the prompt names
+        self.assertIn("pip install --no-cache-dir -r /tmp/requirements.txt", dockerfile)  # and nothing else
+        told = sandbox.libraries()
+        for name, version in sandbox.packages():
+            shown, module = sandbox.IMPORT_NAMES.get(name, (name, name))
+            self.assertIn(f"{shown} {version}", told)
+            if module != shown:
+                self.assertIn(f"(import {module})", told)
+        self.assertEqual(dict(sandbox.packages())["opencv-python-headless"].split(".")[0], "4")
+
+    def test_the_model_is_told_the_size_of_each_figure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            figure = Path(tmp) / "beam.png"
+            figure.write_bytes(images.number_png(1234))
+            sandbox = harnesses.Sandbox([figure], "local", timeout=30)
+            try:
+                width, height = sandbox.sizes["beam.png"]
+                sentence = harnesses.agent._figures_sentence(sandbox)
+            finally:
+                sandbox.close()
+        self.assertIn(f"figures/beam.png ({width} × {height} pixels)", sentence)
+        self.assertIn('show_figure("beam.png")', sentence)
+
+    def test_code_next_to_the_final_answer_is_run_first_and_only_one_block_per_reply(self):
+        def replies(messages):
+            if len(messages) == 2:
+                return "```python\nprint('first')\n```\n```python\nprint('second')\n```"
+            return ("## Final answer\nSee the plot.\n[figure: p.png]\n```python\nimport matplotlib.pyplot as plt\n"
+                    "plt.plot([0, 1], [1, 0])\nplt.savefig('p.png')\n```")
+
+        client, calls = self.scripted(replies)
+        session = harnesses.Session(client, "fake/solver", "1.a", None, 10000, 600,
+                                    sandbox=harnesses.Sandbox([], "local", timeout=30))
+        try:
+            answer = harnesses.agent.respond(session, "answer", [{"role": "system", "content": "Exam."},
+                                                                 {"role": "user", "content": "Question?"}])
+        finally:
+            session.close()
+        self.assertEqual([run["stdout"] for run in session.code_runs], ["first\n", ""])  # one block per reply
+        self.assertIn("Only the first of your 2 code blocks was run", self.text_of(calls[1]["messages"][-1]))
+        self.assertEqual(answer.figures, ["p.png"])  # the code beside the final answer made the figure it cites
+        self.assertNotIn("```", answer.text)  # no code reaches the grader
+        self.assertEqual(answer.text, "## Final answer\nSee the plot.\n[figure: p.png]")
+
+    def test_every_code_block_of_a_final_reply_runs(self):
+        reply = ("## Final answer\nThe two plots.\n[figure: a.png]\n[figure: b.png]\n"
+                 "```python\nimport matplotlib.pyplot as plt\nplt.plot([0, 1])\nplt.savefig('a.png')\n```\n"
+                 "```python\nplt.figure()\nplt.plot([1, 0])\nplt.savefig('b.png')\n```")
+        client, calls = self.scripted(lambda messages: reply)
+        session = harnesses.Session(client, "fake/solver", "1.a", None, 10000, 600,
+                                    sandbox=harnesses.Sandbox([], "local", timeout=30))
+        try:
+            answer = harnesses.agent.respond(session, "answer", [{"role": "system", "content": "Exam."},
+                                                                 {"role": "user", "content": "Question?"}])
+        finally:
+            session.close()
+        self.assertEqual((len(calls), len(session.code_runs)), (1, 2))  # both blocks ran, no further request
+        self.assertEqual(answer.figures, ["a.png", "b.png"])
+        self.assertIn("This question has no figures.", calls[0]["messages"][0]["content"])
+
+    def test_an_agent_whose_budget_is_spent_hands_in_its_work_in_a_closing_request(self):
+        given = []
+
+        def chat(model, messages, task, meta=None, max_tokens=0, time_limit=None, **kwargs):
+            given.append({"max_tokens": max_tokens, "time_limit": time_limit, **kwargs, "messages": messages})
+            if len(given) == 1:
+                return ("```python\nimport matplotlib.pyplot as plt\nplt.plot([0, 1])\nplt.savefig('line.png')\n```",
+                        {"usage": {"completion_tokens": 120}, "finish_reason": "stop", "reasoning_chars": 0,
+                         "reasoning": "", "seconds": 1.0})
+            return ("## Final answer\nThe line rises.\n[figure: line.png]\n```python\nprint('not run')\n```",
+                    {"usage": {"completion_tokens": 30}, "finish_reason": "stop", "reasoning_chars": 0,
+                     "reasoning": "", "seconds": 1.0})
+
+        session = harnesses.Session(SimpleNamespace(chat=chat), "fake/solver", "1.a", None, 120, 600,
+                                    sandbox=harnesses.Sandbox([], "local", timeout=30))
+        try:
+            answer = harnesses.agent.respond(session, "answer", [{"role": "system", "content": "Exam."},
+                                                                 {"role": "user", "content": "Question?"}])
+        finally:
+            session.close()
+        closing = given[1]  # the 120 tokens were spent by the first round
+        self.assertEqual((closing["max_tokens"], closing["time_limit"]), harnesses.agent.CLOSING)
+        self.assertIs(closing["thinking"], False)
+        self.assertIn("Your code saved line.png", self.text_of(closing["messages"][-1]))
+        self.assertEqual(len(session.code_runs), 1)  # the code of the closing reply is not run
+        self.assertEqual((answer.text, answer.figures), ("## Final answer\nThe line rises.\n[figure: line.png]",
+                                                         ["line.png"]))
+        self.assertEqual(session.used["answer"][0], 150)  # the closing request is counted with the agent
+
+    def test_a_reply_of_only_code_at_the_end_gets_a_closing_request(self):
+        replies = iter(["## Final answer\n```python\nprint(1)\n```", "## Final answer\nThe result is 1."])
+        client, calls = self.scripted(lambda messages: next(replies))
+        session = harnesses.Session(client, "fake/solver", "1.a", None, 10000, 600,
+                                    sandbox=harnesses.Sandbox([], "local", timeout=30))
+        try:
+            answer = harnesses.agent.respond(session, "answer", [{"role": "system", "content": "Exam."},
+                                                                 {"role": "user", "content": "Question?"}])
+        finally:
+            session.close()
+        self.assertIn("Your code saved no figures.", self.text_of(calls[1]["messages"][-1]))
+        self.assertEqual(calls[1]["messages"][-2]["role"], "assistant")  # roles still alternate
+        self.assertEqual(answer.text, "## Final answer\n\n## Final answer\nThe result is 1.")
+
+    def test_a_failed_closing_request_leaves_what_the_agent_wrote(self):
+        def chat(model, messages, task, meta=None, max_tokens=0, **kwargs):
+            if kwargs.get("thinking") is False:
+                raise llm.IncompleteReply("the server stopped")
+            return "I start.\n```python\nprint(1)\n```", {"usage": {}, "finish_reason": "length",
+                                                              "reasoning_chars": 0, "reasoning": "", "seconds": 1.0}
+
+        session = harnesses.Session(SimpleNamespace(chat=chat), "fake/solver", "1.a", None, 1000, 600,
+                                    sandbox=harnesses.Sandbox([], "local", timeout=30))
+        try:
+            answer = harnesses.agent.respond(session, "answer", [{"role": "system", "content": "Exam."},
+                                                                 {"role": "user", "content": "Question?"}])
+        finally:
+            session.close()
+        self.assertEqual(answer.text, "I start.")
+
+    def test_correct_hands_in_the_corrected_answer_or_else_the_proposal(self):
+        for corrector, expected in (("The answer is 42.", ("The answer is 42.", "corrector")),
+                                    ("", ("The answer is 41.", "proposer"))):
+            client, calls = self.scripted(lambda messages, c=corrector: c if "<candidate>" in self.text_of(
+                messages[-1]) else "The answer is 41.")
+            session = harnesses.Session(client, "fake/solver", "1.a", None, 1000, 120)
+            question = synthetic_items()[0]["question"]
+            answer = harnesses.Correct().answer("1.a", question, [], session)
+            self.assertEqual((answer.text, answer.by), expected)
+            self.assertIn("The answer is 41.", self.text_of(calls[1]["messages"][-1]))
+            self.assertEqual([call["max_tokens"] for call in calls], [1000, 1000])  # each agent has a full budget
+            self.assertEqual([request["agent"] for request in session.trace], ["proposer", "corrector"])
+
+    def test_judge_sees_every_answer_and_falls_back_to_the_first_written_one(self):
+        for judge, expected in (("Judged: 42.", ("Judged: 42.", "judge")), ("", ("Second.", "answerer 2"))):
+            answers = iter(["", "Second.", "Third."])
+            client, calls = self.scripted(lambda messages, j=judge, a=answers: j if "<candidate>" in self.text_of(
+                messages[-1]) else next(a))
+            session = harnesses.Session(client, "fake/solver", "1.a", None, 1000, 120)
+            answer = harnesses.Judge().answer("1.a", synthetic_items()[0]["question"], [], session)
+            self.assertEqual((answer.text, answer.by), expected)
+            request = self.text_of(calls[3]["messages"][-1])
+            self.assertIn("3 candidate answers", request)
+            self.assertIn("Candidate 1:\n<candidate>\n(empty", request)
+            self.assertTrue(all(text in request for text in ("Second.", "Third.")))
+            self.assertEqual(len(session.trace), 4)
+
+    def test_figures_an_answer_hands_in_reach_the_grader_and_its_fingerprint(self):
+        graded = []
+
+        def chat(self_, model, messages, task, meta=None, **kwargs):
+            if task == "grade":
+                graded.append(messages)
+                return llm._fake_reply(model, task, meta or {}), reply_info()
+            last = Harnesses.text_of(messages[-1])
+            reply = ("## Final answer\nThe beam carries 42 kN.\n[figure: moment.png]" if "Images saved" in last
+                     or "<candidate>" in last else
+                     "```python\nimport matplotlib.pyplot as plt\nplt.plot([0, 1], [0, 1])\n"
+                     "plt.savefig('moment.png')\n```")
+            return reply, reply_info()
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", chat):
+            results = Path(tmp) / "results"
+            solved = self.run_pipeline(results, "solve", str(SYNTHETIC), "--models", "fake/solver", "--items",
+                                       str(self.one_item(tmp)), "--harness", "correct", "--sandbox",
+                                       "--sandbox-backend", "local")
+            folder = results / EXAM_ID / "answers" / "fake_solver~correct+sandbox" / "run1"
+            answer = json.loads((folder / "1.a.json").read_text())
+            blind = self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", "fake/grader")
+            self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", "fake/grader", "--images")
+            self.run_pipeline(results, "report", str(SYNTHETIC), "--harness", "correct", "--sandbox")
+            report = results / "_reports" / f"{EXAM_ID}~correct+sandbox"
+            fresh = Reports.read_csv(report / "items.csv")
+            (folder / answer["figures"][0]).write_bytes(images.number_png(7))  # the figure changes after grading
+            self.run_pipeline(results, "report", str(SYNTHETIC), "--harness", "correct", "--sandbox")
+            changed = Reports.read_csv(report / "items.csv")
+        self.assertIn("not isolated", solved)
+        self.assertEqual((answer["harness"], answer["submitted_by"]), ("correct+sandbox", "corrector"))
+        self.assertEqual(answer["figures"], ["1.a.figures/moment.png"])
+        self.assertEqual(set(answer["agents"]), {"proposer", "corrector"})
+        self.assertEqual([run["agent"] for run in answer["code_runs"]], ["proposer"])  # the corrector wrote at once
+        self.assertIn("1 answer(s) hand in figures and were left out", blind)
+        note = graded[0][1]["content"][-1]["text"]
+        self.assertIn("1 figure(s) of the answer (moment.png)", note)
+        self.assertEqual(sum(part["type"] == "image_url" for part in graded[0][1]["content"]), 1)
+        self.assertEqual([row["stale"] for row in fresh], [""])
+        self.assertEqual([row["stale"] for row in changed], ["answer"])
+
+    @staticmethod
+    def one_item(tmp):
+        path = Path(tmp) / "items.txt"
+        path.write_text(f"{EXAM_ID}/1.a\n")
+        return path
 
 
 class GraderPanel(PipelineTest):

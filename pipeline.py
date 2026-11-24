@@ -9,22 +9,27 @@ results folder, by default results/ in this repository (ignored by git):
     report      exams + grades -> _reports/<name>/items.csv, answers.csv, summary.csv, by_type.csv, selection.json
 
 exams.py reads the exams from the question database, tools.py holds the helper commands models, vision and view, and
-common.py the helpers shared by them. Console output never contains exam text. The points printed by grade and
-report are results and stay private. The commands are described in docs/pipeline.md.
+common.py the helpers shared by them, and harnesses/ how a model answers (solve --harness and its modifiers). Console
+output never contains exam text. The points printed by grade and report are results and stay private. The commands
+are described in docs/system/pipeline.md, the harnesses in docs/harnesses/.
 """
 
 import argparse
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import cast
 
 import exam_items
 import exams
+import harnesses
 import images
 import prompts
 import tools
-from common import (DEFAULT_RESULTS, IMAGES_SUFFIX, model_folder, model_list, now, open_results, parse_json,
-                    read_json, run_parallel, say, slug, strip_thinking, text_hash, write_csv, write_json)
+from common import (ANSWER_FIGURES, BARE_HARNESS, DEFAULT_RESULTS, HARNESS_SEPARATOR, IMAGES_SUFFIX, answer_hash,
+                    model_folder, model_list, now, open_results, parse_json, read_json, run_parallel, say, slug,
+                    strip_thinking, write_csv, write_json)
 from llm import DEFAULT_ENV, LLM, Message, RateLimit, ReplyInfo
 
 NO_SCHEMA_HELP = "do not send the JSON schema of the reply (response_format), for servers that do not support it"
@@ -45,40 +50,81 @@ def retry_messages(messages: list[Message], reply: str, problems: list[str]) -> 
     ]
 
 
-def solve_one(llm: LLM, args: argparse.Namespace, model: str, run: int, item: exam_items.ExamItem,
-              out: Path) -> bool:
-    """Ask one model under test one question and save its answer. Returns False if the request failed, which a
-    rerun retries."""
+def solve_one(llm: LLM, args: argparse.Namespace, harness: harnesses.Harness, model: str, run: int,
+              item: exam_items.ExamItem, out: Path) -> bool:
+    """Let one model under test answer one question through the harness and save its answer, with the figures it
+    hands in, if any, in <item>.figures/ next to it. Each agent of the harness has --max-tokens and --time-limit for
+    all its requests together. Returns False if the answer failed, which a rerun retries."""
     label = f"{model} run{run} {item['exam_id']} {item['item_id']}"
     question = item["question"]  # everything the model under test may see
     sent = question["figures"] if args.images else []
-    text = prompts.figures_note(len(sent)) + prompts.solve_user(item["item_id"], question)
-    urls = [images.file_url(Path(item["exam_dir"]) / file) for file in sent]
-    messages = [
-        {"role": "system", "content": prompts.SOLVE_SYSTEM.format(course=question["course"])},
-        {"role": "user", "content": prompts.with_figures(text, urls)},
-    ]
+    files = [Path(item["exam_dir"]) / file for file in sent]
     try:
-        reply, info = llm.chat(model, messages, "solve", {"item_id": item["item_id"]},
-                               temperature=args.temperature, max_tokens=args.max_tokens, time_limit=args.time_limit)
-    except Exception as error:  # keep going; a rerun retries what is missing
-        say(f"{label}: request failed ({type(error).__name__}: {error})")
+        session = harness.session(llm, model, item["item_id"], args.temperature, args.max_tokens, args.time_limit,
+                                  files)
+    except OSError as error:  # the sandbox did not start
+        say(f"{label}: the sandbox did not start ({type(error).__name__}: {error})")
         return False
-    seconds = info["seconds"]  # without the time spent waiting for the rate limit
-    answer = strip_thinking(reply)
+    try:
+        try:
+            answer = harness.answer(item["item_id"], question, files, session)
+        except Exception as error:  # keep going; a rerun retries what is missing
+            say(f"{label}: request failed ({type(error).__name__}: {error})")
+            return False
+        figures = []
+        for name in answer.figures:  # copied out of the sandbox, which is deleted with the session
+            target = out.with_name(f"{out.stem}{ANSWER_FIGURES}") / name.replace("/", "_")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(session.sandbox.path(name), target)  # type: ignore[union-attr, arg-type]
+            figures.append(str(target.relative_to(out.parent)))
+    finally:
+        session.close()
+    seconds = session.seconds  # without the time spent waiting for the rate limit or running code
+    # how the request that wrote the answer ended
+    finish_reason = next(request["finish_reason"] for request in reversed(session.trace)
+                         if request["agent"] == answer.by)
+    text = strip_thinking(answer.text)
+    agents = {agent: {"requests": sum(r["agent"] == agent for r in session.trace), "tokens": int(tokens),
+                      "seconds": round(spent, 1)} for agent, (tokens, spent) in session.used.items()}
     record: exam_items.AnswerFile = {
         "exam_id": item["exam_id"], "item_id": item["item_id"], "model": model, "run": run,
         "course": question["course"], "temperature": args.temperature, "max_tokens": args.max_tokens,
         "time_limit": args.time_limit, "prompt_version": prompts.PROMPT_VERSION, "images": args.images, "figures_sent": sent,
         "question_hash": item["question_hash"],
         "created": now(), "seconds": round(seconds, 1),
-        "finish_reason": info["finish_reason"], "usage": info["usage"],
-        "answer": answer, "raw_reply": reply,
+        "finish_reason": finish_reason, "usage": session.usage(),
+        "answer": text, "raw_reply": answer.text,
+        "harness": harness.name, "harness_version": harness.version, "figures": figures, "submitted_by": answer.by,
+        "requests": len(session.trace), "agents": agents, "trace": session.trace, "code_runs": session.code_runs,
     }
     write_json(out, record)
-    cut = {"length": ", cut off at max_tokens", "time": ", cut off at the time limit"}.get(info["finish_reason"], "")
-    say(f"{label}: {len(answer)} characters in {seconds:.0f}s{cut}")
+    cut = {"length": ", cut off at max_tokens", "time": ", cut off at the time limit"}.get(finish_reason, "")
+    extra = (f", {len(session.trace)} requests" if len(session.trace) > 1 else "") + (
+        f", {len(session.code_runs)} code runs" if session.code_runs else "") + (
+        f", {len(figures)} figure(s)" if figures else "")
+    say(f"{label}: {len(text)} characters in {seconds:.0f}s{extra}{cut}")
     return True
+
+
+def check_sandbox(harness: harnesses.Harness) -> None:
+    """Stop before any request when the sandbox cannot start: Docker without the image, or a missing Apptainer file.
+    Docker's image is tried by running it and importing every package of requirements.txt, since `docker image
+    inspect` can miss an image that runs (Docker Desktop's containerd store), and an old image under the same tag would
+    lack packages the model is told it has. The local backend is not isolated, so it is named on every start."""
+    if harness.sandbox == "docker":
+        modules = [harnesses.sandbox.IMPORT_NAMES.get(name, (name, name))[1] for name, _ in harnesses.sandbox.packages()]
+        tried = subprocess.run(["docker", "run", "--rm", "--network", "none", harness.image, "python", "-c",
+                                "import " + ", ".join(modules)], capture_output=True, text=True, check=False)
+        if tried.returncode != 0:
+            last = (tried.stderr.strip().splitlines() or ["no output"])[-1]
+            sys.exit(f"The sandbox image {harness.image} does not run with every package of requirements.txt "
+                     f"({last}); start Docker, or build the image with\n"
+                     f"    docker build -t {harness.image} harnesses/sandbox")
+    elif harness.sandbox == "apptainer" and not Path(harness.image).is_file():
+        sys.exit(f"The sandbox image {harness.image} is not a file; pass the .sif file with --sandbox-image")
+    elif harness.sandbox == "local":
+        print("Warning: the local sandbox is not isolated: the models' code can read every file you can, the API key "
+              "included. Use it for tests only.")
 
 
 def cmd_solve(args: argparse.Namespace) -> None:
@@ -91,6 +137,10 @@ def cmd_solve(args: argparse.Namespace) -> None:
     llm.require_models(args.models)
     llm.progress = args.parallel == 1  # one progress line per request would overwrite the others
     llm.rate = RateLimit(args.rate) if args.rate else None
+    harness = harnesses.harness(args.harness, args.modifiers, args.sandbox_backend if args.sandbox else None,
+                                args.sandbox_image)
+    if harness.sandbox:
+        check_sandbox(harness)
     tasks, skipped = [], 0
     # Run by run, so that a command stopped early has every model's first run, and within a run part by part with the
     # models in turn, so that the parallel requests are shared among the models' servers: all of them on one model
@@ -98,33 +148,40 @@ def cmd_solve(args: argparse.Namespace) -> None:
     for run in range(1, args.runs + 1):
         for item in items:
             for model in args.models:
-                folder = results / item["exam_id"] / "answers" / model_folder(model, args.images) / f"run{run}"
+                folder = (results / item["exam_id"] / "answers" / model_folder(model, args.images, harness.name)
+                          / f"run{run}")
                 out = folder / f"{slug(item['item_id'])}.json"
                 if out.exists():
                     skipped += 1
                 else:
                     tasks.append((model, run, item, out))
-    answered = run_parallel(lambda task: solve_one(llm, args, *task), tasks, args.parallel)
+    answered = run_parallel(lambda task: solve_one(llm, args, harness, *task), tasks, args.parallel)
     print(f"{answered.count(True)} answered, {skipped} already there, {answered.count(False)} failed")
 
 
-def ask_grader(llm: LLM, args: argparse.Namespace, item: exam_items.ExamItem,
-               answer: str) -> tuple[exam_items.Grade | None, list[str], int, ReplyInfo]:
+def ask_grader(llm: LLM, args: argparse.Namespace, item: exam_items.ExamItem, answer: str,
+               answer_figures: list[Path] | None = None) -> tuple[exam_items.Grade | None, list[str], int, ReplyInfo]:
     """Ask the grader until its reply passes check_grade. Unless --no-schema is given, the request carries
     GRADE_SCHEMA, so the server only lets the grader write JSON of the right shape; check_grade still checks
-    the points. Returns (grade, problems, attempts, info), where info describes the last request."""
+    the points. The figures an answer handed in (answer_figures, only with --images) come after the question's and
+    the solution's, named as the answer cites them. Returns (grade, problems, attempts, info), where info describes
+    the last request."""
     rubric = item["grading"]["rubric"]
     question, solution = (item["question"]["figures"], item["grading"]["solution_figures"]) if args.images else ([], [])
+    drawn = answer_figures or []
     urls = [images.file_url(Path(item["exam_dir"]) / file) for file in question + solution]
+    urls += [images.file_url(file) for file in drawn]
+    note = prompts.figures_note(len(question), len(solution),
+                                named=[("the answer", [file.name for file in drawn])])
     messages = [
         {"role": "system", "content": prompts.GRADE_SYSTEM},
-        {"role": "user", "content": prompts.with_figures(prompts.figures_note(len(question), len(solution))
-                                                          + prompts.grade_user(item, answer), urls)},
+        {"role": "user", "content": prompts.with_figures(note + prompts.grade_user(item, answer), urls)},
     ]
     meta = {"allowed": [criterion["allowed"] for criterion in rubric]}
     schema = None if args.no_schema else exam_items.GRADE_SCHEMA
     problems: list[str] = []
-    info: ReplyInfo = {"usage": {}, "finish_reason": None, "reasoning_chars": 0, "seconds": 0}  # until one succeeds
+    # until one succeeds
+    info: ReplyInfo = {"usage": {}, "finish_reason": None, "reasoning_chars": 0, "reasoning": "", "seconds": 0}
     for attempt in range(1, args.attempts + 1):
         try:
             reply, info = llm.chat(args.model, messages, "grade", meta, temperature=args.temperature,
@@ -152,17 +209,19 @@ def empty_grade(rubric: list[exam_items.Criterion]) -> exam_items.Grade:
 
 
 def grade_one(llm: LLM, args: argparse.Namespace, item: exam_items.ExamItem, answer: exam_items.AnswerFile,
-              out: Path) -> bool:
-    """Grade one answer and save the grade. Returns False if no valid grade came back, which a rerun retries. An
-    empty answer, cut off before the model wrote anything after its reasoning, gets 0 without a request."""
+              answer_path: Path, out: Path) -> bool:
+    """Grade one answer, with the figures it handed in, and save the grade. Returns False if no valid grade came back,
+    which a rerun retries. An empty answer, cut off before the model wrote anything after its reasoning, gets 0
+    without a request."""
     label = f"{answer['model']} run{answer['run']} {item['exam_id']} {item['item_id']}"
-    info: ReplyInfo = {"usage": {}, "finish_reason": None, "reasoning_chars": 0, "seconds": 0}
+    figures = [answer_path.parent / file for file in answer.get("figures", [])]
+    info: ReplyInfo = {"usage": {}, "finish_reason": None, "reasoning_chars": 0, "reasoning": "", "seconds": 0}
     if not answer["answer"].strip():
         grade, attempts = empty_grade(item["grading"]["rubric"]), 0
     else:
         if answer["model"] == args.model:
             say(f"{label}: warning, the grader is grading its own answer")
-        found, problems, attempts, info = ask_grader(llm, args, item, answer["answer"])
+        found, problems, attempts, info = ask_grader(llm, args, item, answer["answer"], figures)
         if found is None:
             say(f"{label}: no valid grade after {attempts} attempts: {'; '.join(problems)}")
             return False
@@ -171,10 +230,11 @@ def grade_one(llm: LLM, args: argparse.Namespace, item: exam_items.ExamItem, ans
     maximum = item["question"]["points"]
     record: exam_items.GradeFile = {
         "exam_id": item["exam_id"], "item_id": item["item_id"], "solver_model": answer["model"],
-        "solver_images": answer["images"], "run": answer["run"], "grader_model": args.model,
+        "solver_images": answer["images"], "solver_harness": answer.get("harness", BARE_HARNESS),
+        "run": answer["run"], "grader_model": args.model,
         "grader_images": args.images, "grader_temperature": args.temperature,
         "schema": not args.no_schema, "prompt_version": prompts.PROMPT_VERSION,
-        "grading_hash": item["grading_hash"], "answer_hash": text_hash(answer["answer"]),
+        "grading_hash": item["grading_hash"], "answer_hash": answer_hash(answer["answer"], figures),
         "criteria": [criterion["id"] for criterion in item["grading"]["rubric"]], "created": now(),
         "attempts": attempts, "seconds": info["seconds"], "usage": info["usage"],
         "reasoning_chars": info["reasoning_chars"], "points": points, "max_points": maximum,
@@ -195,7 +255,7 @@ def cmd_grade(args: argparse.Namespace) -> None:
     llm.require_models([args.model])
     llm.progress = args.parallel == 1
     llm.rate = RateLimit(args.rate) if args.rate else None
-    tasks, skipped, stale, blind = [], 0, 0, 0
+    tasks, skipped, stale, blind, drawn = [], 0, 0, 0, 0
     solvers = {slug(model) for model in args.solvers or []}
     for item in items:
         if item["grading"]["solution_figures"] and not args.images:
@@ -205,7 +265,8 @@ def cmd_grade(args: argparse.Namespace) -> None:
         for path in sorted(answers.glob(f"*/run{args.run or '*'}/{slug(item['item_id'])}.json")):
             # By the answer's folder, which solve names after the model, before existing grades are counted, so that
             # other models' grades are not counted and their answers not even read.
-            if solvers and path.relative_to(answers).parts[0].removesuffix(IMAGES_SUFFIX) not in solvers:
+            solver = path.relative_to(answers).parts[0].removesuffix(IMAGES_SUFFIX).split(HARNESS_SEPARATOR)[0]
+            if solvers and solver not in solvers:
                 continue
             # Filed by grader first, so that a second grader's grades of the same answers can sit next to them.
             grader = model_folder(args.model, args.images)
@@ -219,13 +280,19 @@ def cmd_grade(args: argparse.Namespace) -> None:
                 print(f"{answer['model']} run{answer['run']} {item['exam_id']} {item['item_id']}: the question has "
                       "changed since it was answered; delete the answer to ask again")
                 continue
-            tasks.append((item, answer, out))
+            if answer.get("figures") and not args.images:
+                drawn += 1  # the grader would not see the figures the answer hands in
+                continue
+            tasks.append((item, answer, path, out))
     graded = run_parallel(lambda task: grade_one(llm, args, *task), tasks, args.parallel)
     print(f"{graded.count(True)} graded, {skipped} already there, {stale} answers to changed questions, "
           f"{graded.count(False)} failed")
     if blind:
         print(f"{blind} item(s) need the solution's figures and were left out; grade them with --images and a model "
               "that reads images")
+    if drawn:
+        print(f"{drawn} answer(s) hand in figures and were left out; grade them with --images and a model that reads "
+              "images")
 
 
 SOLVER_KEYS = ("solver_model", "solver_images", "run")
@@ -262,24 +329,33 @@ def cmd_report(args: argparse.Namespace) -> None:
     """Sum the points per grader, model and run over the selected items, and per answer type. A grade whose answer
     or whose question, solution or rubric has changed since is stale: it is listed but not counted. The share of
     points is given only when every selected item has a valid grade, since a share of an incomplete grading would
-    look like a low score."""
+    look like a low score. A report holds the answers of one harness (--harness and its modifiers, bare alone by
+    default), so that every chart and table made from it compares the models under the same harness."""
     results = open_results(args.results)
     items = exams.selected_items(args)
-    rows, answers = [], []
+    harness = harnesses.harness(args.harness, args.modifiers, "local" if args.sandbox else None).name
+    rows, answers, prompt_versions = [], [], set()
     for item in items:
         exam = results / item["exam_id"]
         for path in sorted((exam / "answers").glob(f"*/run*/{slug(item['item_id'])}.json")):
             answer = read_json(path)
+            if answer.get("harness", BARE_HARNESS) != harness:
+                continue
+            if answer.get("prompt_version"):  # the planted answers of the invented exam have none
+                prompt_versions.add(answer["prompt_version"])
             if answer["question_hash"] == item["question_hash"]:  # an answer to today's question
                 answers.append({"solver_model": answer["model"], "solver_images": answer["images"],
                                 "run": answer["run"], "exam_id": item["exam_id"], "item_id": item["item_id"]})
         for path in sorted((exam / "grades").glob(f"*/*/run*/{slug(item['item_id'])}.json")):
             grade: exam_items.GradeFile = read_json(path)
+            if grade.get("solver_harness", BARE_HARNESS) != harness:
+                continue
             # grades/<grader>/<solver>/run<k>/<item>.json grades answers/<solver>/run<k>/<item>.json
             answer_path = exam / "answers" / Path(*path.relative_to(exam / "grades").parts[1:])
             answer: exam_items.AnswerFile | None = read_json(answer_path) if answer_path.exists() else None
             if (answer is None or answer["question_hash"] != item["question_hash"]
-                    or grade["answer_hash"] != text_hash(answer["answer"])):
+                    or grade["answer_hash"] != answer_hash(answer["answer"], [answer_path.parent / file for file
+                                                                              in answer.get("figures", [])])):
                 stale = "answer"
             elif grade["grading_hash"] != item["grading_hash"]:
                 stale = "grade"
@@ -303,8 +379,12 @@ def cmd_report(args: argparse.Namespace) -> None:
                 "flag_for_review": grade["flag_for_review"], "stale": stale,
             })
     if not rows:
-        sys.exit("No grades of these items yet. Run grade first.")
-    folder = results / "_reports" / exams.report_name(items, exams.filters(args))
+        sys.exit(f"No grades of these items' answers through the {harness} harness yet. Run grade first.")
+    if len(prompt_versions) > 1:
+        print(f"Warning: these answers were given with {len(prompt_versions)} prompt versions "
+              f"({', '.join(sorted(prompt_versions))}), which are not comparable; answer them again with one")
+    through = "" if harness == BARE_HARNESS else HARNESS_SEPARATOR + harness
+    folder = results / "_reports" / (exams.report_name(items, exams.filters(args)) + through)
     folder.mkdir(parents=True, exist_ok=True)
     write_csv(folder / "items.csv", rows)
     if answers:  # every answer to today's questions, graded or not: analysis.py tells a failed grade from no answer
@@ -322,7 +402,7 @@ def cmd_report(args: argparse.Namespace) -> None:
     write_csv(folder / "by_type.csv", by_type)
     write_json(folder / "selection.json", {
         "created": now(), "paths": [str(path) for path in args.paths], "filters": exams.filters(args),
-        "allow_draft": args.allow_draft, "dataset_commit": exams.dataset_commit(),
+        "allow_draft": args.allow_draft, "dataset_commit": exams.dataset_commit(), "harness": harness,
         "items": [f"{item['exam_id']}/{item['item_id']}" for item in items],
     })
     for row in summary:
@@ -334,6 +414,26 @@ def cmd_report(args: argparse.Namespace) -> None:
         print(f"{solver} run{row['run']}, graded by {grader}: {result}, {row['items_graded']} items graded{stale}, "
               f"{row['flagged']} flagged")
     print(f"-> {folder}: items.csv, answers.csv, summary.csv, by_type.csv, selection.json")
+
+
+def add_harness_arguments(parser: argparse.ArgumentParser, purpose: str, solve: bool = False) -> None:
+    """--harness, the strategy, --sandbox and one switch per modifier, such as --concise, which together name the
+    harness; solve also gets the sandbox's backend and image."""
+    parser.add_argument("--harness", choices=sorted(harnesses.STRATEGIES), default=BARE_HARNESS,
+                        help=f"the strategy: {purpose} (default: %(default)s, one request as in v2)")
+    parser.add_argument("--sandbox", action="store_true",
+                        help="let every agent run Python (numpy, scipy, sympy, matplotlib) to calculate and draw, in "
+                             "one sandbox per answer shared by its agents")
+    if solve:
+        parser.add_argument("--sandbox-backend", choices=harnesses.BACKENDS, default="docker",
+                            help="how the sandbox runs: docker on this computer, apptainer on Euler, local only for "
+                                 "tests, since it is not isolated (default: %(default)s)")
+        parser.add_argument("--sandbox-image", default=harnesses.DEFAULT_IMAGE,
+                            help="the Docker image, or the Apptainer .sif file, built from "
+                                 "harnesses/sandbox/Dockerfile (default: %(default)s)")
+    for name, modifier in harnesses.MODIFIERS.items():
+        parser.add_argument(f"--{name}", dest="modifiers", action="append_const", const=name, default=[],
+                            help=f"apply the {name} modifier to every request ({modifier.__doc__ or name})")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -365,6 +465,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--rate", type=int, help=RATE_HELP)
     p.add_argument("--images", action="store_true",
                    help="send each question's figures (models that read images only, see the vision command)")
+    add_harness_arguments(p, "how the models answer, see harnesses/; the answers of any harness but bare alone go "
+                             "into folders of their own, <model>~<harness>", solve=True)
     p.set_defaults(func=cmd_solve)
 
     p = sub.add_parser("grade", help="grade every answer to the items of the exams with the grader model")
@@ -389,6 +491,8 @@ def main(argv: list[str] | None = None) -> None:
 
     p = sub.add_parser("report", help="sum up the grades of the items of the exams per grader, model and run")
     exams.add_selection_arguments(p)
+    add_harness_arguments(p, "report on the answers of this harness only; any report but bare's goes into "
+                             "_reports/<name>~<harness>")
     p.set_defaults(func=cmd_report)
 
     tools.add_parsers(sub)

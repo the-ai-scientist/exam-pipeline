@@ -11,7 +11,7 @@ import sys
 import threading
 import time
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Any, NotRequired, TypedDict
 from urllib.parse import urlparse
 
 DEFAULT_ENV = Path.home() / "dslab-private" / ".env"
@@ -45,7 +45,9 @@ class ReplyInfo(TypedDict):
     finish_reason: str | None  # "stop" when the model ended by itself, "length" when it hit max_tokens, "time"
     # when it was cut off at the time limit
     reasoning_chars: int  # length of the reasoning that some servers send separately from the reply
+    reasoning: str  # that reasoning itself, also when the reply was cut off before the model wrote anything else
     seconds: float  # from the server accepting the request to the end of the reply, without any wait before it
+    tool_calls: NotRequired[list[dict]]  # native tool calls, {"name", "arguments"}, which the text also renders
 
 
 class LLM:
@@ -123,7 +125,7 @@ class LLM:
         """
         if self.fake:
             return _fake_reply(model, task, meta or {}), {"usage": {}, "finish_reason": "stop", "reasoning_chars": 0,
-                                                          "seconds": 0.0}
+                                                          "reasoning": "", "seconds": 0.0}
         options: dict = {} if temperature is None else {"temperature": temperature}
         if not thinking:
             options["extra_body"] = {"chat_template_kwargs": {"enable_thinking": False}}
@@ -132,7 +134,8 @@ class LLM:
         stream = self._create(model=model, messages=messages, max_tokens=max_tokens,
                               stream=True, stream_options={"include_usage": True}, **options)
         start = time.monotonic()  # once the request was accepted, since a time limit on the server counts from there
-        parts, reasoning_chars, finish_reason, usage = [], 0, None, {}
+        parts, reasoning, reasoning_chars, finish_reason, usage = [], [], 0, None, {}
+        calls: dict[int, dict] = {}  # native tool calls by index, their arguments arriving in pieces
         progress = _Progress(self.progress)
         try:
             for chunk in stream:
@@ -142,7 +145,16 @@ class LLM:
                     if choice.delta.content:
                         parts.append(choice.delta.content)
                     extra = choice.delta.model_extra or {}
-                    reasoning_chars += len(extra.get("reasoning") or extra.get("reasoning_content") or "")
+                    thought = extra.get("reasoning") or extra.get("reasoning_content") or ""
+                    if thought:
+                        reasoning.append(thought)
+                        reasoning_chars += len(thought)
+                    for call in getattr(choice.delta, "tool_calls", None) or []:
+                        entry = calls.setdefault(call.index, {"name": "", "arguments": ""})
+                        if call.function and call.function.name:
+                            entry["name"] = call.function.name
+                        if call.function and call.function.arguments:
+                            entry["arguments"] += call.function.arguments
                     finish_reason = choice.finish_reason or finish_reason
                 progress.show(reasoning_chars, sum(map(len, parts)))
                 if finish_reason is None and time_limit is not None and time.monotonic() - start >= time_limit:
@@ -153,6 +165,8 @@ class LLM:
             progress.clear()
         if finish_reason is None and time_limit is not None and time.monotonic() - start >= time_limit:
             finish_reason = "time"  # the server ended the request at its own time limit
+        if finish_reason == "tool_calls":  # the model ended its turn with a tool call, as complete as "stop"
+            finish_reason = "stop"
         if finish_reason not in ("stop", "length", "time"):
             tokens = usage.get("completion_tokens")
             raise IncompleteReply(
@@ -161,8 +175,12 @@ class LLM:
                 + (f"finish reason {finish_reason!r}" if finish_reason else "no finish reason") + " and "
                 + (f"{tokens} tokens counted by the server" if tokens is not None else "no token count")
                 + " (the server or the connection stopped it before the model was done)")
-        return "".join(parts), {"usage": usage, "finish_reason": finish_reason, "reasoning_chars": reasoning_chars,
-                                "seconds": time.monotonic() - start}
+        info: ReplyInfo = {"usage": usage, "finish_reason": finish_reason, "reasoning_chars": reasoning_chars,
+                           "reasoning": "".join(reasoning), "seconds": time.monotonic() - start}
+        if calls:
+            info["tool_calls"] = list(calls.values())
+            parts.append(_tool_calls_as_text(info["tool_calls"]))
+        return "".join(parts), info
 
     def _create(self, **request: Any) -> Any:
         """Send a chat request, at most at the rate of self.rate. A request the server refuses because too many were
@@ -230,6 +248,25 @@ class _Progress:
         if self.enabled:
             sys.stderr.write("\r\033[K")  # back to the line start and erase it
             sys.stderr.flush()
+
+
+def _tool_calls_as_text(calls: list[dict]) -> str:
+    """Native tool calls written out as the text the harnesses read: a call whose arguments hold code, such as
+    {"code": "..."}, becomes a ```python block, which harnesses/agent.py runs; any other call is shown as JSON. Some
+    models make such calls on servers that parse them, although no tool was offered."""
+    blocks = []
+    for call in calls:
+        try:
+            arguments = json.loads(call["arguments"] or "{}")
+        except ValueError:
+            arguments = call["arguments"]
+        values = list(arguments.values()) if isinstance(arguments, dict) else []
+        strings = [value for value in values if isinstance(value, str)]
+        code = arguments.get("code") if isinstance(arguments, dict) else None
+        code = code if isinstance(code, str) else strings[0] if len(strings) == 1 else None
+        blocks.append(f"```python\n{code}\n```" if code is not None
+                      else "```json\n" + json.dumps({"tool": call["name"], "arguments": arguments}) + "\n```")
+    return "\n\n" + "\n\n".join(blocks)
 
 
 def _fake_reply(model: str, task: str, meta: dict) -> str:

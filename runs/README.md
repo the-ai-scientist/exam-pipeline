@@ -4,7 +4,7 @@ Each script here is one experiment as we ran it; the date in its name is about w
 
 | Script | What it does | Output | Status |
 |---|---|---|---|
-| [`2026-10-23_night.sh`](2026-10-23_night.sh) | Baseline v1: 7 models answer all 278 parts twice at 16,000 tokens (gpt-oss-120b the parts without figures), Nemotron grades the parts without solution figures | `results/v1/` | history ([report](../docs/archive/baseline-v1.md)) |
+| [`2026-10-23_night.sh`](2026-10-23_night.sh) | Baseline v1: 7 models answer all 278 parts twice at 16,000 tokens (gpt-oss-120b the parts without figures), Nemotron grades the parts without solution figures | `results/v1/` | history ([report](../docs/history/archive/baseline-v1.md)) |
 | [`2026-10-24_budget_pilot.sh`](2026-10-24_budget_pilot.sh) | Answers again the parts the reasoning models left empty, at 32,000 and 48,000 tokens, to choose the limit of v2 (run on 1 November) | `results/_archive/pilot_budget/` | history |
 | [`2026-11-02_v2.sh`](2026-11-02_v2.sh) | Baseline v2: the same models answer the parts twice at 48,000 tokens or 590 seconds | `results/v2/` (answers) | current |
 | [`2026-11-02_graders.sh`](2026-11-02_graders.sh) | The grader panel: six graders, nine grading passes on run 1 of v2 | `results/v2/` (grades) | current |
@@ -12,6 +12,6 @@ Each script here is one experiment as we ran it; the date in its name is about w
 | [`2026-11-04_check_sample.py`](2026-11-04_check_sample.py) | The check of the graders: draws 50 random and 25 disputed answers, the reference grades, the comparison and its charts | `results/v2/samples/` | current |
 | [`2026-11-05_ablation.sh`](2026-11-05_ablation.sh) | The figure ablation: DeepSeek V4.1 Flash and Qwen 3.6 35B answer the 164 parts with figures in the question twice without the figures, graded as in v2 | `results/ablation/` | current |
 | [`2026-11-06_ablation_parts.py`](2026-11-06_ablation_parts.py) | The figure ablation part by part: each of the 164 parts with and without its figures, against the noise between the two runs of v2 | `results/ablation/_reports/…/parts_vs_v2.csv` | current |
-| [`rebuild_figures.sh`](rebuild_figures.sh) | Rebuilds the v2 report and every chart used in the docs, and copies them into `docs/figures/` | `docs/figures/baseline-v2/`, `graders-v2/`, `failure-modes/` | current |
+| [`rebuild_figures.sh`](rebuild_figures.sh) | Rebuilds the v2 report and every chart used in the docs, and copies them into `docs/results/figures/` | `docs/results/figures/baseline-v2/`, `graders-v2/`, `failure-modes/` | current |
 
 The scripts that started the server requests (`night`, `budget_pilot`, `v2`, `graders`, `run2_grades`, `ablation`) can be run again: each one skips the answers and grades already saved, so a second start continues where the first stopped. Run them with `caffeinate -is zsh runs/<script>` so that the Mac does not sleep.

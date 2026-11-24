@@ -1,11 +1,44 @@
 """Prompts for the two model roles: models under test and grader. Changing a prompt changes the experiment, so bump
-PROMPT_VERSION, which every answer and grade records."""
+PROMPT_VERSION, which every answer and grade records. A prompt that only a harness adds, such as CONCISE_NOTE,
+TOOLS_NOTE or the requests of the corrector and the judge, is versioned by that part of the harness instead
+(harnesses/), and the answers record both."""
 
 from exam_items import ExamItem, Question, scores_text
 
 PROMPT_VERSION = "2026-10-23.1"
 
 SOLVE_SYSTEM = """You are taking a written exam in the university course {course}. Answer the question as a strong student would during the exam, without asking for clarification. Show the main steps of your reasoning and state the final result clearly. Write mathematics in LaTeX."""
+
+# Added to SOLVE_SYSTEM by the concise harness. The models do not know that an answer has a time limit, nor how fast
+# their server is; in v2 most cut-off answers were still reasoning when the limit came, so they were left empty.
+CONCISE_NOTE = """Your time for this question is limited: an answer still unfinished after a few minutes is lost, and only your final answer is graded. Work efficiently. Reason only as far as the question needs, check each intermediate result once, do not re-derive results you already have, and do not try other methods once one works. Write your final answer as soon as you are confident in it."""
+
+# Added to the system message of every agent that has the sandbox (harnesses/agent.py). The model writes plain
+# Python blocks in its reply rather than tool calls, which not every server enables.
+TOOLS_NOTE = """You have a Python sandbox for calculations and drawings. Its specification:
+- Python {python} with the standard library and only these packages: {libraries}. Nothing else can be installed, and there is no internet. There is no display: matplotlib draws to files only, and plt.show() does nothing.
+- To run code, end your message with one ```python block and stop there; you receive what it printed (at most {output} characters), its errors and at most {images} of the images it saved, and you can then continue. Variables and files persist between runs. A run is stopped after {timeout} seconds, and the sandbox has {memory} of memory. You can run code at most {runs} times.
+- Save every plot with plt.savefig("<name>.png"); figures still open after a run are saved as plot_<n>.png.
+- {figures}
+
+When you are done, write a line "## Final answer" followed by your complete answer as you would hand it in: the main steps and every result in words and LaTeX, since the code and its output are not graded. To hand in a drawing or a plot, cite its file on a line of its own as [figure: <file>.png], only for files your code has saved; only the figures cited there are graded."""
+
+# The closing request of an agent with the sandbox, when its budget or its runs of code are spent, or when its last
+# reply was only code (harnesses/agent.py). Sent with reasoning switched off; code in its reply is not run.
+CLOSING_REQUEST = """Stop working now and hand in your answer: write a line "## Final answer", then your complete answer in words and LaTeX, from the work above: the main steps and every result. Do not write any more code; it would not be run. {saved}"""
+
+# The second agent of the correct strategy, after the question (harnesses/correct.py).
+CORRECT_REQUEST = """Another student wrote the candidate answer below to this question. Check it carefully: every step, every number and the final results, against the question. Then write the complete answer you would hand in yourself: keep what is right, correct what is wrong and complete what is missing. Write it as a full answer, not as a list of corrections, and do not mention the candidate. If the candidate is empty, answer the question yourself.
+
+Candidate answer:
+<candidate>
+{candidate}
+</candidate>"""
+
+# The judge of the judge strategy, after the question (harnesses/judge.py).
+JUDGE_REQUEST = """Other students wrote the {count} candidate answers below to this question. Compare them, decide which one is most likely correct, and check it carefully against the question and against the others. Then write the complete answer you would hand in yourself, based on the best candidate: correct what is wrong and complete what is missing. Write it as a full answer, and do not mention the candidates. If every candidate is empty, answer the question yourself.
+
+{candidates}"""
 
 GRADE_SYSTEM = """You grade one answer to a question from a university exam, using the official solution and its points breakdown.
 
@@ -23,10 +56,12 @@ def with_figures(text: str, urls: list[str]) -> str | list[dict]:
     return [{"type": "image_url", "image_url": {"url": url}} for url in urls] + [{"type": "text", "text": text}]
 
 
-def figures_note(question: int, solution: int = 0) -> str:
-    """The line that tells the model which of the images before the text belong to what."""
+def figures_note(question: int, solution: int = 0, named: list[tuple[str, list[str]]] | None = None) -> str:
+    """The line that tells the model which of the images before the text belong to what. named lists further groups,
+    such as the figures of an answer, as (whose, file names), after the question's and the solution's."""
     groups = [f"{n} figure(s) of {what}" for n, what in ((question, "the question"),
                                                           (solution, "the official solution")) if n]
+    groups += [f"{len(files)} figure(s) of {whose} ({', '.join(files)})" for whose, files in named or [] if files]
     return f"The images above are, in order: {', then '.join(groups)}.\n\n" if groups else ""
 
 

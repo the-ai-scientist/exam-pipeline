@@ -19,11 +19,11 @@ Baseline v2 is our current benchmark of the models. Eight open models answered e
 | Apertus v1.5 70B | CSCS | 278 |
 | Apertus v1.5 8B | CSCS | 278 |
 
-**Limits.** Each answer could use 48,000 tokens, reasoning included, or 590 seconds, whichever came first (290 seconds for Gemma and the two Apertus models, since CSCS ended the requests of Gemma and Apertus 70B at five minutes). An answer cut off at either limit keeps what it wrote and is graded on it. [The history](history.md) explains how we chose these limits.
+**Limits.** Each answer could use 48,000 tokens, reasoning included, or 590 seconds, whichever came first (290 seconds for Gemma and the two Apertus models, since CSCS ended the requests of Gemma and Apertus 70B at five minutes). An answer cut off at either limit keeps what it wrote and is graded on it. [The history](../history/history.md) explains how we chose these limits.
 
 **Grading.** DeepSeek V4.1 Flash, shown the figures of the question and of the solution, graded 4,105 of the 4,108 answers per rubric criterion; the 3 it failed on are left out of the scores. We chose it after comparing six graders ([graders-v2.md](graders-v2.md)).
 
-**Score.** A score is the points earned as a share of the maximum, over every part a model was given and both runs. An answer cut off before the model wrote anything counts 0. The intervals are 95% bootstrap intervals over the problems ([pipeline.md](pipeline.md#charts-of-the-models-analysispy)); they show how much a score depends on which problems are in the benchmark, not the variation between runs.
+**Score.** A score is the points earned as a share of the maximum, over every part a model was given and both runs. An answer cut off before the model wrote anything counts 0. The intervals are 95% bootstrap intervals over the problems ([pipeline.md](../system/pipeline.md#charts-of-the-models-analysispy)); they show how much a score depends on which problems are in the benchmark, not the variation between runs.
 
 ## What was measured
 
@@ -105,4 +105,4 @@ On the parts with figures, which need long reasoning, v2 therefore measures the 
 
 ## How to reproduce
 
-The answers come from [`runs/2026-11-02_v2.sh`](../runs/2026-11-02_v2.sh), the grades of run 1 from the DeepSeek pass in [`runs/2026-11-02_graders.sh`](../runs/2026-11-02_graders.sh) and those of run 2 from [`runs/2026-11-04_run2_grades.sh`](../runs/2026-11-04_run2_grades.sh). [`runs/rebuild_figures.sh`](../runs/rebuild_figures.sh) rebuilds the report and every chart on this page from the saved grades.
+The answers come from [`runs/2026-11-02_v2.sh`](../../runs/2026-11-02_v2.sh), the grades of run 1 from the DeepSeek pass in [`runs/2026-11-02_graders.sh`](../../runs/2026-11-02_graders.sh) and those of run 2 from [`runs/2026-11-04_run2_grades.sh`](../../runs/2026-11-04_run2_grades.sh). [`runs/rebuild_figures.sh`](../../runs/rebuild_figures.sh) rebuilds the report and every chart on this page from the saved grades.

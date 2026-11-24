@@ -1,42 +1,27 @@
 # How the pipeline works
 
-This page is the reference for the commands. The [README](../README.md) gives the overview, and `uv run python pipeline.py <command> --help` lists every option.
+This page is the reference for the commands. The [README](../../README.md) gives the overview, and `uv run python pipeline.py <command> --help` lists every option.
 
-Each command takes exam folders of the question database and writes into a results folder, `results/` by default (`--results` before the command changes it), which Git ignores. A command that makes one request per item skips the items whose output file already exists, so running it again continues where it stopped, and deleting an output file requests it again. The main steps are in [`pipeline.py`](../pipeline.py), the helper commands in [`tools.py`](../tools.py), the reading of the database in [`exams.py`](../exams.py), the prompts in [`prompts.py`](../prompts.py) and the file formats (`ExamItem`, `AnswerFile`, `GradeFile`) in [`exam_items.py`](../exam_items.py).
+Each command takes exam folders of the question database and writes into a results folder, `results/` by default (`--results` before the command changes it), which Git ignores. A command that makes one request per item skips the items whose output file already exists, so running it again continues where it stopped, and deleting an output file requests it again. The main steps are in [`pipeline.py`](../../pipeline.py), the helper commands in [`tools.py`](../../tools.py), the reading of the database in [`exams.py`](../../exams.py), the prompts in [`prompts.py`](../../prompts.py) and the file formats (`ExamItem`, `AnswerFile`, `GradeFile`) in [`exam_items.py`](../../exam_items.py).
 
 ## Code map
 
-The left branch carries only what a model under test may see; the right branch carries the solutions and rubrics, which only the grader sees.
+The question branch carries only what a model under test may see; the grading branch carries the solutions and rubrics, which only the grader sees.
 
-```text
-problemdb/data/<subject>/<exam>/: exam.json, problems/<label>.json, figures/
-  │
-  │ exams.selected_items: validate each exam, one item per part with something left to grade, then the filters
-  ├──────────────────────────────────┐
-  ▼                                  ▼
-item["question"]                     item["grading"]
-(problemdb.solver_view):             official solution, grading notes,
-course, instructions, context,       criteria with their allowed scores,
-prompt, points, question figures     solution figures
-  │                                  │
-  │ solve: one request per model,    │
-  │ run and part (SOLVE_SYSTEM)      │
-  ▼                                  │
-<exam_id>/answers/<model>[-images]/  │
-run<k>/<item>.json                   │
-  └─────────────────┬────────────────┘
-                    │ grade: one request per answer (GRADE_SYSTEM, GRADE_SCHEMA),
-                    │        each reply checked, up to three attempts
-                    ▼
-<exam_id>/grades/<grader>[-images]/<model>[-images]/run<k>/<item>.json
-                    │
-                    │ report
-                    ▼
-_reports/<exams>_<filters>/: items.csv, answers.csv, summary.csv, by_type.csv, selection.json
-                    │
-                    │ analysis.py, graders.py, failures.py
-                    ▼
-_reports/<...>/analysis/, graders/ and failures/: charts and tables
+```mermaid
+flowchart TD
+    DB["<b>problemdb/data/{subject}/{exam}/</b><br/>exam.json, problems/{label}.json, figures/"]
+    DB -->|"exams.selected_items: validate each exam, one item per part<br/>with something left to grade, then the filters"| Q
+    DB --> GR
+    Q["<b>item[question]</b> (problemdb.solver_view)<br/>course, instructions, context,<br/>prompt, points, question figures"]
+    GR["<b>item[grading]</b><br/>official solution, grading notes,<br/>criteria with their allowed scores, solution figures"]
+    Q -->|"solve: per model, run and part, the harness's requests<br/>(bare: one, with SOLVE_SYSTEM)"| A["<b>{exam_id}/answers/{model}[~{harness}][-images]/run{k}/{item}.json</b>"]
+    A --> GD
+    GR --> GD
+    GD["grade: one request per answer (GRADE_SYSTEM, GRADE_SCHEMA),<br/>each reply checked, up to three attempts"]
+    GD --> GF["<b>{exam_id}/grades/{grader}[-images]/{model}[~{harness}][-images]/run{k}/{item}.json</b>"]
+    GF -->|"report"| R["<b>_reports/{exams}_{filters}/</b><br/>items.csv, answers.csv, summary.csv, by_type.csv, selection.json"]
+    R -->|"analysis.py, graders.py, failures.py"| C["<b>_reports/.../analysis/, graders/ and failures/</b><br/>charts and tables"]
 ```
 
 The exam ID is `<subject>_<exam folder>`, such as `hydrology_2019_hs`, and the item ID is the problem's label followed by the part's, such as `1.a`. A folder ending in `-images` holds the answers or grades of a run with `--images`, so runs with and without figures stay apart. Grades are filed by grader first, so several graders can grade the same answers.
@@ -60,9 +45,11 @@ Before any request, the command prints what it selected, such as `selected 37 it
 
 ## solve
 
-For each model, each run (`--runs`) and each item, `solve` sends one request with the exam's instructions, the problem's introduction, the part's ID and points, and the question. All of it comes from the database's solver view, so the solution, rubric, grading notes and solution figures never reach a model under test. With `--images` the question's figures are sent as images before the text, and the answers go into `<model>-images/`.
+For each model, each run (`--runs`) and each item, `solve` lets the model answer through a harness. The default, the bare strategy alone, sends one request with the exam's instructions, the problem's introduction, the part's ID and points, and the question, as baseline v2 did. All of it comes from the database's solver view, so the solution, rubric, grading notes and solution figures never reach a model under test, whatever the harness. With `--images` the question's figures are sent as images before the text, and the answers go into `<model>-images/`.
 
-The answer file keeps the reply together with the settings: token limit, prompt version, the figures sent, the question's fingerprint, the time and the tokens. `--max-tokens` (16,000 by default; the v2 scripts pass 48,000) counts the model's reasoning too, and an answer cut off there is kept and reported as cut off. `--time-limit S` cuts off an answer still running after S seconds and keeps what it wrote, with finish reason `time`. We added it because CSCS ends every request after ten minutes (five for Gemma and Apertus 70B) and keeps nothing of it.
+`--harness NAME` chooses the strategy (`bare`, `correct`, `judge`), `--sandbox` lets every agent run Python (with `--sandbox-backend docker|apptainer|local` and `--sandbox-image`), and each modifier has a switch of its own, such as `--concise`; [the harnesses](../harnesses/README.md) describes them. The answers of any harness other than the bare strategy alone go into folders of their own, `<model>~<harness>[-images]`, such as `DeepSeek…~bare+concise-images/`, so they never mix with v2's.
+
+The answer file keeps the reply together with the settings: token limit, prompt version, the figures sent, the question's fingerprint, the time and the tokens. Answers given since the harnesses also keep the harness's name and the versions of its parts (`harness`, `harness_version`), the agent that wrote the graded answer (`submitted_by`), the figures it hands in (`figures`, saved in `<part>.figures/` next to the answer), the number of requests, each agent's requests, tokens and seconds (`agents`), every run of code (`code_runs`), and a `trace` of every request: the agent, the messages as sent (images replaced by a placeholder), the reply, the model's reasoning, how the request ended, its tokens and its time. The reasoning is kept even when the answer was cut off before the model wrote anything. `--max-tokens` (16,000 by default; the v2 scripts pass 48,000) counts the model's reasoning too, and holds for all the requests of one agent together; an answer cut off there is kept and reported as cut off. `--time-limit S` is likewise the time of one agent: an answer still running after S seconds is cut off and keeps what it wrote, with finish reason `time`. With one agent, as in v2, both are the limits of the whole answer. We added it because CSCS ends every request after ten minutes (five for Gemma and Apertus 70B) and keeps nothing of it. The time counts from the moment the server accepts each request, so waiting for the rate limit does not count.
 
 `--parallel N` sends up to N requests at the same time. The requests go run by run, and within a run part by part with the models in turn, so a command stopped early has the first run of every model and the parallel requests are shared among the servers.
 
@@ -70,19 +57,19 @@ The answer file keeps the reply together with the settings: token limit, prompt 
 
 `grade` sends each answer to the grader together with the question, the official solution, the grading notes and the rubric criteria with their allowed scores. The grader replies with a score and a one-sentence reason for each criterion, in a JSON schema the server enforces (`--no-schema` leaves it out). The schema fixes only the shape, so `check_grade` checks the rest: one score per criterion, each one the criterion allows, and a total that is their sum. A rejected reply is sent back with the list of problems, for up to three attempts in all (`--attempts`). By default a criterion allows every multiple of 0.5 up to its points; the database can list other scores.
 
-Without `--images`, parts whose solution has figures are left out, since the grader would not see what the solution shows. With `--images`, the question's figures and then the solution's are sent as images, and the grades go into `<grader>-images/`. An empty answer, cut off before the model wrote anything after its reasoning, gets 0 without a request. An answer whose question has changed since it was answered is not graded. `--solvers` limits grading to some models' answers and `--run N` to one run.
+Without `--images`, parts whose solution has figures are left out, since the grader would not see what the solution shows. With `--images`, the question's figures and then the solution's are sent as images, and the grades go into `<grader>-images/`. With `--images`, an answer's own figures follow, named as the answer cites them; without it, answers that hand in figures are left out rather than graded blind. An empty answer, cut off before the model wrote anything after its reasoning, gets 0 without a request. An answer whose question has changed since it was answered is not graded. `--solvers` limits grading to some models' answers and `--run N` to one run.
 
 `grade` refuses any model whose name starts with neither `CSCS-Inference/` nor `RCP-AIaaS/` (except a model on localhost and the fake models of the tests), since only these may receive solutions and rubrics.
 
 ## report
 
-`report` collects the grades of the selected items and compares their fingerprints with today's items. A grade is stale when the answer or question has changed, or when the solution, rubric or notes it was graded with have changed; stale grades are listed but not counted. It writes into `_reports/<exams>_<filters>/`:
+`report` collects the grades of the selected items and compares their fingerprints with today's items. A grade is stale when the answer, its figures or the question have changed, or when the solution, rubric or notes it was graded with have changed; stale grades are listed but not counted. A report holds the answers of one harness only, the bare strategy alone by default; `--harness` and the modifier switches choose another, whose report goes into `_reports/<exams>_<filters>~<harness>/`, so every chart and table made from one report compares the models under the same harness. It warns when the answers were given with several prompt versions. It writes into `_reports/<exams>_<filters>/`:
 
 - `items.csv`: one row per grade, with the item, its answer types and figures, the points and maximum, how the answer ended and its length, and the grade's attempts, seconds and tokens;
 - `answers.csv`: one row per answer, graded or not, so that an answer the grader failed to grade can be told from one that never arrived;
 - `summary.csv`: one row per grader, model and run, with the answers and valid grades, points, maximum and percentage, and the empty, stale and flagged answers;
 - `by_type.csv`: the same per combination of answer types;
-- `selection.json`: the paths and filters, the dataset commit and the IDs of the selected items.
+- `selection.json`: the paths and filters, the harness, the dataset commit and the IDs of the selected items.
 
 The percentage is given only when every selected item has a valid grade, so that a grader who graded only a sample does not look like a low score.
 
@@ -118,15 +105,15 @@ The 95% intervals come from a bootstrap over the problems, because the parts of 
 | `costs.csv` | per grader: grades, failures, seconds and tokens per request, retries |
 | `disagreements.csv` | every written answer the whole panel graded, the most disputed first |
 
-`--run` (default `1`) chooses the run to compare on, since run 2 was graded by one grader only; `--run all` reads every run. `--retest <report folder>` adds a second grading of the same answers by the same grader, which shows the least two graders can be expected to differ. [graders-v2.md](graders-v2.md) explains how we read these numbers.
+`--run` (default `1`) chooses the run to compare on, since run 2 was graded by one grader only; `--run all` reads every run. `--retest <report folder>` adds a second grading of the same answers by the same grader, which shows the least two graders can be expected to differ. [graders-v2.md](../results/graders-v2.md) explains how we read these numbers.
 
 ## Where the models fail: failures.py
 
-`uv run python failures.py <report folder> --grader "<grader>"` reads the same report and the grader's grade files, and writes into `<report folder>/failures/<grader folder>/` how the strong models and the others earn and lose their points by kind of answer, figures and exam (`ways.csv`, `ways_types.png`, `ways_exams.png`), where on the rubric the written answers lose points, the parts every strong model fails, the failures in both runs or in one, and a regression on the features of a part. Its docstring describes each table, and [failure-modes.md](failure-modes.md) the results for v2.
+`uv run python failures.py <report folder> --grader "<grader>"` reads the same report and the grader's grade files, and writes into `<report folder>/failures/<grader folder>/` how the strong models and the others earn and lose their points by kind of answer, figures and exam (`ways.csv`, `ways_types.png`, `ways_exams.png`), where on the rubric the written answers lose points, the parts every strong model fails, the failures in both runs or in one, and a regression on the features of a part. Its docstring describes each table, and [failure-modes.md](../results/failure-modes.md) the results for v2.
 
 ## Requests and limits
 
-All requests go through `LLM.chat` in [`llm.py`](../llm.py), which reads the server address and key from `~/dslab-private/.env` (`--env` changes it) and receives the reply as a stream. A reply that stops before the model has finished, other than at the token limit, raises `IncompleteReply`: `grade` asks again, and `solve` leaves the item for its next start. A request that receives nothing for `API_TIMEOUT_SECONDS` of the `.env` file (600 if it is not set) is given up and counts as failed; `--timeout` sets another value for one command, which helps when a server stops replying without closing the connection.
+All requests go through `LLM.chat` in [`llm.py`](../../llm.py), which reads the server address and key from `~/dslab-private/.env` (`--env` changes it) and receives the reply as a stream. A reply that stops before the model has finished, other than at the token limit, raises `IncompleteReply`: `grade` asks again, and `solve` leaves the item for its next start. A request that receives nothing for `API_TIMEOUT_SECONDS` of the `.env` file (600 if it is not set) is given up and counts as failed; `--timeout` sets another value for one command, which helps when a server stops replying without closing the connection.
 
 The Swiss AI server accepts at most 15 requests per minute per key, over all models together, and counts refused requests too. `--rate N` spreads a command's requests evenly, one every 60/N seconds; we use `--rate 13` with one command at a time. A request refused all the same is sent again after the wait the server asks for, or a minute, for up to five attempts in all. The time recorded for an answer starts once the server has accepted it, so waiting for the rate limit does not count as the model's time.
 
@@ -142,4 +129,4 @@ To use a model in Ollama instead of the Swiss AI server, start it with `OLLAMA_C
 
 ## Tests
 
-`uv run pytest -q` runs the tests of the pipeline (`tests/`) and of the database (`problemdb/tests/`). The pipeline's tests use fake models and need no key, network or real exam. They run on the invented exam in [`examples/`](../examples/README.md), and one places marker words in the solution, a criterion and the grading notes and checks that none of them reaches a request of `solve`.
+`uv run pytest -q` runs the tests of the pipeline (`tests/`) and of the database (`problemdb/tests/`). The pipeline's tests use fake models and need no key, network or real exam. They run on the invented exam in [`examples/`](../../examples/README.md), and one places marker words in the solution, a criterion and the grading notes and checks that none of them reaches a request of `solve`.
