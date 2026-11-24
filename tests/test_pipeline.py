@@ -11,6 +11,8 @@ import re
 import shutil
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from contextlib import redirect_stdout
 from io import StringIO
@@ -486,14 +488,15 @@ class Streaming(unittest.TestCase):
             yield self.chunk(content=" never read", finish="stop")
 
         client, create = self.client([])
-        stream = mock.MagicMock()
+        stream, closed = mock.MagicMock(), threading.Event()
         stream.__iter__.return_value = chunks()
+        stream.close.side_effect = closed.set
         create.return_value = stream
         with mock.patch.object(llm.time, "monotonic", lambda: clock[0]):
             text, info = client.chat("some-model", [], "solve", time_limit=590)
         self.assertEqual(text, "The answer so far")
         self.assertEqual((info["finish_reason"], info["seconds"]), ("time", 595.0))
-        stream.close.assert_called_once()  # so that the server stops writing
+        self.assertTrue(closed.wait(2))  # so that the server stops writing
 
     def test_reasoning_cut_off_at_the_time_limit_is_kept(self):
         clock = [0.0]
@@ -546,6 +549,42 @@ class Streaming(unittest.TestCase):
             create.return_value = iter([self.chunk(content="partial")])  # stopped before the limit: still a failure
             with self.assertRaises(llm.IncompleteReply):
                 client.chat("some-model", [], "solve", time_limit=590)
+
+    def test_a_silent_server_is_cut_off_at_the_time_limit(self):
+        silence = threading.Event()
+
+        def chunks():
+            yield self.chunk(content="partial")
+            silence.wait(10)  # the server sends nothing more
+            yield self.chunk(content=" too late", finish="stop")
+
+        client, create = self.client([])
+        stream, closed = mock.MagicMock(), threading.Event()
+        stream.__iter__.return_value = chunks()
+        stream.close.side_effect = closed.set
+        create.return_value = stream
+        try:
+            started = time.monotonic()
+            text, info = client.chat("some-model", [], "solve", time_limit=0.3)
+            self.assertLess(time.monotonic() - started, 2)  # not the ten seconds of silence
+        finally:
+            silence.set()
+        self.assertEqual((text, info["finish_reason"]), ("partial", "time"))
+        self.assertTrue(closed.wait(2))  # by the reader, once the server sent its next piece
+
+    def test_a_stop_function_ends_the_reply_where_it_says(self):
+        client, create = self.client([])
+        stream = mock.MagicMock()
+        stream.__iter__.return_value = iter([self.chunk(content="Let's compute.\n```python\nprint(1)\n``"),
+                                             self.chunk(content="`\n```text\n1\n```"),
+                                             self.chunk(content=" never read", finish="stop")])
+        closed = threading.Event()
+        stream.close.side_effect = closed.set
+        create.return_value = stream
+        text, info = client.chat("some-model", [], "solve", stop=harnesses.agent.end_of_round)
+        self.assertEqual(text, "Let's compute.\n```python\nprint(1)\n```")
+        self.assertEqual((info["finish_reason"], info["stopped"]), ("stop", True))
+        self.assertTrue(closed.wait(2))
 
     def test_response_format_reaches_the_server(self):
         client, create = self.client([self.chunk(content="{}", finish="stop")])
@@ -1150,14 +1189,14 @@ class Harnesses(PipelineTest):
         self.assertEqual(session.usage()["completion_tokens"], 300)  # the server counted only the first
 
     @staticmethod
-    def scripted(replies):
-        """A stand-in for LLM whose chat gives each request the reply that replies(messages) returns, and records the
-        messages and the budget it was given."""
+    def scripted(replies, finish=lambda messages: "stop"):
+        """A stand-in for LLM whose chat gives each request the reply that replies(messages) returns, with the finish
+        reason that finish(messages) returns, and records the messages and the budget it was given."""
         calls = []
 
         def chat(model, messages, task, meta=None, max_tokens=0, time_limit=None, **kwargs):
             calls.append({"messages": messages, "max_tokens": max_tokens, "time_limit": time_limit})
-            return replies(messages), {"usage": {"completion_tokens": 100}, "finish_reason": "stop",
+            return replies(messages), {"usage": {"completion_tokens": 100}, "finish_reason": finish(messages),
                                        "reasoning_chars": 0, "reasoning": "", "seconds": 1.0}
 
         return SimpleNamespace(chat=chat), calls
@@ -1206,18 +1245,16 @@ class Harnesses(PipelineTest):
                                                                  {"role": "user", "content": "Question?"}])
         finally:
             session.close()
-        # everything the agent wrote, without its code, and only the cited files that exist
-        self.assertEqual(answer, harnesses.Answer("I compute it.\n\n## Final answer\nThe result is $42$.\n"
-                                                  "[figure: line.png]\n[figure: missing.png]\n\n## Final answer\n"
-                                                  "The result is $42$.\n[figure: line.png]\n[figure: missing.png]",
-                                                  ["line.png"], "answer"))
+        # the last reply with the final answer, without code, and only the cited files that exist
+        self.assertEqual(answer, harnesses.Answer("## Final answer\nThe result is $42$.\n[figure: line.png]\n"
+                                                  "[figure: missing.png]", ["line.png"], "answer"))
         self.assertIn("Python sandbox", calls[0]["messages"][0]["content"])
         self.assertIn(harnesses.sandbox.libraries(), calls[0]["messages"][0]["content"])  # what it may import
         feedback = calls[1]["messages"][-1]["content"]  # the output and the image go back to the model
         self.assertEqual(feedback[0]["type"], "image_url")
         self.assertIn("42", feedback[-1]["text"])
         self.assertEqual(calls[1]["max_tokens"], 900)  # one budget for all the requests of one agent
-        self.assertIn("missing.png, which do not exist", self.text_of(calls[2]["messages"][-1]))  # told once
+        self.assertIn("missing.png, which your code has not saved", self.text_of(calls[2]["messages"][-1]))  # told once
         self.assertEqual((len(session.trace), len(session.code_runs)), (3, 1))
 
     def test_the_model_is_told_what_the_image_installs(self):
@@ -1246,6 +1283,33 @@ class Harnesses(PipelineTest):
         self.assertIn(f"figures/beam.png ({width} × {height} pixels)", sentence)
         self.assertIn('show_figure("beam.png")', sentence)
 
+    def test_a_question_figure_opens_under_its_bare_name_and_a_wrong_name_is_pointed_out(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            figure = Path(tmp) / "beam.png"
+            figure.write_bytes(images.number_png(1234))
+            replies = iter([
+                ("```python\nfrom PIL import Image\nprint(Image.open('beam.png').size)\n"
+                 "print(open('/mnt/data/beam.png', 'rb') if False else 'skipped')\n```"),
+                "```python\nimport shutil\nshutil.copy('beam.png', 'copy.png')\n```",
+                "## Final answer\nThe beam.\n[figure: beam.png]\n[figure: copy.png]", "## Final answer\nThe beam."])
+            client, calls = self.scripted(lambda messages: next(replies))
+            session = harnesses.Session(client, "fake/solver", "1.a", None, 10000, 600,
+                                        sandbox=harnesses.Sandbox([figure], "local", timeout=30))
+            try:
+                answer = harnesses.agent.respond(session, "answer", [{"role": "system", "content": "Exam."},
+                                                                     {"role": "user", "content": "Question?"}])
+                saved = session.sandbox.saved()
+            finally:
+                session.close()
+        self.assertEqual(session.code_runs[0]["error"], "")  # the bare name opens
+        feedback = self.text_of(calls[1]["messages"][-1])
+        self.assertIn("Note: /mnt/data/beam.png does not exist in the sandbox. The question's figures are "
+                      "figures/beam.png.", feedback)
+        self.assertEqual((saved, answer.figures), ([], []))  # copies of the question's figure are not the answer's
+        self.assertIn("cites beam.png, copy.png, which your code has not saved",
+                      self.text_of(calls[3]["messages"][-1]))
+        self.assertTrue(session.trace[0]["started"] <= session.trace[0]["ended"])  # when each request was made
+
     def test_code_next_to_the_final_answer_is_run_first_and_only_one_block_per_reply(self):
         def replies(messages):
             if len(messages) == 2:
@@ -1266,6 +1330,27 @@ class Harnesses(PipelineTest):
         self.assertEqual(answer.figures, ["p.png"])  # the code beside the final answer made the figure it cites
         self.assertNotIn("```", answer.text)  # no code reaches the grader
         self.assertEqual(answer.text, "## Final answer\nSee the plot.\n[figure: p.png]")
+
+    def test_a_reply_ends_after_its_first_code_block_unless_it_is_final(self):
+        end = harnesses.agent.end_of_round
+        block = "```python\nprint(1)\n```"
+        self.assertEqual(end("Work.\n" + block + "\n```text\n1\n```"), len("Work.\n" + block))
+        self.assertIsNone(end("Work.\n```python\nprint(1)\n"))  # not closed yet
+        self.assertIsNone(end("## Final answer\nQ = 2.\n" + block))  # a final reply's code makes its figures
+        self.assertEqual(end(block + "\n## Final answer\nQ = 2."), len(block))  # the code comes first
+        self.assertIsNone(end("<think>try " + block))  # code in reasoning does not count
+        self.assertEqual(end("<think>try " + block + "</think>Now " + block), len("<think>try " + block
+                                                                                  + "</think>Now " + block))
+
+    def test_a_reply_ended_after_its_code_counts_against_the_budget(self):
+        def chat(model, messages, task, meta=None, max_tokens=0, time_limit=None, **kwargs):
+            return "x" * 300, {"usage": {}, "finish_reason": "stop", "reasoning": "y" * 300, "seconds": 1.0,
+                               "stopped": True}
+
+        session = harnesses.Session(SimpleNamespace(chat=chat), "fake/solver", "1.a", None, 1000, 600)
+        session.chat([{"role": "user", "content": "Question?"}])
+        self.assertEqual(session.used["answer"][0], 200)
+        self.assertTrue(session.trace[0]["stopped"])
 
     def test_every_code_block_of_a_final_reply_runs(self):
         reply = ("## Final answer\nThe two plots.\n[figure: a.png]\n[figure: b.png]\n"
@@ -1324,7 +1409,7 @@ class Harnesses(PipelineTest):
             session.close()
         self.assertIn("Your code saved no figures.", self.text_of(calls[1]["messages"][-1]))
         self.assertEqual(calls[1]["messages"][-2]["role"], "assistant")  # roles still alternate
-        self.assertEqual(answer.text, "## Final answer\n\n## Final answer\nThe result is 1.")
+        self.assertEqual(answer.text, "## Final answer\nThe result is 1.")  # the closing reply alone
 
     def test_a_failed_closing_request_leaves_what_the_agent_wrote(self):
         def chat(model, messages, task, meta=None, max_tokens=0, **kwargs):
@@ -1341,6 +1426,97 @@ class Harnesses(PipelineTest):
         finally:
             session.close()
         self.assertEqual(answer.text, "I start.")
+        self.assertEqual((session.trace[-1]["reply"], session.trace[-1]["error"]),
+                         ("", "IncompleteReply: the server stopped"))  # the failure is kept
+
+    def test_an_empty_reply_gets_a_closing_request(self):
+        replies = iter(["I start.\n```python\nprint(1)\n```", "", "## Final answer\nThe result is 1."])
+        client, calls = self.scripted(lambda messages: next(replies))
+        session = harnesses.Session(client, "fake/solver", "1.a", None, 10000, 600,
+                                    sandbox=harnesses.Sandbox([], "local", timeout=30))
+        try:
+            answer = harnesses.agent.respond(session, "answer", [{"role": "system", "content": "Exam."},
+                                                                 {"role": "user", "content": "Question?"}])
+        finally:
+            session.close()
+        self.assertIn("Stop working now", self.text_of(calls[2]["messages"][-1]))  # the closing request
+        self.assertEqual(answer.text, "## Final answer\nThe result is 1.")
+
+    def test_code_in_another_form_gets_one_reminder(self):
+        replies = iter(["<calculation>\nprint(1)\n</calculation>\nRun needed.", "```python\nprint(1)\n```",
+                        "Q is 1, as computed.", "Still Q = 1."])
+        client, calls = self.scripted(lambda messages: next(replies))
+        session = harnesses.Session(client, "fake/solver", "1.a", None, 10000, 600,
+                                    sandbox=harnesses.Sandbox([], "local", timeout=30))
+        try:
+            answer = harnesses.agent.respond(session, "answer", [{"role": "system", "content": "Exam."},
+                                                                 {"role": "user", "content": "Question?"}])
+        finally:
+            session.close()
+        self.assertEqual(self.text_of(calls[1]["messages"][-1]), prompts.NO_CODE_NOTE)
+        self.assertEqual((len(calls), len(session.code_runs)), (3, 1))  # reminded once only: the third reply ends it
+        self.assertIn("Q is 1, as computed.", answer.text)
+
+    def test_a_plain_first_reply_is_the_answer(self):
+        client, calls = self.scripted(lambda messages: "Q = 1, since the pipe is short.")
+        session = harnesses.Session(client, "fake/solver", "1.a", None, 10000, 600,
+                                    sandbox=harnesses.Sandbox([], "local", timeout=30))
+        try:
+            answer = harnesses.agent.respond(session, "answer", [{"role": "system", "content": "Exam."},
+                                                                 {"role": "user", "content": "Question?"}])
+        finally:
+            session.close()
+        self.assertEqual((len(calls), answer.text), (1, "Q = 1, since the pipe is short."))
+
+    def test_a_reply_that_degenerates_is_cut_and_closed(self):
+        work = "".join(f"The energy line falls by {n * 0.3:.1f} m at bend {n}, from friction loss {n}. " for n in range(20))
+        salad = "de L l la L l l " * 200
+        replies = iter([work + salad, "## Final answer\nThe energy line falls."])
+        client, calls = self.scripted(lambda messages: next(replies))
+        session = harnesses.Session(client, "fake/solver", "1.a", None, 10000, 600,
+                                    sandbox=harnesses.Sandbox([], "local", timeout=30))
+        try:
+            answer = harnesses.agent.respond(session, "answer", [{"role": "system", "content": "Exam."},
+                                                                 {"role": "user", "content": "Question?"}])
+        finally:
+            session.close()
+        self.assertTrue(session.trace[0]["degenerate"])
+        kept = calls[1]["messages"][-2]["content"]  # what the closing request shows of the first reply
+        self.assertTrue(kept.startswith("The energy line falls") and len(kept) < len(work) + 800)
+        self.assertEqual(answer.text, "## Final answer\nThe energy line falls.")
+
+    def test_a_reply_stopped_at_its_repetition_gets_a_closing_request(self):
+        work = "".join(f"Loss {n}: {n * 0.7:.1f} m from bend {n}. " for n in range(40))
+        degenerated = work + "```python\n# so Q is 0.54\n" + "la l'sL} " * 300
+
+        def chat(model, messages, task, meta=None, stop=None, **kwargs):
+            reply = degenerated if len(messages) == 2 else "## Final answer\nQ = 0.54 m^3/s."
+            keep = stop(reply) if stop else None
+            return reply[:keep], {"usage": {}, "finish_reason": "stop", "reasoning_chars": 0, "reasoning": "",
+                                  "seconds": 1.0, **({"stopped": True} if keep is not None else {})}
+
+        session = harnesses.Session(SimpleNamespace(chat=chat), "fake/solver", "1.a", None, 10000, 600,
+                                    sandbox=harnesses.Sandbox([], "local", timeout=30))
+        try:
+            answer = harnesses.agent.respond(session, "answer", [{"role": "system", "content": "Exam."},
+                                                                 {"role": "user", "content": "Question?"}])
+        finally:
+            session.close()
+        self.assertTrue(session.trace[0]["degenerate"])
+        self.assertNotIn("la l'sL}", session.trace[1]["messages"][-2]["content"])  # none of the repetition is left
+        self.assertEqual(answer.text, "## Final answer\nQ = 0.54 m^3/s.")
+
+    def test_an_unclosed_code_block_is_not_handed_in(self):
+        answer = harnesses.agent.final_answer(harnesses.Session(None, "m", "1.a", None, 1, 1), [
+            "Q = 0.54 m^3/s, from the energy equation.\n```python\nimport numpy as np\n# check"], "answer")
+        self.assertEqual(answer.text, "Q = 0.54 m^3/s, from the energy equation.")
+
+    def test_repetition_is_found_but_not_in_normal_text(self):
+        start = harnesses.agent.repetition_start
+        steps = "".join(f"Segment {n}: $h_{{f,{n}}} = \\lambda_{n} \\cdot {n * 1.5:.1f}$ m. " for n in range(300))
+        self.assertIsNone(start(steps))
+        looped = "Start. " + "la l de L " * 300
+        self.assertLessEqual(start(looped), len("Start. ") + 10 * 60)
 
     def test_correct_hands_in_the_corrected_answer_or_else_the_proposal(self):
         for corrector, expected in (("The answer is 42.", ("The answer is 42.", "corrector")),
@@ -1354,6 +1530,41 @@ class Harnesses(PipelineTest):
             self.assertIn("The answer is 41.", self.text_of(calls[1]["messages"][-1]))
             self.assertEqual([call["max_tokens"] for call in calls], [1000, 1000])  # each agent has a full budget
             self.assertEqual([request["agent"] for request in session.trace], ["proposer", "corrector"])
+
+    def test_correct_hands_in_the_proposal_when_the_correction_is_cut_off_or_degenerate(self):
+        looped = "The answer is 42 because " + "of the process.**** " * 400
+        for corrector, finish in (("The answer is 4", "time"), (looped, "stop")):
+            def corrected(messages):
+                return "<candidate>" in self.text_of(messages[-1])
+            client, _ = self.scripted(lambda messages, c=corrector: c if corrected(messages) else "The answer is 41.",
+                                      lambda messages, f=finish: f if corrected(messages) else "stop")
+            session = harnesses.Session(client, "fake/solver", "1.a", None, 1000, 120)
+            answer = harnesses.Correct().answer("1.a", synthetic_items()[0]["question"], [], session)
+            self.assertEqual((answer.text, answer.by), ("The answer is 41.", "proposer"))
+
+    def test_reviewer_reads_a_degenerate_or_unfinished_candidate_trimmed_and_marked(self):
+        steps = "".join(f"Segment {n}: $h_{{f,{n}}} = \\lambda_{n} \\cdot {n * 1.5:.1f}$ m. " for n in range(60))
+        looped = steps + "of the process.**** " * 400
+        for proposal, finish, note in ((looped, "stop", "degenerated into repeating itself"),
+                                       ("The answer is 4", "time", "cut off here at the time limit")):
+            client, calls = self.scripted(
+                lambda messages, p=proposal: "Fixed." if "<candidate>" in self.text_of(messages[-1]) else p,
+                lambda messages, f=finish: "stop" if "<candidate>" in self.text_of(messages[-1]) else f)
+            session = harnesses.Session(client, "fake/solver", "1.a", None, 1000, 120)
+            answer = harnesses.Correct().answer("1.a", synthetic_items()[0]["question"], [], session)
+            request = self.text_of(calls[1]["messages"][-1])
+            self.assertIn(note, request)
+            self.assertLess(request.count("of the process."), 60)  # the repetition is left out
+            self.assertEqual((answer.text, answer.by), ("Fixed.", "corrector"))
+
+    def test_judge_falls_back_to_the_first_usable_answer_when_its_own_degenerates(self):
+        looped = "Judged: " + "la l de L " * 300
+        answers = iter(["", looped, "Third."])
+        client, _ = self.scripted(lambda messages, a=answers: looped if "<candidate>" in self.text_of(
+            messages[-1]) else next(a))
+        session = harnesses.Session(client, "fake/solver", "1.a", None, 1000, 120)
+        answer = harnesses.Judge().answer("1.a", synthetic_items()[0]["question"], [], session)
+        self.assertEqual((answer.text, answer.by), ("Third.", "answerer 3"))
 
     def test_judge_sees_every_answer_and_falls_back_to_the_first_written_one(self):
         for judge, expected in (("Judged: 42.", ("Judged: 42.", "judge")), ("", ("Second.", "answerer 2"))):

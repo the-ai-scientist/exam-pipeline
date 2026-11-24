@@ -11,8 +11,9 @@ one, belongs to the Session too, so every agent of the answer shares it.
 
 from collections import defaultdict
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import NamedTuple, TypedDict
+from typing import NamedTuple, NotRequired, TypedDict
 
 from exam_items import Question
 from harnesses.sandbox import Run, Sandbox
@@ -28,6 +29,11 @@ class Request(TypedDict):
     finish_reason: str | None
     usage: dict
     seconds: float
+    started: NotRequired[str]  # when the request was made, before any wait for the rate limit; UTC, ISO 8601
+    ended: NotRequired[str]  # when its reply was complete; the gaps between requests show any other wait
+    stopped: NotRequired[bool]  # True when the reply was ended early: after its code, or where it degenerated
+    degenerate: NotRequired[bool]  # True when the reply degenerated into repetition, which was cut off (agent.py)
+    error: NotRequired[str]  # why a closing request failed; such an entry has no reply
 
 
 class Answer(NamedTuple):
@@ -101,16 +107,23 @@ class Session:
                                   f"{self.used[agent][1]:.0f}s")
         for modifier in self.modifiers:
             messages = modifier.apply(messages)
+        started = _now()
         reply, info = self.llm.chat(self.model, messages, "solve", {"item_id": self.item_id},
                                     temperature=self.temperature, max_tokens=tokens, time_limit=seconds, **options)
         counted = info["usage"].get("completion_tokens")
         # A reply cut off has no token count, since the server sends it only at the end; one cut off at the token
-        # limit used every token it was given, and one cut off at the time limit leaves no time for another request.
-        self.used[agent][0] += counted if counted is not None else tokens if info["finish_reason"] == "length" else 0
+        # limit used every token it was given, one cut off at the time limit leaves no time for another request, and
+        # one ended after its code is counted at three characters a token, more than models write.
+        if counted is None:
+            counted = (tokens if info["finish_reason"] == "length"
+                       else (len(reply) + len(info["reasoning"])) // 3 if info.get("stopped") else 0)
+        self.used[agent][0] += counted
         self.used[agent][1] += info["seconds"]
         self.trace.append({"agent": agent, "messages": _without_images(messages), "reply": reply,
                            "reasoning": info["reasoning"], "finish_reason": info["finish_reason"],
-                           "usage": info["usage"], "seconds": round(info["seconds"], 1)})
+                           "usage": info["usage"], "seconds": round(info["seconds"], 1), "started": started,
+                           "ended": _now(),
+                           **({"stopped": True} if info.get("stopped") else {})})
         return reply, info
 
     def usage(self) -> dict:
@@ -124,6 +137,10 @@ class Session:
     def close(self) -> None:
         if self.sandbox:
             self.sandbox.close()
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def _without_images(messages: list[Message]) -> list[Message]:

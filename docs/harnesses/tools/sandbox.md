@@ -1,6 +1,6 @@
 # Tools: sandbox (calculation and plots)
 
-**Status:** built ([`harnesses/sandbox/`](../../../harnesses/sandbox/), loop in [`harnesses/agent.py`](../../../harnesses/agent.py)) · version 4 · `--sandbox`, with every strategy and modifier
+**Status:** built ([`harnesses/sandbox/`](../../../harnesses/sandbox/), loop in [`harnesses/agent.py`](../../../harnesses/agent.py)) · version 8 · `--sandbox`, with every strategy and modifier
 
 A Python process, one per answer. Every agent's system message gets `TOOLS_NOTE` ([`prompts.py`](../../../prompts.py)), which gives it the sandbox's specification, so that it does not write code the sandbox cannot run, and tells it how to use it.
 
@@ -21,14 +21,17 @@ The specification the model receives names the Python version and every package 
 
 ## How the model uses it
 
-- **Running code:** the model ends its message with a ```` ```python ```` block. The block is run, and the next message gives back what it printed, its errors and up to four images it saved, as images. This repeats until the model writes `## Final answer`, at most 8 runs per agent. The code is plain text in the reply rather than a tool call, so it works on every server.
+- **Running code:** the model ends its message with a ```` ```python ```` block. The block is run, and the next message gives back what it printed, its errors and up to four images it saved, as images. The reply is ended as soon as that block is closed, unless `## Final answer` comes before it, so the model waits for the real output: DeepSeek otherwise wrote the outputs itself and carried on with them, in one answer for 14 rounds and 100,000 characters within a single reply. This repeats until the model writes `## Final answer`, at most 8 runs per agent. The code is plain text in the reply rather than a tool call, so it works on every server.
 - **Shared state:** variables and files persist between runs and between the agents of one answer. Figures still open after a run are saved as `plot_<n>.png`.
-- **The question's figures** are in `figures/`, never the solution's; `show_figure("<name>")` draws one with a pixel grid so that the model can draw on top of it.
+- **The question's figures** are in `figures/`, never the solution's, and also in the working folder under their bare names, since models often open them that way (Qwen lost its 3.c drawing to `cv2.imread("3_fig1.png")`, which returns `None` without an error). `show_figure("<name>")` draws one with a pixel grid so that the model can draw on top of it. Any other image name in the code that does not exist after the run, such as `/mnt/data/…`, is pointed out in the feedback, with the right names. An unchanged copy of a question figure is never handed in as the answer's figure.
+- **Code in another form** (DeepSeek writes `<calculation>` tags) is not run. A reply with neither a ```` ```python ```` block nor `## Final answer` ends the loop as the answer, unless the model has run code before or wrote code in such a form: then it is told once that only ```` ```python ```` blocks run (`NO_CODE_NOTE` in [`prompts.py`](../../../prompts.py)).
+- **What is graded:** the agent's last reply with `## Final answer`, all of it, including the work it wrote above the heading, without its code blocks. Earlier rounds, with their false starts and wrong intermediate results, are left out, since the prompt asks for a complete final answer. An agent that never wrote one hands in everything it wrote.
+- **A final answer that cites figures the code has not saved** gets one reminder: create them or drop the citations, then write the final answer again, complete, since only the last version is graded.
 - **Handing in figures:** the final answer cites them as `[figure: <file>.png]`. They are saved next to the answer in `<part>.figures/`, and the grader, with `--images`, sees them after the solution's figures. Without `--images`, `grade` leaves such answers out rather than grading them blind. A grade records a fingerprint of the figures too, so a changed figure makes it stale.
 
 A run stops after 60 seconds; a sandbox that dies is started again with an empty namespace, and the model is told. Running code does not count against the agent's time.
 
-**Budget and the closing request.** An agent's code rounds get the budget of a bare answer (`--max-tokens`, `--time-limit`), so the tools buy no extra time. When it is spent, when a round is cut off, after 8 runs, or when the last reply was only code, one closing request follows (`CLOSING_REQUEST` in [`prompts.py`](../../../prompts.py)): reasoning switched off, the list of files the code saved, and an allowance of its own of 2,000 tokens and 60 seconds on top of the budget. Code in its reply is not run. This way work already done, such as a drawing, is always handed in; in the debug run, two models lost their 3.c answers because nothing was left for that last step.
+**Budget and the closing request.** An agent's code rounds get the budget of a bare answer (`--max-tokens`, `--time-limit`), so the tools buy no extra time. When it is spent, when a round is cut off, after 8 runs, when the last reply was only code, was empty, or degenerated into repetition, one closing request follows (`CLOSING_REQUEST` in [`prompts.py`](../../../prompts.py)): reasoning switched off, the list of files the code saved, and an allowance of its own of 2,000 tokens and 60 seconds on top of the budget. Code in its reply is not run, and if it fails, the error is kept in the trace. This way work already done, such as a drawing, is always handed in; in the debug run, two models lost their 3.c answers because nothing was left for that last step.
 
 ## Backends
 
@@ -39,3 +42,5 @@ A run stops after 60 seconds; a sandbox that dies is started again with an empty
 | `local` | tests only | none: the code can read every file you can, the API key included |
 
 Build the image once with `docker build -t exam-sandbox:2 harnesses/sandbox`, again whenever `requirements.txt` or the Dockerfile changes (with a new tag), and on Euler turn it into a `.sif` file passed with `--sandbox-image`. `solve` checks that the image exists before sending any request.
+
+**Repetition.** A reply that degenerates into repetition, Gemma's token salad ("de L l la L l l…") or a loop of one phrase, is stopped while it streams and cut where the repetition starts: where 200 words in a row have fewer than 24 distinct ones. Normal text, LaTeX included, has about half its words distinct; of the 4,168 answers kept so far, the rule finds the repetition only in Gemma's. The trace marks such a reply `"degenerate": true`.

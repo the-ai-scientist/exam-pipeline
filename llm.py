@@ -7,9 +7,11 @@ network access.
 """
 
 import json
+import queue
 import sys
 import threading
 import time
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any, NotRequired, TypedDict
 from urllib.parse import urlparse
@@ -48,7 +50,10 @@ class ReplyInfo(TypedDict):
     reasoning: str  # that reasoning itself, also when the reply was cut off before the model wrote anything else
     seconds: float  # from the server accepting the request to the end of the reply, without any wait before it
     tool_calls: NotRequired[list[dict]]  # native tool calls, {"name", "arguments"}, which the text also renders
+    stopped: NotRequired[bool]  # True when the caller's stop function ended the reply, as "stop" does
 
+
+STOP_EVERY = 2000  # characters of a reply after which LLM.chat asks its stop function again
 
 class LLM:
     def __init__(self, env_path: str | Path = DEFAULT_ENV, fake: bool = False, timeout: float | None = None) -> None:
@@ -106,7 +111,8 @@ class LLM:
 
     def chat(self, model: str, messages: list[Message], task: str, meta: dict | None = None,
              temperature: float | None = None, max_tokens: int = 4096, thinking: bool = True,
-             response_format: dict | None = None, time_limit: float | None = None) -> tuple[str, ReplyInfo]:
+             response_format: dict | None = None, time_limit: float | None = None,
+             stop: Callable[[str], int | None] | None = None) -> tuple[str, ReplyInfo]:
         """Send one chat request and stream the reply, showing a progress line on the terminal.
 
         Returns the reply text and a dict with usage, finish reason and the length of any separate
@@ -118,7 +124,12 @@ class LLM:
         whole reply. A reply is complete only if it ends with finish reason "stop", or "length" at max_tokens.
         With time_limit, a reply still running after that many seconds is cut off there and kept, with finish
         reason "time", as at max_tokens; so is a stream that stops without a finish reason after time_limit, since
-        that is how a server that ends every request after a fixed time (CSCS: ten minutes) stops it.
+        that is how a server that ends every request after a fixed time (CSCS: ten minutes) stops it. The limit holds
+        even while the server sends nothing, since the stream is read by a thread of its own.
+        stop, given the reply so far, returns the length to keep once the reply should end there, or None; the
+        reply is then cut there, the stream closed, and the finish reason is "stop", with info["stopped"]. It is
+        asked when a piece of the reply holds a backtick and after every STOP_EVERY characters, which is all the
+        sandbox needs (harnesses/agent.py): to end a reply after its code, and one that degenerates into repetition.
         Any other ending raises IncompleteReply: no finish reason at all, when the stream stopped in transit,
         or one such as "abort" or "error", which a server like vLLM sends when it stops a reply itself. Such
         a fragment would otherwise look complete.
@@ -137,13 +148,26 @@ class LLM:
         parts, reasoning, reasoning_chars, finish_reason, usage = [], [], 0, None, {}
         calls: dict[int, dict] = {}  # native tool calls by index, their arguments arriving in pieces
         progress = _Progress(self.progress)
+        deadline = None if time_limit is None else start + time_limit
+        stopped, done = False, threading.Event()  # done: the reader of the stream is to close it and end
+        unchecked = 0  # characters of the reply received since stop was last asked
         try:
-            for chunk in stream:
+            for arrived, chunk in _chunks(stream, deadline, done):
+                if chunk is None:  # the time limit passed while the server sent nothing
+                    finish_reason = "time"
+                    break
                 if chunk.usage:  # sent in a last chunk without choices
                     usage = chunk.usage.model_dump()
                 for choice in chunk.choices:
                     if choice.delta.content:
                         parts.append(choice.delta.content)
+                        unchecked += len(choice.delta.content)
+                        if stop and ("`" in choice.delta.content or unchecked >= STOP_EVERY):
+                            unchecked = 0
+                            keep = stop("".join(parts))
+                            if keep is not None:
+                                parts, finish_reason, stopped = ["".join(parts)[:keep]], "stop", True
+                                break
                     extra = choice.delta.model_extra or {}
                     thought = extra.get("reasoning") or extra.get("reasoning_content") or ""
                     if thought:
@@ -157,11 +181,13 @@ class LLM:
                             entry["arguments"] += call.function.arguments
                     finish_reason = choice.finish_reason or finish_reason
                 progress.show(reasoning_chars, sum(map(len, parts)))
-                if finish_reason is None and time_limit is not None and time.monotonic() - start >= time_limit:
+                if stopped:
+                    break
+                if finish_reason is None and time_limit is not None and arrived - start >= time_limit:
                     finish_reason = "time"
-                    stream.close()  # so that the server stops writing
                     break
         finally:
+            done.set()  # so that the server stops writing, once the reader gets its next piece
             progress.clear()
         if finish_reason is None and time_limit is not None and time.monotonic() - start >= time_limit:
             finish_reason = "time"  # the server ended the request at its own time limit
@@ -177,6 +203,8 @@ class LLM:
                 + " (the server or the connection stopped it before the model was done)")
         info: ReplyInfo = {"usage": usage, "finish_reason": finish_reason, "reasoning_chars": reasoning_chars,
                            "reasoning": "".join(reasoning), "seconds": time.monotonic() - start}
+        if stopped:
+            info["stopped"] = True
         if calls:
             info["tool_calls"] = list(calls.values())
             parts.append(_tool_calls_as_text(info["tool_calls"]))
@@ -285,3 +313,46 @@ def _fake_reply(model: str, task: str, meta: dict) -> str:
             "comment": "synthetic grade",
         })
     raise ValueError(f"unknown task: {task}")
+
+
+_END = object()  # what the reading thread of _chunks queues after the last chunk
+
+
+def _chunks(stream: Any, deadline: float | None, done: threading.Event) -> Iterator[tuple[float, Any]]:
+    """The chunks of the stream, each with the time.monotonic() at which it arrived, then (now, None) if the deadline
+    passes before the stream ends.
+
+    A thread of its own reads the stream, so that a server that sends nothing for minutes cannot hold the request past
+    its time limit, as the HTTP client's timeout, which applies to silence, would. An error of the stream is raised
+    here. Once the caller sets done, the thread closes the stream at its next piece, so that the server stops
+    writing, and ends; it also closes it at the end. Only this thread touches the stream: closing an HTTP stream from
+    another thread while this one reads it can deadlock the client, and with it every later request."""
+    pieces: queue.Queue = queue.Queue()
+
+    def read() -> None:
+        try:
+            for chunk in stream:
+                if done.is_set():
+                    break
+                pieces.put((time.monotonic(), chunk))
+            pieces.put(_END)
+        except BaseException as error:  # noqa: BLE001  raised again in the caller's thread
+            pieces.put(error)
+        finally:
+            try:
+                stream.close()
+            except Exception:  # noqa: BLE001, S110  the server stops at its own limit
+                pass
+
+    threading.Thread(target=read, daemon=True).start()
+    while True:
+        try:
+            piece = pieces.get(timeout=None if deadline is None else max(0.0, deadline - time.monotonic()))
+        except queue.Empty:
+            yield time.monotonic(), None
+            return
+        if piece is _END:
+            return
+        if isinstance(piece, BaseException):
+            raise piece
+        yield piece

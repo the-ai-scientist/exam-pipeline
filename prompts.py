@@ -27,8 +27,12 @@ When you are done, write a line "## Final answer" followed by your complete answ
 # reply was only code (harnesses/agent.py). Sent with reasoning switched off; code in its reply is not run.
 CLOSING_REQUEST = """Stop working now and hand in your answer: write a line "## Final answer", then your complete answer in words and LaTeX, from the work above: the main steps and every result. Do not write any more code; it would not be run. {saved}"""
 
+# Sent once, with the sandbox, after a reply that has neither code to run nor a final answer, when the model has run
+# code before or wrote code in another form, such as DeepSeek's <calculation> tags (harnesses/agent.py).
+NO_CODE_NOTE = """Your message has neither a ```python block nor "## Final answer". Only ```python blocks are run; code in any other form is not. Continue with one ```python block, or write "## Final answer" followed by your complete answer."""
+
 # The second agent of the correct strategy, after the question (harnesses/correct.py).
-CORRECT_REQUEST = """Another student wrote the candidate answer below to this question. Check it carefully: every step, every number and the final results, against the question. Then write the complete answer you would hand in yourself: keep what is right, correct what is wrong and complete what is missing. Write it as a full answer, not as a list of corrections, and do not mention the candidate. If the candidate is empty, answer the question yourself.
+CORRECT_REQUEST = """Another student wrote the candidate answer below to this question. Do not assume it is right: check it as an examiner would. Check that it answers exactly the part asked, that it reads every given value correctly from the question and its figures, and every step, number and unit, recomputing the key results yourself. A value the question gives for use in later parts, such as a substitute result in brackets, is not the answer to this part. Then write the complete answer you would hand in yourself: keep what is right, correct what is wrong and complete what is missing. Write it as a full answer, not as a list of corrections, and do not mention the candidate. If the candidate is empty, answer the question yourself.
 
 Candidate answer:
 <candidate>
@@ -36,7 +40,7 @@ Candidate answer:
 </candidate>"""
 
 # The judge of the judge strategy, after the question (harnesses/judge.py).
-JUDGE_REQUEST = """Other students wrote the {count} candidate answers below to this question. Compare them, decide which one is most likely correct, and check it carefully against the question and against the others. Then write the complete answer you would hand in yourself, based on the best candidate: correct what is wrong and complete what is missing. Write it as a full answer, and do not mention the candidates. If every candidate is empty, answer the question yourself.
+JUDGE_REQUEST = """Other students wrote the {count} candidate answers below to this question. Do not assume any of them is right. Compare them, and where they disagree, find the step where they part and work it out yourself from the question and its figures; that the majority agrees is evidence, not proof. Make sure that the answer you write reads every given value correctly and answers exactly the part asked. A value the question gives for use in later parts, such as a substitute result in brackets, is not the answer to this part. Then write the complete answer you would hand in yourself, based on the best candidate: correct what is wrong and complete what is missing. Write it as a full answer, and do not mention the candidates. If every candidate is empty, answer the question yourself.
 
 {candidates}"""
 
