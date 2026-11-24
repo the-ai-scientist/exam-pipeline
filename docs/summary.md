@@ -52,6 +52,8 @@ A model under test never receives the solution, the rubric or the grading notes,
 
 Baseline v2 ([benchmark](results/benchmark-v2.md), [failure modes](results/failure-modes.md)): eight models answered the 278 parts twice. On the 108 parts without figures, the strong models score 83–94% and the weaker ones 37–50%; on the parts with figures every model does worse.
 
+Baseline v3 ([benchmark](results/benchmark-v3.md)): the four models of the harness work answered the 241 parts of the ten civil engineering exams twice with the concise modifier (physics is left out from v3 on), graded by DeepSeek V4.1 Flash 1017. Qwen 3.6 35B scores 67% and DeepSeek 64% over all parts, Gemma 20% and Apertus 19%. Against v2 on the same parts, concise raises Qwen (+4.4 points) and Apertus (+3.7), leaves DeepSeek unchanged and lowers Gemma (−8.4); it shortens the answers but does not make DeepSeek's time-outs rarer.
+
 What v2 can and cannot say:
 
 - **Valid:** the comparison on the parts without figures, for six of the eight models, and that parts with figures, calculations and drawings are much harder.
@@ -84,5 +86,5 @@ The exams live in a private dataset; exams, solutions and results stay out of pu
 |---|---|
 | [`system/`](system/pipeline.md) | the commands, files, options and limits |
 | [`harnesses/`](harnesses/README.md) | one page per strategy, tool and modifier |
-| [`results/`](results/benchmark-v2.md) | baseline v2, the choice of the grader, the failure modes, and their figures |
+| [`results/`](results/benchmark-v3.md) | baselines v2 and v3 (concise), the choice of the grader, the failure modes, and their figures |
 | [`history/`](history/history.md) | how the project developed, the lab log of October and the report of baseline v1 |
