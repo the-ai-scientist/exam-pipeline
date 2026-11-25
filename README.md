@@ -19,6 +19,7 @@ In baseline v2, eight open models answered the 278 parts of eleven D-BAUG exams 
 - [Baseline v2](docs/results/benchmark-v2.md): the scores of eight models on eleven exams, two runs, and where the models lost their points.
 - [Choosing the grader](docs/results/graders-v2.md): six graders compared on the same answers and checked against reference grades on 75 answers.
 - [Failure modes](docs/results/failure-modes.md): which kinds of questions the models fail, whether they run out of time or answer wrongly, and whether they use the figures.
+- [Harness 1, the continuation tool](docs/results/harness-1.md): answers cut off at the time limit are continued in a second request given the model's reasoning so far, with each model's score before and after on the same answers.
 - [How the project developed](docs/history/history.md): what we tried before, from a pilot on one exam to the first baseline, and why we changed course.
 
 ## How it works
