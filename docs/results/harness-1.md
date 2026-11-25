@@ -49,6 +49,19 @@ The chart shows, for each model, the share of its answers that finished (left) a
 
 **Answers that still do not finish.** The second chart shows how the answers ended. Kimi finished half of its 84 continued answers; the other 42 were still being written when the continuation reached 590 seconds, at about 37,000 characters in the median, because with thinking switched off Kimi writes its working into the answer. These answers are graded on what they contain and earned 54% of their points, against 74% for the continued answers that finished. GLM did not switch its thinking off: it reasoned again in all 61 of its continuations and left 19 answers empty after twice 590 seconds. The continuations of DeepSeek and Qwen were short, 15 and 42 seconds in the median, so their reasoning was almost complete when the first request was stopped. 28 of Gemma's 54 continued answers and 13 of Apertus's 41 were cut off a second time. Since the continuation writes the answer again, the new text can be worth less than the first when it is cut off: Gemma's 28 answers lost 5 points this way, while its 26 answers that finished gained 9.5.
 
+**On the 241 parts of baseline v3.** Baseline v3 leaves out the physics exam ([benchmark-v3](benchmark-v3.md)). Without it, the comparison above becomes:
+
+| Model | Runs | Score, before → after | Difference (95% interval) |
+|---|---|---|---|
+| Kimi K2.7 | 1 | 42.7% → 76.8% | +34.1 (24.6 to 42.4) |
+| GLM-5.3 Flash | 1 | 51.3% → 73.9% | +22.7 (14.8 to 30.9) |
+| DeepSeek V4.1 Flash | 1 | 69.1% → 84.1% | +14.9 (7.9 to 22.5) |
+| Gemma 4 31B | 2 | 30.5% → 30.6% | +0.1 (−0.8 to 0.8) |
+| Qwen 3.6 35B | 2 | 61.8% → 66.4% | +4.6 (2.6 to 6.5) |
+| Apertus v1.5 70B | 2 | 17.5% → 17.6% | +0.1 (−0.2 to 0.3) |
+
+Every model scores a little lower than on all 278 parts, both before and after, while the differences move by at most 2.5 points (Kimi's, from +31.6 to +34.1), so leaving out physics does not change what the tool does. These answers were given with v2's prompt, without the concise note, on another night than v3, so only the differences carry over: the scores themselves cannot be set beside those of v3. The table comes from the [comparison script](../../runs/2026-11-15_harness1_rerun_compare.py) with `--exclude-exam physik-bauing`.
+
 ## Limits
 
 Kimi, GLM and DeepSeek made one run, and the intervals are paired bootstrap intervals over the problems, which do not cover the variation between runs or of the grader. The problems are still unreviewed drafts, as in v2, and DeepSeek's own answers are graded by DeepSeek.
@@ -61,9 +74,9 @@ The grader gave no valid grade for one of DeepSeek's answers, to a part worth 6 
 
 ## Next steps
 
-Harness 1 stays switched on for the next tools: one continuation in mode `conclude`, with each model at the limit of its server, 590 seconds for Kimi and 290 for Gemma and Apertus 70B on CSCS, and 880 seconds on RCP. To iterate faster, as our supervisor suggested, the next harnesses are evaluated on three models of different origins: Apertus v1.5 70B (Swiss AI), Gemma 4 31B (Google) and Qwen 3.6 35B (Alibaba). DeepSeek is left out because it is also the grader, and Kimi and GLM because their requests take long. The two runs of 14 November are the baseline of Gemma (30.9%) and Apertus 70B (19.1%) for the next tool. Qwen's 68.3% was measured with 590 seconds on RCP, so its baseline is still to be run with 880 seconds.
+Since 25 November the continuation is a part of the harnesses (`--continuations 1`, named `continue`), so it can be combined with any strategy, with the sandbox and with the concise note ([the continuation](../harnesses/continuation.md)). Baseline v3 and the correct strategy were measured without it, on DeepSeek V4.1 Flash 1017, Qwen 3.6 35B, Gemma 4 31B and Apertus v1.5 70B and the 241 parts of ten exams ([benchmark-v3](benchmark-v3.md), [correct-v3](correct-v3.md)). In v3, DeepSeek still lost a quarter of its points to answers cut off before it had written anything, which are the answers the continuation recovers, while Gemma and Apertus, whose cut-off answers already hold text, lost most of their points to wrong answers. The comparison still missing is the continuation with and without the concise note against the bare strategy, on the same night and the same parts.
 
-These three models now lose few points to the time limit and many to wrong answers, so the next tools have to make the answers more correct rather than finish them. For Kimi and GLM, two things remain open: a second continuation for the answers that are cut off while they are written, and a continuation that GLM cannot use to reason again. For the final leaderboard we plan to replace the time limit by a budget of tokens, with continuations until the answer is written.
+For Kimi and GLM, two things remain open: a second continuation for the answers that are cut off while they are written (`--continuations 2`, built but not measured), and a continuation that GLM cannot use to reason again. For the final leaderboard we plan to replace the time limit by a budget of tokens, with continuations until the answer is written.
 
 ## Earlier measurements
 
@@ -73,7 +86,8 @@ Before this run, a pilot tested the two modes on a few parts, and a first run on
 
 ```bash
 caffeinate -is zsh runs/2026-11-14_harness1_rerun.sh    # every model answers every part with one continuation, and both sides are graded
-uv run python runs/2026-11-15_harness1_rerun_compare.py --charts docs/figures/harness-1    # the tables and the two charts
+uv run python runs/2026-11-15_harness1_rerun_compare.py --charts docs/results/figures/harness-1    # the tables and the two charts
+uv run python runs/2026-11-15_harness1_rerun_compare.py --exclude-exam physik-bauing    # the same on the 241 parts of v3
 ```
 
-The first command sends the requests and takes a night; started again, it skips the answers and grades that are already saved. Everything is written to `results/harness-1/`, which git ignores: the answers to `rerun/`, the first requests of the continued answers to `rerun-request1/` and the comparison to `rerun-compare/`. The scripts of the pilot and of the first run are listed in [`runs/`](../../runs/README.md).
+The first command ran on the branch `continuation`, before the continuation became a part of the harnesses, and works only there, since it reads that branch's answer files. On `main`, the same solve options save the answers under `<model>~bare+continue-images/`. The script sends the requests and takes a night; started again, it skips the answers and grades that are already saved. Everything is written to `results/harness-1/`, which git ignores: the answers to `rerun/`, the first requests of the continued answers to `rerun-request1/` and the comparison to `rerun-compare/`. The scripts of the pilot and of the first run are listed in [`runs/`](../../runs/README.md).

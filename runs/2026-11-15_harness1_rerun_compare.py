@@ -1,6 +1,7 @@
 """Harness 1 on every answer: each model's score with its first request alone and with the continuation tool.
 
-    uv run python runs/2026-11-15_harness1_rerun_compare.py [--charts docs/figures/harness-1]
+    uv run python runs/2026-11-15_harness1_rerun_compare.py [--charts docs/results/figures/harness-1]
+    uv run python runs/2026-11-15_harness1_rerun_compare.py --exclude-exam physik-bauing   # the 241 parts of v3
 
 In the night run of 14 Nov (runs/2026-11-14_harness1_rerun.sh, results/harness-1/rerun) every model answered every
 part with one continuation in mode conclude: Gemma 4 31B, Apertus v1.5 70B and Qwen 3.6 35B in two runs, Kimi K2.7,
@@ -100,8 +101,14 @@ def paired(before: Report, after: Report, model: str, subset: list, rng: np.rand
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--charts", type=Path, help="also draw the charts into this folder")
+    parser.add_argument("--exclude-exam", action="append", default=[], metavar="SUBJECT",
+                        help="leave out the exams of this subject, such as physik-bauing to compare with baseline v3, "
+                             "which leaves out physics; the results then go into rerun-compare-without-<subjects>/")
     args = parser.parse_args()
-    out = H / "rerun-compare"
+    out = H / ("rerun-compare" + "".join(f"-without-{subject}" for subject in args.exclude_exam))
+
+    def kept(exam_id: str) -> bool:
+        return not any(exam_id.startswith(subject + "_") for subject in args.exclude_exam)
 
     # every answer of the run, and how it ended
     answers: dict[tuple, dict] = {}
@@ -109,6 +116,8 @@ def main() -> None:
         if path.endswith(".partial.json"):
             continue
         a = json.loads(Path(path).read_text(encoding="utf-8"))
+        if not kept(a["exam_id"]):
+            continue
         answers[RENAMED.get(a["model"], a["model"]), str(a["run"]), a["exam_id"], a["item_id"]] = {
             "group": group(a), "continued": a.get("first_finish_reason") == "time", "seconds": a["seconds"],
             "empty": not a["answer"].strip(),
@@ -117,7 +126,8 @@ def main() -> None:
 
     # before and after, answer by answer; an answer graded on one side only is left out on both
     report = _report(H / "rerun")
-    after, first = grades(report), grades(_report(H / "rerun-request1"))
+    after, first = ({k: r for k, r in grades(path).items() if kept(k[2])}
+                    for path in (report, _report(H / "rerun-request1")))
     one_sided = {k for k in continued if (k in after) != (k in first)}
     for k in sorted(one_sided):
         print(f"left out on both sides, graded {'before' if k in first else 'after'} only: "
@@ -126,7 +136,7 @@ def main() -> None:
              "after": [r for k, r in after.items() if k not in one_sided]}
 
     # one report per model and side
-    arrived = renamed(read(report / "answers.csv"))
+    arrived = [r for r in renamed(read(report / "answers.csv")) if kept(r["exam_id"])]
     reports: dict[str, dict[str, Report]] = {"before": {}, "after": {}}
     for side, rows in sides.items():
         for model in sorted({r["solver_model"] for r in rows}):
