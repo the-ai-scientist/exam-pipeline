@@ -154,6 +154,9 @@ class AnswerFile(TypedDict):
     # The fields below are missing in answers given before the harnesses (baseline v2), which were the bare harness.
     harness: NotRequired[str]  # the harness that gave the answer, see harnesses.py
     harness_version: NotRequired[str]
+    # how the first request of the agent that wrote the answer ended, which shows a cut-off that a later request, such
+    # as a continuation, made up for; finish_reason is how its last request ended (since 25 Nov 2026)
+    first_finish_reason: NotRequired[str | None]
     figures: NotRequired[list[str]]  # the figures the answer hands in, relative to this file's folder
     submitted_by: NotRequired[str]  # the agent that wrote the answer, such as "answer", "corrector" or "judge"
     requests: NotRequired[int]  # requests the harness sent for this answer

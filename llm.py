@@ -135,8 +135,7 @@ class LLM:
         a fragment would otherwise look complete.
         """
         if self.fake:
-            return _fake_reply(model, task, meta or {}), {"usage": {}, "finish_reason": "stop", "reasoning_chars": 0,
-                                                          "reasoning": "", "seconds": 0.0}
+            return _fake_chat(model, messages, task, meta or {})
         options: dict = {} if temperature is None else {"temperature": temperature}
         if not thinking:
             options["extra_body"] = {"chat_template_kwargs": {"enable_thinking": False}}
@@ -295,6 +294,27 @@ def _tool_calls_as_text(calls: list[dict]) -> str:
         blocks.append(f"```python\n{code}\n```" if code is not None
                       else "```json\n" + json.dumps({"tool": call["name"], "arguments": arguments}) + "\n```")
     return "\n\n" + "\n\n".join(blocks)
+
+
+FAKE_SLOW = "fake/slow"  # a fake model under test that is cut off at the time limit until it is handed its reasoning
+
+
+def _fake_chat(model: str, messages: list[Message], task: str, meta: dict) -> tuple[str, ReplyInfo]:
+    """The fake backend's reply and its info. FAKE_SLOW reasons until the time limit and writes nothing, unless its
+    messages hand over its earlier reasoning (a continuation, prompts.continue_text): then it answers."""
+    # imported here, so that llm.py loads without the rest of the pipeline
+    from prompts import HANDOVER_TAG
+
+    def text(content: str | list[dict]) -> str:
+        return content if isinstance(content, str) else " ".join(part.get("text", "") for part in content)
+
+    handed_over = any(f"<{HANDOVER_TAG}>" in text(message["content"]) for message in messages)
+    if model == FAKE_SLOW and task == "solve" and not handed_over:
+        reasoning = f"Scratch work on item {meta['item_id']}, not finished."
+        return "", {"usage": {}, "finish_reason": "time", "reasoning_chars": len(reasoning), "reasoning": reasoning,
+                    "seconds": 0.0}
+    return _fake_reply(model, task, meta), {"usage": {}, "finish_reason": "stop", "reasoning_chars": 0,
+                                            "reasoning": "", "seconds": 0.0}
 
 
 def _fake_reply(model: str, task: str, meta: dict) -> str:

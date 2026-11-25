@@ -50,21 +50,49 @@ def retry_messages(messages: list[Message], reply: str, problems: list[str]) -> 
     ]
 
 
+def partial_path(out: Path) -> Path:
+    """Where the requests already made for an answer wait until it is saved: <item>.partial.json next to <item>.json,
+    a name that grade and report do not read."""
+    return out.with_name(out.stem + ".partial.json")
+
+
+def chosen_harness(args: argparse.Namespace, sandbox: str | None) -> harnesses.Harness:
+    """The harness that the options of solve or report name: --harness, the sandbox backend given, --continuations
+    with --continue-mode, and the modifiers."""
+    if args.continuations < 0:
+        sys.exit("--continuations must be 0 (no continuation) or more")
+    continuation = harnesses.Continuation(args.continuations, args.continue_mode) if args.continuations else None
+    image = getattr(args, "sandbox_image", harnesses.DEFAULT_IMAGE)  # only solve has the option
+    return harnesses.harness(args.harness, args.modifiers, sandbox, image, continuation)
+
+
 def solve_one(llm: LLM, args: argparse.Namespace, harness: harnesses.Harness, model: str, run: int,
               item: exam_items.ExamItem, out: Path) -> bool:
     """Let one model under test answer one question through the harness and save its answer, with the figures it
     hands in, if any, in <item>.figures/ next to it. Each agent of the harness has --max-tokens and --time-limit for
-    all its requests together. Returns False if the answer failed, which a rerun retries."""
+    all its requests together. Returns False if the answer failed, which a rerun retries.
+
+    Without the sandbox, the requests made so far wait in <item>.partial.json, so that a rerun after a failed request,
+    such as a continuation the server ended, resumes from them instead of sending them again (Session.chat); the file
+    is used only if the question and the settings are still the same, and removed once the answer is saved."""
     label = f"{model} run{run} {item['exam_id']} {item['item_id']}"
     question = item["question"]  # everything the model under test may see
     sent = question["figures"] if args.images else []
     files = [Path(item["exam_dir"]) / file for file in sent]
+    partial = partial_path(out)
+    settings = {"question_hash": item["question_hash"], "harness": harness.name, "harness_version": harness.version,
+                "prompt_version": prompts.PROMPT_VERSION, "images": args.images, "temperature": args.temperature,
+                "max_tokens": args.max_tokens, "time_limit": args.time_limit}
+    saved = read_json(partial) if partial.exists() and not harness.sandbox else {}
+    replay = saved["trace"] if saved and all(saved.get(key) == value for key, value in settings.items()) else None
     try:
         session = harness.session(llm, model, item["item_id"], args.temperature, args.max_tokens, args.time_limit,
-                                  files)
+                                  files, replay)
     except OSError as error:  # the sandbox did not start
         say(f"{label}: the sandbox did not start ({type(error).__name__}: {error})")
         return False
+    if not harness.sandbox:
+        session.on_request = lambda: write_json(partial, {**settings, "trace": session.trace})
     try:
         try:
             answer = harness.answer(item["item_id"], question, files, session)
@@ -83,6 +111,8 @@ def solve_one(llm: LLM, args: argparse.Namespace, harness: harnesses.Harness, mo
     # how the request that wrote the answer ended
     finish_reason = next(request["finish_reason"] for request in reversed(session.trace)
                          if request["agent"] == answer.by)
+    # and how its first request ended, which shows a cut-off that a later request, such as a continuation, made up for
+    first_finish_reason = next(request["finish_reason"] for request in session.trace if request["agent"] == answer.by)
     text = strip_thinking(answer.text)
     agents = {agent: {"requests": sum(r["agent"] == agent for r in session.trace), "tokens": int(tokens),
                       "seconds": round(spent, 1)} for agent, (tokens, spent) in session.used.items()}
@@ -92,14 +122,17 @@ def solve_one(llm: LLM, args: argparse.Namespace, harness: harnesses.Harness, mo
         "time_limit": args.time_limit, "prompt_version": prompts.PROMPT_VERSION, "images": args.images, "figures_sent": sent,
         "question_hash": item["question_hash"],
         "created": now(), "seconds": round(seconds, 1),
-        "finish_reason": finish_reason, "usage": session.usage(),
+        "finish_reason": finish_reason, "first_finish_reason": first_finish_reason, "usage": session.usage(),
         "answer": text, "raw_reply": answer.text,
         "harness": harness.name, "harness_version": harness.version, "figures": figures, "submitted_by": answer.by,
         "requests": len(session.trace), "agents": agents, "trace": session.trace, "code_runs": session.code_runs,
     }
     write_json(out, record)
+    partial.unlink(missing_ok=True)
     cut = {"length": ", cut off at max_tokens", "time": ", cut off at the time limit"}.get(finish_reason, "")
+    replayed = sum(bool(request.get("replayed")) for request in session.trace)
     extra = (f", {len(session.trace)} requests" if len(session.trace) > 1 else "") + (
+        f" ({replayed} from an earlier attempt)" if replayed else "") + (
         f", {len(session.code_runs)} code runs" if session.code_runs else "") + (
         f", {len(figures)} figure(s)" if figures else "")
     say(f"{label}: {len(text)} characters in {seconds:.0f}s{extra}{cut}")
@@ -137,15 +170,14 @@ def cmd_solve(args: argparse.Namespace) -> None:
     llm.require_models(args.models)
     llm.progress = args.parallel == 1  # one progress line per request would overwrite the others
     llm.rate = RateLimit(args.rate) if args.rate else None
-    harness = harnesses.harness(args.harness, args.modifiers, args.sandbox_backend if args.sandbox else None,
-                                args.sandbox_image)
+    harness = chosen_harness(args, args.sandbox_backend if args.sandbox else None)
     if harness.sandbox:
         check_sandbox(harness)
     tasks, skipped = [], 0
     # Run by run, so that a command stopped early has every model's first run, and within a run part by part with the
     # models in turn, so that the parallel requests are shared among the models' servers: all of them on one model
     # slowed its answers down until many reached the server's limit of ten minutes per request.
-    for run in range(1, args.runs + 1):
+    for run in [args.run] if args.run else range(1, args.runs + 1):
         for item in items:
             for model in args.models:
                 folder = (results / item["exam_id"] / "answers" / model_folder(model, args.images, harness.name)
@@ -333,7 +365,7 @@ def cmd_report(args: argparse.Namespace) -> None:
     default), so that every chart and table made from it compares the models under the same harness."""
     results = open_results(args.results)
     items = exams.selected_items(args)
-    harness = harnesses.harness(args.harness, args.modifiers, "local" if args.sandbox else None).name
+    harness = chosen_harness(args, "local" if args.sandbox else None).name
     rows, answers, prompt_versions = [], [], set()
     for item in items:
         exam = results / item["exam_id"]
@@ -417,13 +449,20 @@ def cmd_report(args: argparse.Namespace) -> None:
 
 
 def add_harness_arguments(parser: argparse.ArgumentParser, purpose: str, solve: bool = False) -> None:
-    """--harness, the strategy, --sandbox and one switch per modifier, such as --concise, which together name the
-    harness; solve also gets the sandbox's backend and image."""
+    """--harness, the strategy, --sandbox, --continuations with --continue-mode, and one switch per modifier, such as
+    --concise, which together name the harness; solve also gets the sandbox's backend and image."""
     parser.add_argument("--harness", choices=sorted(harnesses.STRATEGIES), default=BARE_HARNESS,
                         help=f"the strategy: {purpose} (default: %(default)s, one request as in v2)")
     parser.add_argument("--sandbox", action="store_true",
                         help="let every agent run Python (numpy, scipy, sympy, matplotlib) to calculate and draw, in "
                              "one sandbox per answer shared by its agents")
+    parser.add_argument("--continuations", type=int, default=0, metavar="N",
+                        help="continue a request cut off at --time-limit in up to N further requests, each handed the "
+                             "model's reasoning so far and given the budget of a bare answer (harness 1; default: 0, "
+                             "no continuation)")
+    parser.add_argument("--continue-mode", choices=prompts.CONTINUE_MODES, default="conclude",
+                        help="conclude: the continuation answers at once, with thinking switched off; think: it goes "
+                             "on reasoning, then answers (default: %(default)s)")
     if solve:
         parser.add_argument("--sandbox-backend", choices=harnesses.BACKENDS, default="docker",
                             help="how the sandbox runs: docker on this computer, apptainer on Euler, local only for "
@@ -454,6 +493,8 @@ def main(argv: list[str] | None = None) -> None:
     exams.add_selection_arguments(p)
     p.add_argument("--models", required=True, type=model_list, help="comma-separated model names")
     p.add_argument("--runs", type=int, default=1)
+    p.add_argument("--run", type=int, help="answer only this run, such as 2, for example to run a harness and its "
+                                           "baseline run by run in the same night (default: runs 1 to --runs)")
     p.add_argument("--temperature", type=float, help=TEMPERATURE_HELP)
     p.add_argument("--max-tokens", type=int, default=16000,
                    help="token limit per answer, including the model's reasoning (default: %(default)s)")

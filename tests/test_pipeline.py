@@ -1628,6 +1628,204 @@ class Harnesses(PipelineTest):
         return path
 
 
+class Continuations(PipelineTest):
+    """The continuation (harness 1): a request cut off at the time limit is continued in a new request handed the
+    model's reasoning so far, with the budget of a bare answer, and a rerun resumes after a failed request."""
+
+    @staticmethod
+    def slow():
+        """A stand-in for LLM.chat that answers as the fake backend does (fake/slow is cut off at the time limit until
+        it is handed its reasoning) and records what each request was given."""
+        calls = []
+
+        def chat(self_, model, messages, task, meta=None, **kwargs):
+            calls.append({"messages": messages, **kwargs})
+            return llm._fake_chat(model, messages, task, meta or {})
+
+        return calls, chat
+
+    @staticmethod
+    def question():
+        return [{"role": "system", "content": "Exam."}, {"role": "user", "content": "Question?"}]
+
+    def test_a_cut_off_answer_is_continued_with_the_request_of_harness_1(self):
+        calls, chat = self.slow()
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", chat):
+            exam, results = exam_with_figures(tmp), Path(tmp) / "results"
+            output = self.run_pipeline(results, "solve", str(exam), "--models", "fake/slow", "--images",
+                                       "--max-tokens", "48000", "--time-limit", "590", "--continuations", "1")
+            folder = results / EXAM_ID / "answers" / "fake_slow~bare+continue-images" / "run1"
+            answer = json.loads((folder / "1.a.json").read_text())
+            left = sorted(path.name for path in folder.glob("*.partial.json"))
+            figure = images.file_url(exam / "figures" / "1_fig1.png")
+            item = next(i for i in synthetic_items(exam) if i["item_id"] == "1.a")
+        first, second = calls[0], calls[1]
+        handover = prompts.continue_text("Scratch work on item 1.a, not finished.", "", "conclude")
+        text = prompts.figures_note(1) + prompts.solve_user("1.a", item["question"])
+        # as in harness 1: the question with its figures again, the handover added to its text
+        self.assertEqual(second["messages"], [first["messages"][0],
+                                              {"role": "user", "content": prompts.with_figures(text + handover,
+                                                                                               [figure])}])
+        self.assertEqual((second["max_tokens"], second["time_limit"], second["thinking"]), (48000, 590, False))
+        self.assertNotIn("thinking", first)  # the first request is the bare one
+        self.assertEqual((answer["answer"], answer["finish_reason"], answer["first_finish_reason"]),
+                         ("Synthetic answer by fake/slow to item 1.a.", "stop", "time"))
+        self.assertEqual((answer["harness"], answer["harness_version"], answer["requests"]),
+                         ("bare+continue", f"bare 1, continue 1 (prompt {prompts.CONTINUE_PROMPT_VERSION})", 2))
+        self.assertEqual([request.get("continuation") for request in answer["trace"]], [None, 1])
+        self.assertEqual(left, [])  # the partial files are removed once the answers are saved
+        self.assertIn("2 requests", output)
+
+    def test_only_a_request_cut_off_at_the_time_limit_is_continued(self):
+        for finish, requests in (("stop", 1), ("length", 1), ("time", 2)):
+            client, calls = Harnesses.scripted(lambda messages: "Some work.", lambda messages, f=finish: f)
+            session = harnesses.Session(client, "fake/solver", "1.a", None, 1000, 600,
+                                        continuation=harnesses.Continuation())
+            harnesses.agent.respond(session, "answer", self.question())
+            self.assertEqual(len(calls), requests, finish)  # cut off again, the one continuation is not repeated
+
+    def test_think_goes_on_reasoning_and_each_continuation_hands_over_the_one_before(self):
+        given = []
+
+        def chat(model, messages, task, meta=None, max_tokens=0, time_limit=None, **kwargs):
+            given.append({"messages": messages, **kwargs})
+            number = len(given)
+            return f"Begun {number}.", {"usage": {}, "finish_reason": "time", "reasoning_chars": 9,
+                                        "reasoning": f"thought {number}", "seconds": 600.0}
+
+        session = harnesses.Session(SimpleNamespace(chat=chat), "fake/solver", "1.a", None, 1000, 600,
+                                    continuation=harnesses.Continuation(2, "think"))
+        answer = harnesses.agent.respond(session, "answer", self.question())
+        last = Harnesses.text_of(given[2]["messages"][-1])
+        self.assertEqual([call.get("thinking") for call in given], [None, True, True])
+        self.assertIn("<previous_reasoning>\nthought 2\n</previous_reasoning>", last)
+        self.assertIn("<previous_answer>\nBegun 2.\n</previous_answer>", last)
+        self.assertNotIn("thought 1", last)  # each continuation starts again from the question
+        self.assertTrue(last.endswith(prompts.CONTINUE_ENDINGS["think"]))
+        self.assertEqual(answer.text, "Begun 3.")  # the last reply, cut off again, is handed in as written
+        self.assertEqual(session.used["answer"][1], 1800.0)  # each continuation came on top of the agent's budget
+
+    def test_each_setting_of_the_continuation_has_a_name_of_its_own(self):
+        names = [harnesses.harness("bare", ["concise"], continuation=harnesses.Continuation(count, mode)).name
+                 for count, mode in ((1, "conclude"), (2, "conclude"), (1, "think"), (2, "think"))]
+        self.assertEqual(names, ["bare+continue+concise", "bare+continue2+concise", "bare+continue-think+concise",
+                                 "bare+continue2-think+concise"])
+        self.assertEqual(harnesses.harness("correct", [], "local", continuation=harnesses.Continuation()).name,
+                         "correct+sandbox+continue")
+        for wrong in ((0, "conclude"), (1, "later")):
+            with self.assertRaises(ValueError):
+                harnesses.Continuation(*wrong)
+
+    def test_a_corrector_cut_off_at_the_time_limit_is_continued_and_hands_in_its_answer(self):
+        def text(messages):
+            return " ".join(Harnesses.text_of(message) for message in messages)
+
+        def reply(messages):
+            if "<previous_reasoning>" in text(messages):
+                return "Corrected answer."
+            return "" if "<candidate>" in text(messages) else "Proposal."
+
+        def finish(messages):
+            return "time" if "<candidate>" in text(messages) and "<previous_reasoning>" not in text(messages) else "stop"
+
+        client, _ = Harnesses.scripted(reply, finish)
+        session = harnesses.Session(client, "fake/solver", "1.a", None, 1000, 600,
+                                    continuation=harnesses.Continuation())
+        answer = harnesses.Correct().answer("1.a", synthetic_items()[0]["question"], [], session)
+        self.assertEqual((answer.text, answer.by), ("Corrected answer.", "corrector"))  # not the proposal
+        self.assertEqual([(request["agent"], request.get("continuation")) for request in session.trace],
+                         [("proposer", None), ("corrector", None), ("corrector", 1)])
+
+    def test_the_sandbox_closing_request_takes_the_reasoning_and_the_budget_of_a_bare_answer(self):
+        given = []
+
+        def chat(model, messages, task, meta=None, max_tokens=0, time_limit=None, **kwargs):
+            given.append({"messages": messages, "max_tokens": max_tokens, "time_limit": time_limit, **kwargs})
+            if len(given) == 1:
+                return "", {"usage": {}, "finish_reason": "time", "reasoning_chars": 15,
+                            "reasoning": "long derivation", "seconds": 600.0}
+            return "## Final answer\nN = 120 kN.", {"usage": {"completion_tokens": 40}, "finish_reason": "stop",
+                                                    "reasoning_chars": 0, "reasoning": "", "seconds": 30.0}
+
+        session = harnesses.Session(SimpleNamespace(chat=chat), "fake/solver", "1.a", None, 10000, 600,
+                                    sandbox=harnesses.Sandbox([], "local", timeout=30),
+                                    continuation=harnesses.Continuation())
+        try:
+            answer = harnesses.agent.respond(session, "answer", self.question())
+        finally:
+            session.close()
+        closing = given[1]
+        request = Harnesses.text_of(closing["messages"][-1])
+        self.assertEqual((closing["max_tokens"], closing["time_limit"], closing["thinking"]), (10000, 600, False))
+        self.assertIn("<previous_reasoning>\nlong derivation\n</previous_reasoning>", request)
+        self.assertIn("Stop working now and hand in your answer", request)
+        self.assertEqual(answer.text, "## Final answer\nN = 120 kN.")
+        self.assertEqual(session.trace[-1]["continuation"], 1)
+
+    def resumed(self, *second_run):
+        """Two runs of fake/slow with one continuation on the invented exam, the continuations of the first failing;
+        returns the requests sent (item, whether it was a continuation), the partial files left after the first run,
+        the output of the second and the answer to 1.a."""
+        sent, fail = [], [True]
+
+        def chat(self_, model, messages, task, meta=None, **kwargs):
+            continued = any("<previous_reasoning>" in Harnesses.text_of(message) for message in messages)
+            sent.append((meta["item_id"], continued))
+            if continued and fail[0]:
+                raise llm.IncompleteReply("the server ended the stream")
+            return llm._fake_chat(model, messages, task, meta or {})
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", chat):
+            results = Path(tmp) / "results"
+            args = ("solve", str(SYNTHETIC), "--models", "fake/slow", "--time-limit", "590", "--continuations", "1")
+            first = self.run_pipeline(results, *args)
+            folder = results / EXAM_ID / "answers" / "fake_slow~bare+continue" / "run1"
+            waiting = len(list(folder.glob("*.partial.json")))
+            fail[0] = False
+            second = self.run_pipeline(results, *(second_run or args))
+            answer = json.loads((folder / "1.a.json").read_text())
+            left = len(list(folder.glob("*.partial.json")))
+        self.assertIn("0 answered, 0 already there, 3 failed", first)
+        self.assertIn("3 answered", second)
+        self.assertEqual((waiting, left), (3, 0))
+        return sent, answer, second
+
+    def test_a_failed_continuation_is_resumed_without_sending_the_first_request_again(self):
+        sent, answer, output = self.resumed()
+        self.assertEqual(sum(not continued for _, continued in sent), 3)  # each first request was sent once
+        self.assertEqual([request.get("replayed") for request in answer["trace"]], [True, None])
+        self.assertEqual(answer["first_finish_reason"], "time")
+        self.assertIn("2 requests (1 from an earlier attempt)", output)
+
+    def test_a_partial_file_from_other_settings_is_not_used(self):
+        sent, answer, _ = self.resumed("solve", str(SYNTHETIC), "--models", "fake/slow", "--time-limit", "300",
+                                       "--continuations", "1")
+        self.assertEqual(sum(not continued for _, continued in sent), 6)  # asked again with the new limit
+        self.assertNotIn("replayed", json.dumps(answer["trace"]))
+
+    def test_solve_can_answer_a_single_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results = Path(tmp) / "results"
+            self.run_pipeline(results, "solve", str(SYNTHETIC), "--models", "fake/solver", "--run", "2")
+            answers = results / EXAM_ID / "answers" / "fake_solver"
+            runs = sorted(path.name for path in answers.iterdir())
+            answer = json.loads((answers / "run2" / "1.a.json").read_text())
+        self.assertEqual(runs, ["run2"])
+        self.assertEqual((answer["run"], answer["harness"], answer["first_finish_reason"]), (2, "bare", "stop"))
+
+    def test_report_holds_the_continued_answers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            results = Path(tmp) / "results"
+            self.run_pipeline(results, "solve", str(SYNTHETIC), "--models", "fake/slow", "--continuations", "1")
+            self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", "fake/grader")
+            self.run_pipeline(results, "report", str(SYNTHETIC), "--continuations", "1")
+            report = results / "_reports" / (EXAM_ID + "~bare+continue")
+            selection = json.loads((report / "selection.json").read_text())
+            summary = Reports.read_csv(report / "summary.csv")
+        self.assertEqual(selection["harness"], "bare+continue")
+        self.assertEqual([(row["solver_model"], row["answers"]) for row in summary], [("fake/slow", "3/3")])
+
+
 class GraderPanel(PipelineTest):
     """graders.py and analysis.py --grader: several graders of the same answers."""
 
