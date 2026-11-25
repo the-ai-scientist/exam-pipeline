@@ -5,7 +5,9 @@ All agents are the model under test, each with the budget of one bare answer and
 so the judge can check a result by running code again. The answerers work one after the other, which keeps the
 requests of one answer within the rate limit that the other answers share. The judge reads the answers' texts and
 figures, not their reasoning. If the judge's answer cannot be used, nothing written, cut off at the time limit or
-degenerated into repetition, the first usable answer is handed in, or else the first with any text.
+degenerated into repetition, the first usable answer is handed in, or else the first with any text. When no answer has
+any text, the judge's is handed in as written, even cut off, since it is graded on what it contains, as in the bare
+strategy (version 3; version 2 handed in an empty answer).
 """
 
 from pathlib import Path
@@ -18,13 +20,14 @@ from harnesses.agent import (
     respond,
     review_messages,
     usable,
+    written,
 )
 from harnesses.base import Answer, BudgetSpent, Session, Strategy
 
 
 class Judge(Strategy):
     name = "judge"
-    version = "2"
+    version = "3"
     answerers = 3
 
     def answer(self, item_id: str, question: Question, figures: list[Path], session: Session) -> Answer:
@@ -41,4 +44,6 @@ class Judge(Strategy):
                                                                  candidates))
         except BudgetSpent:
             return fallback
-        return judged if usable(session, judged) else fallback
+        if usable(session, judged) or (written(judged) and not written(fallback)):
+            return judged
+        return fallback
