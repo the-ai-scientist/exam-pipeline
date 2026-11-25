@@ -21,7 +21,7 @@ DeepSeek is the 1017 version of V4.1 Flash, the one the server offers since v2; 
 
 **Limits.** As in v2: 48,000 tokens, reasoning included, or 590 seconds, whichever comes first (290 seconds for Gemma and Apertus, whose server ends their requests at five minutes). An answer cut off at either limit keeps what it wrote and is graded on it.
 
-**Grading.** DeepSeek V4.1 Flash 1017, shown the figures of the question and of the solution, graded 1,924 of the 1,928 answers with the grader prompt of v2. It failed on one answer (no valid grade after three attempts), which is left out of the score, and three answers of DeepSeek never arrived (see below), which count 0. The grader is the newer version of the one we chose for v2 ([graders-v2.md](graders-v2.md)); it has not been checked against the reference grades itself.
+**Grading.** DeepSeek V4.1 Flash 1017, shown the figures of the question and of the solution, graded the 1,925 answers that arrived, with the grader prompt of v2; one of them got a valid grade only in a later grading pass, on 25 November. Three answers of DeepSeek never arrived (see below), which count 0. The grader is the newer version of the one we chose for v2 ([graders-v2.md](graders-v2.md)); it has not been checked against the reference grades itself.
 
 **Score.** As in v2: the points earned as a share of the maximum, over every part and both runs, with 95% bootstrap intervals over the problems ([pipeline.md](../system/pipeline.md#charts-of-the-models-analysispy)), which show how much a score depends on which problems are in the benchmark, not the variation between runs.
 
@@ -62,7 +62,7 @@ DeepSeek and Qwen score 86–95% on Hydrology and Geologie und Petrographie and 
 | Model | No figures, run 1 | Run 2 | All parts, run 1 | Run 2 |
 |---|---|---|---|---|
 | DeepSeek V4.1 Flash 1017 | 89.6 | 90.6 | 61.4 | 66.0 |
-| Qwen 3.6 35B | 84.7 | 80.1 | 67.4 | 66.2 |
+| Qwen 3.6 35B | 84.7 | 80.1 | 67.4 | 65.9 |
 | Gemma 4 31B | 71.0 | 53.4 | 22.4 | 17.3 |
 | Apertus v1.5 70B | 54.5 | 56.2 | 18.2 | 18.7 |
 
@@ -72,23 +72,23 @@ DeepSeek's run 2 counts its three answers that never arrived as 0. Gemma again m
 
 ![Score with the concise harness and without it](figures/baseline-v3/concise_vs_v2.png)
 
-The chart compares each run of v3 with each run of v2 on the 234 parts graded in all sixteen runs, the same parts for every model; seven parts are left out because an answer or a grade is missing in one run. The difference is the mean of v3's two runs minus the mean of v2's, with its interval over the problems:
+The chart compares each run of v3 with each run of v2 on the 235 parts graded in all sixteen runs, the same parts for every model; six parts are left out because an answer or a grade is missing in one run. The difference is the mean of v3's two runs minus the mean of v2's, with its interval over the problems:
 
 | Model | v2, run 1 | run 2 | v3, run 1 | run 2 | v3 − v2 | 95% interval |
 |---|---|---|---|---|---|---|
-| DeepSeek V4.1 Flash | 60.8 | 69.8 | 63.0 | 67.2 | −0.1 | −5.1 to +4.8 |
-| Qwen 3.6 35B | 64.4 | 61.2 | 67.9 | 66.5 | +4.4 | +0.5 to +8.5 |
-| Gemma 4 31B | 32.8 | 24.7 | 23.0 | 17.8 | −8.4 | −14.5 to −0.6 |
-| Apertus v1.5 70B | 15.3 | 15.6 | 18.9 | 19.3 | +3.7 | +1.6 to +5.7 |
+| DeepSeek V4.1 Flash | 60.5 | 69.6 | 62.8 | 67.4 | −0.0 | −5.1 to +5.0 |
+| Qwen 3.6 35B | 64.1 | 61.0 | 67.6 | 66.2 | +4.4 | +0.5 to +8.4 |
+| Gemma 4 31B | 32.7 | 24.6 | 22.9 | 17.7 | −8.3 | −14.4 to −0.6 |
+| Apertus v1.5 70B | 15.2 | 15.6 | 18.8 | 19.2 | +3.6 | +1.6 to +5.7 |
 
-- **Qwen** scores more with concise: both runs of v3 are above both runs of v2, and its two runs are closer together (1.4 points apart against 3.2).
+- **Qwen** scores more with concise: both runs of v3 are above both runs of v2, and its two runs are closer together (1.4 points apart against 3.1).
 - **Apertus** scores more, and it is the clearest result: its runs differ by less than half a point within each baseline and by 3.6 points between them.
 - **DeepSeek** is unchanged: both runs of v3 lie between the two runs of v2, which differ by 9 points. DeepSeek is also not quite the same model in the two baselines.
 - **Gemma** scores less: both runs of v3 are below both runs of v2. Its runs differ by 5 to 8 points within each baseline, so the drop is larger than its run-to-run variation, but not by much.
 
 ![Change in score per exam with the concise harness](figures/baseline-v3/concise_by_exam.png)
 
-Per exam, Qwen gains most on Stahlbeton and Baustatik II (+11 each) and Apertus is higher by 2 to 9 points on eight of the ten exams and unchanged on the other two. Gemma is lower on seven exams, by up to 26 points on Wasserbau, and 52 points higher on Hydrology, where its v2 answers scored unusually low (25% and 35% against 82% in v3); without Hydrology its drop would be larger. Single cells rest on few problems and move a lot from run to run.
+Per exam, Qwen gains most on Stahlbeton and Baustatik II (+11 and +10) and Apertus is higher by 2 to 9 points on eight of the ten exams and unchanged on the other two. Gemma is lower on seven exams, by up to 26 points on Wasserbau, and 52 points higher on Hydrology, where its v2 answers scored unusually low (25% and 35% against 82% in v3); without Hydrology its drop would be larger. Single cells rest on few problems and move a lot from run to run.
 
 **What concise changed in the answers.** The answers became shorter, but the cut-offs did not become rarer. The table gives, per run on the 241 parts, the median length of the finished answers, their median completion tokens (reasoning included), and the answers cut off at the time limit:
 

@@ -52,7 +52,9 @@ A model under test never receives the solution, the rubric or the grading notes,
 
 Baseline v2 ([benchmark](results/benchmark-v2.md), [failure modes](results/failure-modes.md)): eight models answered the 278 parts twice. On the 108 parts without figures, the strong models score 83–94% and the weaker ones 37–50%; on the parts with figures every model does worse.
 
-Baseline v3 ([benchmark](results/benchmark-v3.md)): the four models of the harness work answered the 241 parts of the ten civil engineering exams twice with the concise modifier (physics is left out from v3 on), graded by DeepSeek V4.1 Flash 1017. Qwen 3.6 35B scores 67% and DeepSeek 64% over all parts, Gemma 20% and Apertus 19%. Against v2 on the same parts, concise raises Qwen (+4.4 points) and Apertus (+3.7), leaves DeepSeek unchanged and lowers Gemma (−8.4); it shortens the answers but does not make DeepSeek's time-outs rarer.
+Baseline v3 ([benchmark](results/benchmark-v3.md)): the four models of the harness work answered the 241 parts of the ten civil engineering exams twice with the concise modifier (physics is left out from v3 on), graded by DeepSeek V4.1 Flash 1017. Qwen 3.6 35B scores 67% and DeepSeek 64% over all parts, Gemma 20% and Apertus 19%. Against v2 on the same parts, concise raises Qwen (+4.4 points) and Apertus (+3.6), leaves DeepSeek unchanged and lowers Gemma (−8.3); it shortens the answers but does not make DeepSeek's time-outs rarer.
+
+The correct strategy with concise ([correct-v3](results/correct-v3.md)), a proposer and then a corrector, on the same parts twice: DeepSeek 75%, Qwen 67%, Gemma 24% and Apertus 19%. Against concise on the same parts, only DeepSeek gains clearly (+9.7 points), and mostly because the server was faster that night and fewer of its answers were left empty; where both first answers finished, the corrector adds about 3 points for DeepSeek and under 1 for Qwen and Apertus, for twice the time. Gemma's server wrote garbled text during much of run 1, so its comparison is not usable.
 
 What v2 can and cannot say:
 
