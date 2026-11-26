@@ -22,6 +22,7 @@ from typing import NamedTuple, NotRequired, TypedDict
 
 from exam_items import Question
 from harnesses.continuation import Continuation
+from harnesses.rag import with_excerpts
 from harnesses.sandbox import Run, Sandbox
 from llm import LLM, Message, ReplyInfo
 
@@ -78,10 +79,12 @@ class Session:
 
     def __init__(self, llm: LLM, model: str, item_id: str, temperature: float | None, max_tokens: int,
                  time_limit: float | None, modifiers: Sequence[Modifier] = (), sandbox: Sandbox | None = None,
-                 continuation: Continuation | None = None, replay: list[Request] | None = None) -> None:
+                 continuation: Continuation | None = None, replay: list[Request] | None = None,
+                 excerpts: str | None = None) -> None:
         self.llm, self.model, self.item_id, self.temperature = llm, model, item_id, temperature
         self.max_tokens, self.time_limit, self.modifiers, self.sandbox = max_tokens, time_limit, modifiers, sandbox
         self.continuation = continuation
+        self.excerpts = excerpts  # the part's excerpts of course material (rag.py), added to every request
         self.replay: list[Request] = list(replay or [])  # requests of an earlier attempt, in the order they were sent
         self.on_request: Callable[[], None] | None = None  # called after each request, such as to save the trace
         self.used: dict[str, list[float]] = defaultdict(lambda: [0, 0.0])  # agent: [tokens, seconds]
@@ -126,6 +129,8 @@ class Session:
             if tokens <= 0 or (seconds is not None and seconds <= 0):
                 raise BudgetSpent(f"the {agent} has used {self.used[agent][0]:.0f} tokens and "
                                   f"{self.used[agent][1]:.0f}s")
+        if self.excerpts:
+            messages = with_excerpts(messages, self.excerpts)
         for modifier in self.modifiers:
             messages = modifier.apply(messages)
         recorded = self._replayed(agent, messages)
