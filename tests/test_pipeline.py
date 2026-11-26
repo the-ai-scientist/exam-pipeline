@@ -1542,6 +1542,14 @@ class Harnesses(PipelineTest):
             answer = harnesses.Correct().answer("1.a", synthetic_items()[0]["question"], [], session)
             self.assertEqual((answer.text, answer.by), ("The answer is 41.", "proposer"))
 
+    def test_correct_hands_in_a_cut_off_correction_rather_than_an_empty_proposal(self):
+        # the proposer is cut off before it writes anything, the corrector while it writes
+        client, _ = self.scripted(lambda messages: "The answer is 4" if "<candidate>" in self.text_of(messages[-1])
+                                  else "", lambda messages: "time")
+        session = harnesses.Session(client, "fake/solver", "1.a", None, 1000, 120)
+        answer = harnesses.Correct().answer("1.a", synthetic_items()[0]["question"], [], session)
+        self.assertEqual((answer.text, answer.by), ("The answer is 4", "corrector"))  # graded on what it wrote
+
     def test_reviewer_reads_a_degenerate_or_unfinished_candidate_trimmed_and_marked(self):
         steps = "".join(f"Segment {n}: $h_{{f,{n}}} = \\lambda_{n} \\cdot {n * 1.5:.1f}$ m. " for n in range(60))
         looped = steps + "of the process.**** " * 400
@@ -1579,6 +1587,14 @@ class Harnesses(PipelineTest):
             self.assertIn("Candidate 1:\n<candidate>\n(empty", request)
             self.assertTrue(all(text in request for text in ("Second.", "Third.")))
             self.assertEqual(len(session.trace), 4)
+
+    def test_judge_hands_in_its_cut_off_answer_when_no_answer_has_text(self):
+        # the three answerers are cut off before they write anything, the judge while it writes
+        client, _ = self.scripted(lambda messages: "Judged: 4" if "<candidate>" in self.text_of(messages[-1]) else "",
+                                  lambda messages: "time")
+        session = harnesses.Session(client, "fake/solver", "1.a", None, 1000, 120)
+        answer = harnesses.Judge().answer("1.a", synthetic_items()[0]["question"], [], session)
+        self.assertEqual((answer.text, answer.by), ("Judged: 4", "judge"))  # graded on what it wrote
 
     def test_figures_an_answer_hands_in_reach_the_grader_and_its_fingerprint(self):
         graded = []

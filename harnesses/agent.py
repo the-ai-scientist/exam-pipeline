@@ -311,6 +311,13 @@ def usable(session: Session, answer: Answer) -> bool:
     return bool(text.strip()) and not cut_off(session, answer.by) and repetition_start(text) is None
 
 
+def written(answer: Answer) -> bool:
+    """Whether an agent's answer has any text besides its reasoning, usable or not. A strategy that falls back on an
+    earlier answer when the last one cannot be used never falls back on one without text when the last one has some,
+    since a cut-off answer is graded on what it contains, as in the bare strategy."""
+    return bool(strip_thinking(answer.text).strip())
+
+
 def candidate_text(session: Session, answer: Answer) -> str:
     """A candidate's text as another agent reads it: without its reasoning and without the repetition it degenerated
     into, which would only spend the reader's budget, and marked when it is empty, degenerate or unfinished."""
