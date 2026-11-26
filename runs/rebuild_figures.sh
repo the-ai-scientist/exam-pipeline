@@ -40,5 +40,10 @@ done
 for name in ways_types ways_exams; do
   cp $REPORT/failures/RCP-AIaaS_deepseek-ai_DeepSeek-V4.1-Flash-images/$name.png docs/results/figures/failure-modes/
 done
+# harness 1, from results/harness-1: v2 before and after the continuation tool (first run, archived), and the run on
+# every answer with the first request alone against the continued answer
+uv run python runs/2026-11-14_harness1_compare.py --charts docs/results/figures/harness-1
+uv run python runs/2026-11-15_harness1_rerun_compare.py --charts docs/results/figures/harness-1
 echo "Figures in docs/results/figures that differ from the last commit:"
-git status --short docs/results/figures/baseline-v2 docs/results/figures/graders-v2 docs/results/figures/failure-modes
+git status --short docs/results/figures/baseline-v2 docs/results/figures/graders-v2 docs/results/figures/failure-modes \
+  docs/results/figures/harness-1

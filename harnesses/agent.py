@@ -19,6 +19,10 @@ tokens and seconds of its own on top of the budget, so that work already done is
 is not run. So does an empty reply, and one that degenerated. A closing request that fails is kept in the trace with
 its error.
 
+With the continuation (continuation.py), a request cut off at the time limit is continued with the model's reasoning
+so far: without the sandbox in a new request, and with the sandbox by the closing request, which then gets that
+reasoning and the budget of a bare answer instead of CLOSING.
+
 The answer an agent hands in is its last reply with "## Final answer", all of it, as without the sandbox the whole
 reply is, since models write their work before the heading and often only a summary after it; earlier rounds, with
 their false starts, are left out, as the prompt says that the final answer must be complete. An agent that never
@@ -35,6 +39,7 @@ import prompts
 from common import strip_thinking
 from exam_items import Question
 from harnesses.base import Answer, BudgetSpent, Session
+from harnesses.continuation import handover_reasoning
 from harnesses.sandbox import MEMORY, PYTHON_VERSION, Run, Sandbox, libraries
 from llm import Message
 
@@ -66,7 +71,9 @@ def respond(session: Session, agent: str, messages: list[Message]) -> Answer:
     agent's budget was spent before its first request."""
     sandbox = session.sandbox
     if sandbox is None:
-        reply, _ = session.chat(messages, agent)
+        reply, info = session.chat(messages, agent)
+        if session.continuation:  # a reply cut off at the time limit is continued with its reasoning
+            reply, _ = session.continuation.run(session, agent, messages, reply, info)
         return Answer(reply, [], agent)
     note = prompts.TOOLS_NOTE.format(python=PYTHON_VERSION, libraries=libraries(), output=MAX_OUTPUT, images=MAX_IMAGES,
                                      timeout=f"{sandbox.timeout:g}", memory=MEMORY, runs=MAX_RUNS,
@@ -187,17 +194,27 @@ class _Stop:
 def _close(session: Session, agent: str, messages: list[Message], written: list[str]) -> Answer:
     """The closing request: the conversation so far, then CLOSING_REQUEST with the files the code saved, with reasoning
     switched off and the CLOSING allowance. Its reply is added to what the agent wrote, and its code is not run; if it
-    fails, the agent hands in what it wrote before."""
+    fails, the agent hands in what it wrote before. With the continuation, an agent whose last request was cut off at
+    the time limit gets that request's reasoning handed over and the budget of a bare answer instead of CLOSING
+    (continuation.py)."""
     sandbox = session.sandbox
     files = sandbox.saved() if sandbox else []
     saved = (f"Your code saved {', '.join(files)}; cite those you want graded as [figure: <file>.png]." if files
              else "Your code saved no figures.")
-    request = {"role": "user", "content": prompts.CLOSING_REQUEST.format(saved=saved)}
+    closing, allowance = prompts.CLOSING_REQUEST.format(saved=saved), CLOSING
+    reasoning = handover_reasoning(session, agent) if session.continuation else None
+    if reasoning is not None:  # its replies so far are in the conversation already, so only the reasoning is added
+        allowance = session.budget()
+        if reasoning.strip():
+            closing = prompts.handover_text(reasoning).lstrip() + "\n\n" + closing
+    request = {"role": "user", "content": closing}
     if messages[-1]["role"] == "user":  # two messages of the same role in a row would confuse some chat templates
         request = {"role": "user", "content": _merged(messages[-1]["content"], request["content"])}
         messages = messages[:-1]
     try:
-        reply, _ = session.chat([*messages, request], agent, allowance=CLOSING, thinking=False)
+        reply, _ = session.chat([*messages, request], agent, allowance=allowance, thinking=False)
+        if reasoning is not None:
+            session.trace[-1]["continuation"] = 1
     except Exception as error:  # noqa: BLE001  the answer so far is better than none
         reply = ""
         problem = f"{type(error).__name__}: {error}"

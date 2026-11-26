@@ -14,6 +14,7 @@ flowchart TD
         direction LR
         S["strategy<br/>bare | correct | judge"]
         T["tools<br/>sandbox"]
+        C["continuation<br/>continue"]
         M["modifiers<br/>concise"]
         SE["Session<br/>budget of each agent, trace, sandbox"]
     end
@@ -52,6 +53,8 @@ A model under test never receives the solution, the rubric or the grading notes,
 
 Baseline v2 ([benchmark](results/benchmark-v2.md), [failure modes](results/failure-modes.md)): eight models answered the 278 parts twice. On the 108 parts without figures, the strong models score 83–94% and the weaker ones 37–50%; on the parts with figures every model does worse.
 
+Harness 1, the continuation ([results](results/harness-1.md), [the tool](harnesses/continuation.md)): on the night of 14 November six of the eight models of v2 answered every part with one continuation for requests cut off at the time limit, and each answer was graded both on its first request alone and as continued, so both sides come from the same answers and server load. On the 241 parts of v3, DeepSeek rises from 69.1% to 84.1% (+14.9 points) and Qwen from 61.8% to 66.4% (+4.6), while Gemma and Apertus, which write their working into the answer, stay where they were; Kimi and GLM-5.3 Flash gain 34 and 23 points. These answers were given with v2's prompt, without the concise note, on another night than v3, so only the differences carry over, not the scores.
+
 Baseline v3 ([benchmark](results/benchmark-v3.md)): the four models of the harness work answered the 241 parts of the ten civil engineering exams twice with the concise modifier (physics is left out from v3 on), graded by DeepSeek V4.1 Flash 1017. Qwen 3.6 35B scores 67% and DeepSeek 64% over all parts, Gemma 20% and Apertus 19%. Against v2 on the same parts, concise raises Qwen (+4.4 points) and Apertus (+3.6), leaves DeepSeek unchanged and lowers Gemma (−8.3); it shortens the answers but does not make DeepSeek's time-outs rarer.
 
 The correct strategy with concise ([correct-v3](results/correct-v3.md)), a proposer and then a corrector, on the same parts twice: DeepSeek 75%, Qwen 67%, Gemma 24% and Apertus 19%. Against concise on the same parts, only DeepSeek gains clearly (+9.7 points), and mostly because the server was faster that night and fewer of its answers were left empty; where both first answers finished, the corrector adds about 3 points for DeepSeek and under 1 for Qwen and Apertus, for twice the time. Gemma's server wrote garbled text during much of run 1, so its comparison is not usable.
@@ -72,11 +75,11 @@ What v2 can and cannot say:
 
 ## The harness plan
 
-| Strategy | Tools | Modifiers |
-|---|---|---|
-| `bare` (one agent), `correct` (proposal and corrector), `judge` (three answers, a judge picks and corrects) | `sandbox` (calculation and plots, shared by all agents of an answer) | `concise` |
+| Strategy | Tools | Continuation | Modifiers |
+|---|---|---|---|
+| `bare` (one agent), `correct` (proposal and corrector), `judge` (three answers, a judge picks and corrects) | `sandbox` (calculation and plots, shared by all agents of an answer) | `continue` (a request cut off at the time limit is continued with its reasoning) | `concise` |
 
-Each harness is one strategy, with or without the sandbox, and with or without each modifier: 12 combinations. Each is compared with the bare strategy alone on the same parts and models, at the same time. Later, Meta-Harness ([arXiv 2603.28052](https://arxiv.org/abs/2603.28052)) could search over these combinations; its proposer reads the full traces, which contain exam content, so the project's rule that solutions and rubrics never reach closed-model APIs decides what it may see.
+Each harness is one strategy, with or without the sandbox, with or without the continuation, and with or without each modifier: 24 combinations. Each is compared with the bare strategy alone on the same parts and models, at the same time. Later, Meta-Harness ([arXiv 2603.28052](https://arxiv.org/abs/2603.28052)) could search over these combinations; its proposer reads the full traces, which contain exam content, so the project's rule that solutions and rubrics never reach closed-model APIs decides what it may see.
 
 ## Rules on data
 
