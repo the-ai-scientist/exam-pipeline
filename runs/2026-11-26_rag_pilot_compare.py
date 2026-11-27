@@ -19,8 +19,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-import analysis  # noqa: E402
-from analysis import Report  # noqa: E402
+import analysis
+from analysis import Report
 
 
 def paired(before: Report, after: Report, model: str, subset: list, rng: np.random.Generator) -> tuple:

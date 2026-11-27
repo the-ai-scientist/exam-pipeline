@@ -14,7 +14,8 @@ flowchart TD
         direction LR
         S["strategy<br/>bare | correct | judge"]
         T["tools<br/>sandbox"]
-        C["continuation<br/>continue"]
+        CN["continuation<br/>continue"]
+        RG["excerpts of course material<br/>rag-&lt;name&gt;"]
         M["modifiers<br/>concise"]
         SE["Session<br/>budget of each agent, trace, sandbox"]
     end
@@ -59,6 +60,8 @@ Baseline v3 ([benchmark](results/benchmark-v3.md)): the four models of the harne
 
 The correct strategy with concise ([correct-v3](results/correct-v3.md)), a proposer and then a corrector, on the same parts twice: DeepSeek 75%, Qwen 67%, Gemma 24% and Apertus 19%. Against concise on the same parts, only DeepSeek gains clearly (+9.7 points), and mostly because the server was faster that night and fewer of its answers were left empty; where both first answers finished, the corrector adds about 3 points for DeepSeek and under 1 for Qwen and Apertus, for twice the time. Gemma's server wrote garbled text during much of run 1, so its comparison is not usable.
 
+The RAG pilot ([rag-pilot](results/rag-pilot.md), [the harness part](harnesses/rag.md)): on 27 November the four models answered the 35 parts of Baustatik I and II three times with one continuation, with and without five excerpts of the course's material, mostly students' summaries, in every request, at the same time. With the excerpts, DeepSeek rises from 80.9% to 84.0%, Qwen from 52.6% to 56.8% and Gemma from 28.2% to 32.4%, while Apertus stays at about 6%. DeepSeek gains in all three runs, but the two exams have only six problems, so none of the differences can be told apart from chance. The excerpts add about 2,000 tokens to each request, and Gemma garbled more answers with them (29 against 17 of 105, which may still be chance, p = 0.07).
+
 What v2 can and cannot say:
 
 - **Valid:** the comparison on the parts without figures, for six of the eight models, and that parts with figures, calculations and drawings are much harder.
@@ -75,11 +78,11 @@ What v2 can and cannot say:
 
 ## The harness plan
 
-| Strategy | Tools | Continuation | Modifiers |
-|---|---|---|---|
-| `bare` (one agent), `correct` (proposal and corrector), `judge` (three answers, a judge picks and corrects) | `sandbox` (calculation and plots, shared by all agents of an answer) | `continue` (a request cut off at the time limit is continued with its reasoning) | `concise` |
+| Strategy | Tools | Continuation | Excerpts | Modifiers |
+|---|---|---|---|---|
+| `bare` (one agent), `correct` (proposal and corrector), `judge` (three answers, a judge picks and corrects) | `sandbox` (calculation and plots, shared by all agents of an answer) | `continue` (a request cut off at the time limit is continued with its reasoning) | `rag-<name>` (excerpts of the course's material, retrieved beforehand for each part) | `concise` |
 
-Each harness is one strategy, with or without the sandbox, with or without the continuation, and with or without each modifier: 24 combinations. Each is compared with the bare strategy alone on the same parts and models, at the same time. Later, Meta-Harness ([arXiv 2603.28052](https://arxiv.org/abs/2603.28052)) could search over these combinations; its proposer reads the full traces, which contain exam content, so the project's rule that solutions and rubrics never reach closed-model APIs decides what it may see.
+Each harness is one strategy, with or without the sandbox, with or without the continuation, with or without excerpts, and with or without each modifier: 48 combinations with one set of excerpts. Each is compared with the bare strategy alone on the same parts and models, at the same time. Later, Meta-Harness ([arXiv 2603.28052](https://arxiv.org/abs/2603.28052)) could search over these combinations; its proposer reads the full traces, which contain exam content, so the project's rule that solutions and rubrics never reach closed-model APIs decides what it may see.
 
 ## Rules on data
 
@@ -90,6 +93,6 @@ The exams live in a private dataset; exams, solutions and results stay out of pu
 | Folder | What it holds |
 |---|---|
 | [`system/`](system/pipeline.md) | the commands, files, options and limits |
-| [`harnesses/`](harnesses/README.md) | one page per strategy, tool and modifier |
+| [`harnesses/`](harnesses/README.md) | one page per strategy, tool, modifier, the continuation and the excerpts |
 | [`results/`](results/benchmark-v3.md) | baselines v2 and v3 (concise), the choice of the grader, the failure modes, and their figures |
 | [`history/`](history/history.md) | how the project developed, the lab log of October and the report of baseline v1 |

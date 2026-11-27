@@ -5,14 +5,15 @@
 The corpus is a folder of PDFs, such as students' summaries of a course and the aid sheets handed out in it, with a
 manifest.csv that lists every file with its course(s) and whether it is used (`use` yes or no; duplicates and scans
 are no). The PDFs are read page by page with PyMuPDF and split into passages of about CHUNK_SIZE characters by
-LangChain's RecursiveCharacterTextSplitter. A part's query is its question, with the problem's introduction, and only
-passages of its own course are searched (the course is the first word of the exam's ID, such as baustatik-i). Two
-searches rank them: BM25 on words and numbers (rank_bm25), which finds the exact terms and symbols a question uses,
-and the cosine similarity of embeddings (EMBEDDING_MODEL, multilingual, run on this computer through
-langchain-huggingface, in langchain-core's InMemoryVectorStore), which finds passages that say the same in other
-words or in the other language. Their top CANDIDATES are combined by reciprocal rank fusion, each passage scoring
-1/(RRF_K + rank) in each ranking, and the best k are kept, at most --per-source of them from one file, so that one
-long summary cannot fill a part's passages alone. LangChain's community package, which wraps PyMuPDF and
+LangChain's RecursiveCharacterTextSplitter. A part is searched with two queries, its question alone and its question
+with the problem's introduction (queries()), and only passages of its own course are searched (the course is the
+first word of the exam's ID, such as baustatik-i). Each query is ranked by two searches: BM25 on words and numbers
+(rank_bm25), which finds the exact terms and symbols a question uses, and the cosine similarity of embeddings
+(EMBEDDING_MODEL, multilingual, run on this computer through langchain-huggingface, in langchain-core's
+InMemoryVectorStore), which finds passages that say the same in other words or in the other language. The top
+CANDIDATES of the four rankings are combined by reciprocal rank fusion, each passage scoring 1/(RRF_K + rank) in each
+ranking, and the best k are kept, at most --per-source of them from one file, so that one long summary cannot fill a
+part's passages alone. LangChain's community package, which wraps PyMuPDF and
 rank_bm25, is being retired, so they are called directly.
 
 The retrieval runs once, before any request: every run of the harness then gives a part the same passages, and the

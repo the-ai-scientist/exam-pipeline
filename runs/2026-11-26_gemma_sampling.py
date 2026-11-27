@@ -12,7 +12,7 @@ runs into capitals. In v1, v2 and the run of 14 November this held for 10.5% of 
 70B's, which runs on the same CSCS server, and mostly for answers that ran on until the time or token limit. The
 answers were sent without sampling settings, so the server's defaults applied. The pilot
 (runs/2026-11-26_gemma_sampling_pilot.sh, which needs solve --top-p and --top-k and is kept with them on the branch
-sampling-settings, commit 7e10331, not merged) answered the same parts with Google's recommended settings for Gemma
+sampling-settings, commit 7e10331, not merged into main) answered the same parts with Google's recommended settings for Gemma
 and with a low temperature, next to the server's defaults, at the same time, on 26 November 2026. None of them made
 the garbling rarer (33, 39 and 34 of 120 answers garbled with the defaults, Google's settings and temperature 0.3), so
 its cause is more likely the deployment on CSCS than the sampling, and Gemma keeps the server's defaults.
