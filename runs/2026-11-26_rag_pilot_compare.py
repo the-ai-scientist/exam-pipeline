@@ -42,7 +42,7 @@ def main() -> None:
     with_rag = next(r for r in reports if "+rag" in r.name)
     before, after = Report(without), Report(with_rag)
     parts = sorted(set(before.parts) & set(after.parts))
-    subsets = {"both exams": parts, **{exam.split("_")[0]: [p for p in parts if p[0] == exam]
+    subsets = {"all exams": parts, **{exam.split("_")[0]: [p for p in parts if p[0] == exam]
                                        for exam in sorted({p[0] for p in parts})}}
     rng = np.random.default_rng(analysis.SEED)
     rows = []
