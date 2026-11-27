@@ -26,13 +26,19 @@ class Fusion(unittest.TestCase):
         self.assertEqual(len(retrieval.fuse([[1, 2, 3, 4], [5, 6]], k=3)), 3)
         self.assertEqual(retrieval.fuse([[], []], k=5), [])
 
-    def test_the_cap_per_file_lets_other_files_in(self):
+    def test_the_cap_per_download_lets_other_downloads_in(self):
         from types import SimpleNamespace
 
-        chunks = [SimpleNamespace(metadata={"source": source}) for source in ("long.pdf",) * 4 + ("a.pdf", "b.pdf")]
+        sources = ["c/extracted/long/long.pdf"] * 4 + ["c/extracted/a/a.pdf", "c/b.pdf"]
+        chunks = [SimpleNamespace(metadata={"source": s, "download": retrieval.download(s)}) for s in sources]
         ranked = [0, 1, 2, 3, 4, 5]  # the long summary first, four times
         self.assertEqual(retrieval.capped(ranked, chunks, k=4, per_source=2), [0, 1, 4, 5])
         self.assertEqual(retrieval.capped(ranked, chunks, k=4, per_source=0), [0, 1, 2, 3])  # 0: no cap
+        # the sheets of one zip are one download, however many files it holds
+        sheets = [f"c/extracted/Serien/sheet{n}.pdf" for n in range(4)] + ["c/extracted/ZF/ZF.pdf"]
+        chunks = [SimpleNamespace(metadata={"source": s, "download": retrieval.download(s)}) for s in sheets]
+        self.assertEqual(retrieval.capped([0, 1, 2, 3, 4], chunks, k=3, per_source=2), [0, 1, 4])
+        self.assertEqual(retrieval.download("baustatik-ii/hilfsblatt_01.pdf"), "baustatik-ii/hilfsblatt_01.pdf")
 
     def test_course_and_words(self):
         self.assertEqual(retrieval.course("baustatik-ii_2026_fs"), "baustatik-ii")

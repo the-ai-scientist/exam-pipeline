@@ -12,8 +12,8 @@ first word of the exam's ID, such as baustatik-i). Each query is ranked by two s
 (EMBEDDING_MODEL, multilingual, run on this computer through langchain-huggingface, in langchain-core's
 InMemoryVectorStore), which finds passages that say the same in other words or in the other language. The top
 CANDIDATES of the four rankings are combined by reciprocal rank fusion, each passage scoring 1/(RRF_K + rank) in each
-ranking, and the best k are kept, at most --per-source of them from one file, so that one long summary cannot fill a
-part's passages alone. LangChain's community package, which wraps PyMuPDF and
+ranking, and the best k are kept, at most --per-source of them from one downloaded file, so that one long summary,
+or a zip of 42 exercise sheets, cannot fill a part's passages alone. LangChain's community package, which wraps PyMuPDF and
 rank_bm25, is being retired, so they are called directly.
 
 The retrieval runs once, before any request: every run of the harness then gives a part the same passages, and the
@@ -41,7 +41,9 @@ from exam_items import ExamItem
 
 EMBEDDING_MODEL = "BAAI/bge-m3"  # multilingual, so German summaries match English questions and the other way round
 CHUNK_SIZE, CHUNK_OVERLAP = 1000, 150  # characters of a passage, and shared by neighbouring passages
-CANDIDATES = 20  # passages taken from each search before they are combined
+# passages taken from each search before they are combined: enough that the cap per download still leaves k passages
+# (with 20, the BM25 candidates of 11 of the 16 Stahlbeton parts came from fewer than 3 downloads)
+CANDIDATES = 50
 RRF_K = 60  # the usual constant of reciprocal rank fusion; a larger one evens out the weight of the top ranks
 TOKEN = re.compile(r"[a-zäöüß]+|\d+(?:[.,]\d+)?")  # words and numbers, for BM25
 
@@ -86,7 +88,8 @@ def load(corpus: Path) -> tuple[list, str]:
                 text = page.get_text().strip()
                 if text:
                     pages.append(Document(page_content=text, metadata={
-                        "source": row["path"], "page": number, "courses": row["course"].split("+")}))
+                        "source": row["path"], "download": download(row["path"]), "page": number,
+                        "courses": row["course"].split("+")}))
     return pages, digest.hexdigest()[:12]
 
 
@@ -135,7 +138,7 @@ class Index:
     def search(self, name: str, texts: str | list[str], k: int, per_source: int = 0) -> list[dict]:
         """The k passages of the course for these texts, each searched by BM25 and by embeddings and the rankings
         fused, best first, with their best rank in each kind of search (None when it did not find a passage among its
-        CANDIDATES), at most per_source of them from one file (0: no cap)."""
+        CANDIDATES), at most per_source of them from one download (0: no cap)."""
         if name not in self.by_course:
             return []
         bm25, dense = [], []
@@ -164,14 +167,22 @@ def fuse(rankings: list[list[int]], k: int) -> list[int]:
     return [chunk for chunk, _ in fused.most_common(k)]
 
 
+def download(path: str) -> str:
+    """The downloaded file a corpus PDF came from: the folder it was extracted into (<course>/extracted/<zip or PDF>/),
+    or the PDF itself when it lies outside extracted/, such as an aid sheet from a course page."""
+    parts = path.split("/")
+    return "/".join(parts[:3]) if len(parts) > 3 and parts[1] == "extracted" else path
+
+
 def capped(ranked: list[int], chunks: list, k: int, per_source: int) -> list[int]:
-    """The first k passages of the ranking, skipping a passage once per_source passages of its file are taken (0: no
-    cap). Without a cap, one long summary written in full sentences took 62% of the passages in the first run on the
-    Baustatik exams, often neighbouring ones, while other summaries were never chosen."""
+    """The first k passages of the ranking, skipping a passage once per_source passages of its download are taken (0:
+    no cap). Without a cap, one long summary written in full sentences took 62% of the passages in the first run on the
+    Baustatik exams, often neighbouring ones, while other summaries were never chosen. With a cap per file, a zip of 42
+    exercise sheets, each its own file, gave all 80 passages of the 16 Stahlbeton parts, so the cap counts downloads."""
     taken: Counter = Counter()
     kept = []
     for chunk in ranked:
-        source = chunks[chunk].metadata["source"]
+        source = chunks[chunk].metadata["download"]
         if per_source and taken[source] >= per_source:
             continue
         taken[source] += 1
@@ -189,7 +200,8 @@ def main(argv: list[str] | None = None) -> None:
                                                        "it (default: %(default)s)")
     parser.add_argument("--k", type=int, default=5, help="passages per part (default: %(default)s)")
     parser.add_argument("--per-source", type=int, default=2,
-                        help="at most this many of a part's passages from one file, 0 for no cap (default: %(default)s)")
+                        help="at most this many of a part's passages from one downloaded file (a zip counts once), "
+                             "0 for no cap (default: %(default)s)")
     parser.add_argument("--results", default=str(DEFAULT_RESULTS), help="results folder (default: %(default)s)")
     parser.add_argument("--device", default="cpu",
                         help="where the embedding model runs: cpu, or mps for a Mac's GPU, which crashes with PyTorch "
@@ -216,7 +228,8 @@ def main(argv: list[str] | None = None) -> None:
     write_json(out / "passages.json", {
         "name": args.name, "created": now(), "corpus": str(args.corpus), "fingerprint": fingerprint,
         "embedding_model": EMBEDDING_MODEL, "chunk_size": CHUNK_SIZE, "chunk_overlap": CHUNK_OVERLAP,
-        "candidates": CANDIDATES, "rrf_k": RRF_K, "k": args.k, "per_source": args.per_source, "parts": parts})
+        "candidates": CANDIDATES, "rrf_k": RRF_K, "k": args.k, "per_source": args.per_source, "cap_per": "download",
+        "parts": parts})
     with (out / "chunks.jsonl").open("w", encoding="utf-8") as f:
         for chunk in chunks:
             f.write(json.dumps({**chunk.metadata, "text": chunk.page_content}, ensure_ascii=False) + "\n")
@@ -224,7 +237,8 @@ def main(argv: list[str] | None = None) -> None:
 
     found = [p for passages in parts.values() for p in passages]
     without = sum(not passages for passages in parts.values())
-    print(f"{len(parts)} parts, {len(found)} passages ({without} parts of a course without corpus got none)")
+    print(f"{len(parts)} parts, {len(found)} passages ({without} parts of a course without corpus got none, "
+          f"{sum(0 < len(passages) < args.k for passages in parts.values())} got fewer than {args.k})")
     if found:
         both = sum(p["bm25_rank"] is not None and p["dense_rank"] is not None for p in found)
         print(f"found by both searches {both} ({100 * both / len(found):.0f}%), BM25 only "
