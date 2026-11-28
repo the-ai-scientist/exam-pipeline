@@ -68,9 +68,13 @@ wait
 echo "answered $(date '+%H:%M')" | tee -a $LOG
 grep -h "answered, " $R/logs/solve-*.log | tee -a $LOG
 
+# A grade of a DeepSeek or Qwen answer takes about 95 seconds, so 12 requests at a time allow only about 7.5 grades a
+# minute, and 13 requests a minute still drew refusals from the key's limit of 15, each of which pauses every request
+# for a minute. The first start (27 Nov) graded with --parallel 12 --rate 13; on 28 Nov the script was restarted with
+# 24 requests at a time and 12 a minute.
 for pass in 1 2; do
   uv run python pipeline.py $FAKE_FLAG --results $R grade $EXAMS --allow-draft --images --model $GRADER \
-    --parallel 12 --rate 13 >> $R/logs/grade.log 2>&1
+    --parallel 24 --rate 12 >> $R/logs/grade.log 2>&1
 done
 echo "graded $(date '+%H:%M')" | tee -a $LOG
 grep -h "graded, " $R/logs/grade.log | tee -a $LOG
