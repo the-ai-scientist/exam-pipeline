@@ -7,7 +7,7 @@ excerpts and the arm with them:
 - how the answers ended: first request cut off at the time limit, still cut off after the continuation, empty,
   garbled (the detector of runs/2026-11-26_gemma_sampling.py), and the medians of seconds and of prompt and completion
   tokens per answer;
-- the difference in score in each run separately, on both exams and on each, and how many parts gain or lose more
+- the difference in score in each run separately, on all exams (and on each, for the pilot's two), and how many parts gain or lose more
   than 5% of their points on average over the runs;
 - Gemma's score on its coherent answers, and a Fisher test of its garbled answers between the arms;
 - per course, how many excerpts each document of the corpus supplied (rag-corpus/manifest.csv), and how often the
@@ -106,12 +106,14 @@ def main() -> None:
     print("  cut: first request cut off at the time limit; still: cut off after the continuation too; seconds and"
           " tokens: medians per answer")
 
-    print("\nDifference in score (with - without) in each run: both exams | baustatik-i | baustatik-ii")
+    exams = sorted({r["exam_id"].split("_")[0] for rs in by.values() for r in rs})
+    shown = [None] + (exams if len(exams) <= 2 else [])  # each exam too only for the pilot's two
+    print("\nDifference in score (with - without) in each run: " + " | ".join(["all exams", *exams][:len(shown)]))
     for model in models:
         cells = []
         for run in RUNS:
             cells.append(" | ".join(f"{score(pick(by[(model, 'with')], run, e)) - score(pick(by[(model, 'without')], run, e)):+5.1f}"
-                                    for e in (None, "baustatik-i", "baustatik-ii")))
+                                    for e in shown))
         print(f"  {model:<26}" + "    ".join(f"{run}: {c}" for run, c in zip(RUNS, cells)))
 
     print("\nParts that gain or lose more than 5% of their points with excerpts (mean over the runs)")

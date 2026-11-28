@@ -7,7 +7,10 @@ Reads the two reports that runs/2026-11-26_rag_pilot.sh makes in <results>/_repo
 time, so the difference is the excerpts'. A model's score is its share of the points over the parts and runs, an
 empty answer counting 0, as in analysis.py; the difference has a 95% paired bootstrap interval over the problems,
 which shows how much it depends on which problems are in the sample, not the variation between runs. Prints, per
-model, the score of each arm on both exams together and on each, and writes <results>/rag_compare.csv. No exam text.
+model, the score of each arm on all exams together, on each exam and on the parts of each answer type (with a
+derivation; answered in words or by a choice only; the rest, which ask for a drawing), and writes
+<results>/rag_compare.csv. The split by answer type was added on 28 November, after the full run's results per exam.
+No exam text.
 """
 
 import csv
@@ -35,6 +38,14 @@ def paired(before: Report, after: Report, model: str, subset: list, rng: np.rand
     return 100 * (ga.sum() / ta.sum() - gb.sum() / tb.sum()), float(low), float(high)
 
 
+def answer_type(report: Report, part: tuple) -> str:
+    """The part's answer type in three groups, from its answer types in the question database."""
+    types = set(report.parts[part]["types"])
+    if "derivation" in types:
+        return "derivation"
+    return "explanation or choice" if types <= {"explanation", "choice"} else "drawing"
+
+
 def main() -> None:
     results = Path(sys.argv[1]).resolve()
     reports = sorted((results / "_reports").glob("*~bare+continue*"))
@@ -44,19 +55,27 @@ def main() -> None:
     parts = sorted(set(before.parts) & set(after.parts))
     subsets = {"all exams": parts, **{exam.split("_")[0]: [p for p in parts if p[0] == exam]
                                        for exam in sorted({p[0] for p in parts})}}
+    kinds = {kind: [p for p in parts if answer_type(before, p) == kind]
+             for kind in ("derivation", "explanation or choice", "drawing")}
+    models = sorted(set(before.graded) & set(after.graded))
+
+    def row(model: str, name: str, subset: list, rng: np.random.Generator) -> dict:
+        sb, sa = before.score(model, subset), after.score(model, subset)
+        d = paired(before, after, model, subset, rng)
+        return {"model": model, "parts": name, "runs": after.runs, "without": round(sb[0], 1),
+                "with": round(sa[0], 1), "difference": round(d[0], 1), "low": round(d[1], 1), "high": round(d[2], 1)}
+
     rng = np.random.default_rng(analysis.SEED)
-    rows = []
+    rows = [row(model, name, subset, rng) for model in models for name, subset in subsets.items()]
+    # the answer types draw from a generator of their own, so that the rows above stay as they were before them
+    rng_kinds = np.random.default_rng(analysis.SEED + 1)
+    rows += [row(model, name, subset, rng_kinds) for model in models for name, subset in kinds.items()]
+    rows.sort(key=lambda r: models.index(r["model"]))  # stable: each model's exams, then its answer types
     print(f"{with_rag.name.split('~')[1]} against {without.name.split('~')[1]}, {len(parts)} parts\n")
     print(f"{'model':<22}{'parts':<14}{'runs':>5}{'without':>9}{'with':>8}{'difference [95% interval]':>30}")
-    for model in sorted(set(before.graded) & set(after.graded)):
-        for name, subset in subsets.items():
-            sb, sa = before.score(model, subset), after.score(model, subset)
-            d = paired(before, after, model, subset, rng)
-            rows.append({"model": model, "parts": name, "runs": after.runs, "without": round(sb[0], 1),
-                         "with": round(sa[0], 1), "difference": round(d[0], 1), "low": round(d[1], 1),
-                         "high": round(d[2], 1)})
-            print(f"{model:<22}{name:<14}{after.runs:>5}{sb[0]:>8.1f}%{sa[0]:>7.1f}%"
-                  f"{d[0]:>+12.1f} [{d[1]:+.1f}, {d[2]:+.1f}]")
+    for r in rows:
+        print(f"{r['model']:<22}{r['parts']:<14}{r['runs']:>5}{r['without']:>8.1f}%{r['with']:>7.1f}%"
+              f"{r['difference']:>+12.1f} [{r['low']:+.1f}, {r['high']:+.1f}]")
     with (results / "rag_compare.csv").open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))
         writer.writeheader()
