@@ -37,7 +37,6 @@ _spec.loader.exec_module(gemma_sampling)
 
 GRADER = "RCP-AIaaS_deepseek-ai_DeepSeek-V4.1-Flash-1017-images"
 CORPUS = ROOT.parent / "rag-corpus"
-RUNS = ("run1", "run2", "run3")
 # an excerpt named by its number: "[2]", "excerpt 3", "Auszug [1]"
 NUMBERED = re.compile(r"\[([1-9])\]|(?:excerpt|Auszug|Ausschnitt)\s*\(?\[?([1-9])", re.IGNORECASE)
 
@@ -109,12 +108,13 @@ def main() -> None:
     exams = sorted({r["exam_id"].split("_")[0] for rs in by.values() for r in rs})
     shown = [None] + (exams if len(exams) <= 2 else [])  # each exam too only for the pilot's two
     print("\nDifference in score (with - without) in each run: " + " | ".join(["all exams", *exams][:len(shown)]))
+    runs = sorted({r["run"] for r in rows}, key=lambda run: int(run[3:]))  # run1, run2, … as many as were answered
     for model in models:
         cells = []
-        for run in RUNS:
+        for run in runs:
             cells.append(" | ".join(f"{score(pick(by[(model, 'with')], run, e)) - score(pick(by[(model, 'without')], run, e)):+5.1f}"
                                     for e in shown))
-        print(f"  {model:<26}" + "    ".join(f"{run}: {c}" for run, c in zip(RUNS, cells)))
+        print(f"  {model:<26}" + "    ".join(f"{run}: {c}" for run, c in zip(runs, cells)))
 
     print("\nParts that gain or lose more than 5% of their points with excerpts (mean over the runs)")
     for model in models:

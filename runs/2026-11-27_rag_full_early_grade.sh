@@ -21,7 +21,11 @@ EXAMS=(problemdb/data/{baustatik-i,baustatik-ii,geodaetische-messtechnik,geologi
 SOLVERS=CSCS-Inference/google/gemma-4-31B-it,CSCS-Inference/swiss-ai/Apertus-v1.5-70B
 GRADER=RCP-AIaaS/deepseek-ai/DeepSeek-V4.1-Flash-1017
 
-until (( $(grep -cE '^(gemma|apertus)-(base|rag) answered' $LOG) >= 4 )); do
+# Only the lines written after this script starts count, since the log keeps those of earlier starts (28 Nov: runs 4
+# and 5 were added with RUNS=5). Started after the main script; it gives up if the main script is no longer running.
+START=$(wc -l < $LOG)
+until (( $(tail -n +$((START + 1)) $LOG | grep -cE '^(gemma|apertus)-(base|rag) answered') >= 4 )); do
+  pgrep -f 'runs/2026-11-27_rag_full.sh' > /dev/null || { echo "the main script is not running"; exit 1; }
   sleep 300
 done
 echo "early grading of Gemma and Apertus started $(date '+%H:%M')" | tee -a $LOG
