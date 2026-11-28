@@ -21,6 +21,7 @@ In baseline v2, eight open models answered the 278 parts of eleven D-BAUG exams 
 - [Failure modes](docs/results/failure-modes.md): which kinds of questions the models fail, whether they run out of time or answer wrongly, and whether they use the figures.
 - [Harness 1, the continuation tool](docs/results/harness-1.md): answers cut off at the time limit are continued in a second request given the model's reasoning so far, with each model's score before and after on the same answers.
 - [RAG pilot](docs/results/rag-pilot.md): the four models answer the two Baustatik exams with and without excerpts of the course's material, mostly students' summaries, with the scores, the costs and which documents the excerpts came from.
+- [RAG on the full bench](docs/results/rag-full.md): the same comparison on the ten exams of v3, with the change in score per exam and per answer type, the costs, Gemma's garbled answers and which documents the excerpts came from.
 - [How the project developed](docs/history/history.md): what we tried before, from a pilot on one exam to the first baseline, and why we changed course.
 
 ## How it works

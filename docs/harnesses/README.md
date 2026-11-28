@@ -21,7 +21,7 @@ The proposal and corrector (`correct`) and the several answers and a judge (`jud
 | `judge` | strategy | built | [strategies/judge.md](strategies/judge.md) |
 | `sandbox` | tools | built | [tools/sandbox.md](tools/sandbox.md) |
 | `continue` | continuation | built, measured as harness 1 | [continuation.md](continuation.md) |
-| `rag-<name>` | excerpts | built, piloted on Baustatik I and II ([pilot](../results/rag-pilot.md)) | [rag.md](rag.md) |
+| `rag-<name>` | excerpts | built, piloted on Baustatik I and II ([pilot](../results/rag-pilot.md)), run on the ten exams ([full run](../results/rag-full.md)) | [rag.md](rag.md) |
 | `concise` | modifier | built | [modifiers/concise.md](modifiers/concise.md) |
 
 ## How it is built

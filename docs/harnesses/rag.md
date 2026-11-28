@@ -1,6 +1,6 @@
 # RAG: excerpts of course material
 
-**Status:** built ([`harnesses/rag.py`](../../harnesses/rag.py), retrieval in [`retrieval.py`](../../retrieval.py)) · version 1 · `--rag <passages.json>`, with any strategy, the sandbox, the continuation and any modifier · piloted on Baustatik I and II ([rag-pilot](../results/rag-pilot.md))
+**Status:** built ([`harnesses/rag.py`](../../harnesses/rag.py), retrieval in [`retrieval.py`](../../retrieval.py)) · version 1 · `--rag <passages.json>`, with any strategy, the sandbox, the continuation and any modifier · piloted on Baustatik I and II ([rag-pilot](../results/rag-pilot.md)) and run on the ten exams of v3 ([rag-full](../results/rag-full.md))
 
 With RAG, every request of a part also contains a few excerpts of the course's material, found beforehand by searching that material for the part's question. They come after the question's figures and before its text, introduced by
 
@@ -52,5 +52,6 @@ uv run python pipeline.py report <exams> --continuations 1 --rag results/rag/rag
 
 - The excerpts are only as good as the PDFs' text, and tables and formulas extract poorly or not at all. In the DSM tables of Baustatik II, 5.7% of the characters are symbols that PyMuPDF cannot turn into text. The integration table and Tabelle V of the sheet on the Verformungsmethode are mostly graphics, so little or nothing of them can be retrieved.
 - A long summary has more passages and so more chances to match, although length alone does not decide. In the pilot, one summary of 18 pages, which covers both courses, supplied about a third of the excerpts, even though at most 2 of a part's excerpts may come from one file.
-- The introduction calls every excerpt a student's summary, including those from the course's aid sheets and lectures.
-- The corpus covers Baustatik I and II only. Each further course needs its material collected, checked for solutions and listed in the manifest.
+- The introduction calls every excerpt a student's summary, including those from the course's exercise sheets, aid sheets and lectures.
+- Exercise sheets are worded like exam questions, so the search ranks them high. In the full run, almost all the excerpts that Hydraulik and Stahlbeton got from exercise sheets were the exercises' statements, not their solutions ([rag-full](../results/rag-full.md#which-documents-the-excerpts-came-from)).
+- The corpus holds what baugis offered for the ten courses of v3 on 27 November, and the Baustatik II material of the course page. A new course needs its material collected, checked for solutions and listed in the manifest.
