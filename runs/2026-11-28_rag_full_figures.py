@@ -4,6 +4,8 @@
 
 Reads <results>/rag_compare.csv, which runs/2026-11-26_rag_pilot_compare.py writes, and the report's items.csv for the
 number of problems and parts of each exam, and draws
+- rag_scores.png: each model's score without and with the excerpts, on all parts and on the parts of each kind of
+  question;
 - rag_by_type.png: each model's change in score with the excerpts, on all parts and on the parts of each kind of
   question, with the 95% paired bootstrap interval over the problems;
 - rag_by_exam.png: the change per exam and model, framed where the interval excludes zero.
@@ -27,6 +29,7 @@ from analysis import (
     GRID,
     INK,
     LABEL,
+    MUTED,
     NUMBER,
     ORANGE,
     SECONDARY,
@@ -116,10 +119,51 @@ def type_chart(rows: dict, counts: dict, runs: int) -> None:
     words, calc = (len(every["kind problems"][k]) for k in ("explanation or choice", "derivation"))
     frame(fig, "Change in score with five excerpts of course material, by kind of question",
           f"Dot: score with the excerpts minus score without, over {runs} runs. Line: 95% interval from resampling "
-          f"the {len(every['problems'])} exam problems\n({words} contain parts in words and {calc} calculations; a "
-          f"problem can contain both). The {every['kinds']['drawing']} parts that ask for a drawing count only in "
-          "\"all parts\".", footer(runs), top=2.05, bottom=0.95, left=0.2, right=0.76)
+          f"the {len(every['problems'])} exam\nproblems ({words} of them contain parts in words, {calc} contain "
+          f"calculations). The {every['kinds']['drawing']} drawings count only in \"all parts\".", footer(runs), top=2.05, bottom=0.95, left=0.2, right=0.76)
     fig.savefig(OUT / "rag_by_type.png", dpi=200, bbox_inches="tight")
+    plt.close(fig)
+
+
+def score_chart(rows: dict, counts: dict, runs: int) -> None:
+    """Each model's score without and with the excerpts, one panel per group of parts: a dumbbell from the hollow dot
+    (without) to the filled one (with), in the group's color as in rag_by_type.png."""
+    every = counts["all"]
+    titles = {"all exams": f"All {every['parts']} parts",
+              "explanation or choice": f"{every['kinds']['explanation or choice']} parts in words",
+              "derivation": f"{every['kinds']['derivation']} calculations"}
+    fig, axes = plt.subplots(1, len(GROUPS), sharey=True, figsize=(13, 0.62 * len(MODELS) + 3.9))
+    for ax, (group, color) in zip(axes, GROUPS):
+        for y, model in enumerate(MODELS):
+            row = rows[(model, group)]
+            before, after = float(row["without"]), float(row["with"])
+            ax.plot([before, after], [y, y], color=color, linewidth=2.5, solid_capstyle="round", zorder=2)
+            ax.scatter([before], [y], s=110, facecolor=SURFACE, edgecolor=color, linewidth=2, zorder=3)
+            ax.scatter([after], [y], s=55, color=color, edgecolor=SURFACE, linewidth=1, zorder=4)
+            # the smaller score is labelled on the left, the larger on the right, so that the labels never overlap
+            for value, ink in ((before, SECONDARY), (after, INK)):
+                left = value < max(before, after) or (before == after and ink == SECONDARY)
+                ax.text(value - 5 if left else value + 5, y, f"{value:.1f}", ha="right" if left else "left",
+                        va="center", fontsize=NUMBER, color=ink)
+        ax.set_title(titles[group], fontsize=LABEL, color=INK, loc="left", pad=10)
+        ax.set_xlim(-14, 114)
+        ax.set_xticks(range(0, 101, 25))
+        ax.xaxis.grid(True, color=GRID, linewidth=1)
+        ax.set_axisbelow(True)
+        ax.spines["left"].set_visible(False)
+        ax.tick_params(axis="y", length=0)
+    axes[0].set_yticks(range(len(MODELS)), MODELS)
+    axes[0].set_ylim(len(MODELS) - 0.5, -0.5)
+    axes[1].set_xlabel("score, % of the maximum points")
+    handles = [plt.Line2D([], [], marker="o", linestyle="", markersize=size, markerfacecolor=face,
+                          markeredgecolor=MUTED, markeredgewidth=width)
+               for size, face, width in ((10, SURFACE, 2), (7, MUTED, 0))]  # as the dots are drawn
+    fig.legend(handles, ["without the excerpts", "with the excerpts"], ncol=2, frameon=False, fontsize=LABEL,
+               loc="upper left", bbox_to_anchor=(0.005, 1 - 1.05 / fig.get_figheight()))
+    frame(fig, "Scores without and with five excerpts of course material, by kind of question",
+          f"Each model's score on the same parts, over {runs} runs. The {every['kinds']['drawing']} parts that ask "
+          "for a drawing count only in \"all parts\".", footer(runs), top=1.95, bottom=1.0, left=0.17, right=0.98)
+    fig.savefig(OUT / "rag_scores.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -175,6 +219,7 @@ def main() -> None:
     exams = sorted(c for c in counts if c != "all")
     OUT.mkdir(parents=True, exist_ok=True)
     style()
+    score_chart(rows, counts, runs)
     type_chart(rows, counts, runs)
     exam_chart(rows, exams, counts, runs)
     print(f"-> {OUT}")
