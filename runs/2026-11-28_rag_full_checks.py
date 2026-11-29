@@ -5,8 +5,8 @@
 Prints, with no exam or excerpt text:
 - the parts whose solution the corpus intake found partly in a kept document (rag-corpus/manifest.csv, notes starting
   with "kept: shares … of the solution of …"), how many of their excerpts came from those documents, each model's
-  score on them with and without excerpts, and the difference on the parts answered in words or by a choice and on
-  their exams once those parts are left out (95% paired bootstrap over the problems, as in
+  score on them with and without excerpts, and the difference on the parts that ask for an explanation or a choice,
+  on their exams and on the explanations once those parts are left out (95% paired bootstrap over the problems, as in
   runs/2026-11-26_rag_pilot_compare.py, from a generator of its own);
 - Gemma's share of garbled answers in each arm, with a 95% bootstrap interval of the difference over the problems,
   which, unlike Fisher's test in runs/2026-11-27_rag_pilot_details.py, keeps the three runs of a part together;
@@ -67,7 +67,9 @@ def main() -> None:
     for model in models:
         print(f"    {model:<26}{before.score(model, sorted(flagged))[0]:6.1f} -> {after.score(model, sorted(flagged))[0]:5.1f}")
     groups = {"explanation or choice": [p for p in parts if compare.answer_type(before, p) == "explanation or choice"],
-              **{exam.split("_")[0]: [p for p in parts if p[0] == exam] for exam in sorted({p[0] for p in flagged})}}
+              **{exam.split("_")[0]: [p for p in parts if p[0] == exam] for exam in sorted({p[0] for p in flagged})},
+              # added last on 29 November, so that the intervals above stay as they were
+              "explanation": [p for p in parts if set(before.parts[p]["types"]) == {"explanation"}]}
     print("  difference with - without, with these parts and without them [95% interval]")
     for name, subset in groups.items():
         for model in models:

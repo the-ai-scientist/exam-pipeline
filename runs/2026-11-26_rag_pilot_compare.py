@@ -8,8 +8,10 @@ time, so the difference is the excerpts'. A model's score is its share of the po
 empty answer counting 0, as in analysis.py; the difference has a 95% paired bootstrap interval over the problems,
 which shows how much it depends on which problems are in the sample, not the variation between runs. Prints, per
 model, the score of each arm on all exams together, on each exam and on the parts of each answer type (with a
-derivation; answered in words or by a choice only; the rest, which ask for a drawing), and writes
-<results>/rag_compare.csv. The split by answer type was added on 28 November, after the full run's results per exam.
+derivation; an explanation or a choice only; the rest, which ask for a drawing), and writes
+<results>/rag_compare.csv. The split by answer type was added on 28 November, after the full run's results per exam;
+on 29 November, explanations and choices apart, the parts whose question shows a figure or not, and the explanations
+and the calculations split by figure.
 No exam text.
 """
 
@@ -57,6 +59,18 @@ def main() -> None:
                                        for exam in sorted({p[0] for p in parts})}}
     kinds = {kind: [p for p in parts if answer_type(before, p) == kind]
              for kind in ("derivation", "explanation or choice", "drawing")}
+    # finer groups added on 29 November: explanation and choice apart, and whether the question shows figures (read
+    # from the report's items.csv, since Report keeps only the figures of question and solution together)
+    with (without / "items.csv").open(encoding="utf-8") as f:
+        shown = {(r["exam_id"], r["item_id"]): int(r["question_figures"]) > 0 for r in csv.DictReader(f)}
+    groups = {"explanation": [p for p in parts if set(before.parts[p]["types"]) == {"explanation"}],
+              "choice": [p for p in parts if set(before.parts[p]["types"]) == {"choice"}],
+              "figures in the question": [p for p in parts if shown[p]],
+              "no figures in the question": [p for p in parts if not shown[p]]}
+    # the two splits overlap (most calculations show figures, most explanations do not), so each kind is also split
+    for kind, members in (("explanation", groups["explanation"]), ("derivation", kinds["derivation"])):
+        groups[f"{kind}, figures in the question"] = [p for p in members if shown[p]]
+        groups[f"{kind}, no figures in the question"] = [p for p in members if not shown[p]]
     models = sorted(set(before.graded) & set(after.graded))
 
     def row(model: str, name: str, subset: list, rng: np.random.Generator) -> dict:
@@ -70,7 +84,9 @@ def main() -> None:
     # the answer types draw from a generator of their own, so that the rows above stay as they were before them
     rng_kinds = np.random.default_rng(analysis.SEED + 1)
     rows += [row(model, name, subset, rng_kinds) for model in models for name, subset in kinds.items()]
-    rows.sort(key=lambda r: models.index(r["model"]))  # stable: each model's exams, then its answer types
+    rng_groups = np.random.default_rng(analysis.SEED + 3)  # likewise; SEED + 2 is the checks script's
+    rows += [row(model, name, subset, rng_groups) for model in models for name, subset in groups.items() if subset]
+    rows.sort(key=lambda r: models.index(r["model"]))  # stable: each model's exams, then its answer types and groups
     print(f"{with_rag.name.split('~')[1]} against {without.name.split('~')[1]}, {len(parts)} parts\n")
     print(f"{'model':<22}{'parts':<14}{'runs':>5}{'without':>9}{'with':>8}{'difference [95% interval]':>30}")
     for r in rows:

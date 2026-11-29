@@ -3,13 +3,13 @@
     uv run python runs/2026-11-28_rag_full_figures.py results/rag-full
 
 Reads <results>/rag_compare.csv, which runs/2026-11-26_rag_pilot_compare.py writes, and the report's items.csv for the
-number of problems and parts of each exam, and draws
-- rag_scores.png: each model's score without and with the excerpts, on all parts and on the parts of each kind of
-  question;
-- rag_by_type.png: each model's change in score with the excerpts, on all parts and on the parts of each kind of
-  question, with the 95% paired bootstrap interval over the problems;
-- rag_by_exam.png: the change per exam and model, framed where the interval excludes zero.
-Both go into docs/results/figures/rag-full/. No exam text.
+number of problems and parts of each exam and group, and draws
+- rag_scores.png: each model's score without and with the excerpts, on all parts, on each kind of part and on the
+  parts with and without figures in the question;
+- rag_by_group.png: the change per group of parts and model, with its 95% paired bootstrap interval over the
+  problems, framed where the interval excludes zero;
+- rag_by_exam.png: the change per exam and model, framed likewise.
+All go into docs/results/figures/rag-full/. No exam text.
 """
 import csv
 import sys
@@ -31,7 +31,6 @@ from analysis import (
     LABEL,
     MUTED,
     NUMBER,
-    ORANGE,
     SECONDARY,
     SMALL,
     SURFACE,
@@ -42,7 +41,6 @@ from analysis import (
 
 OUT = ROOT / "docs/results/figures/rag-full"
 MODELS = ("DeepSeek V4.1 Flash 1017", "Qwen 3.6 35B", "Gemma 4 31B", "Apertus v1.5 70B")
-GROUPS = (("all exams", SECONDARY), ("explanation or choice", BLUE), ("derivation", ORANGE))
 # the courses as docs/results/rag-full.md names them
 COURSES = {"baustatik-i": "Baustatik I", "baustatik-ii": "Baustatik II",
            "geodaetische-messtechnik": "Geodätische Messtechnik", "geologie-und-petrographie": "Geologie und Petrographie",
@@ -50,32 +48,49 @@ COURSES = {"baustatik-i": "Baustatik I", "baustatik-ii": "Baustatik II",
            "stahlbeton-i-ii": "Stahlbeton I und II", "verkehrsplanung-verkehr-i": "Verkehrsplanung",
            "wasserbau": "Wasserbau"}
 DIVERGING = ["#b83434", "#e34948", "#f0efec", "#5598e7", "#256abf"]  # as in the chart per exam of correct-v3
+# the groups of rag_compare.csv in the order of the charts: (header above the group or None, group, label)
+GROUPS = [(None, "all exams", "All parts"),
+          ("What does the part ask for?", "explanation", "An explanation in words"),
+          (None, "choice", "A choice: true/false or multiple choice"),
+          (None, "derivation", "A calculation"),
+          (None, "drawing", "A drawing"),
+          ("Does the question show a figure?", "figures in the question", "Yes"),
+          (None, "no figures in the question", "No"),
+          ("Explanations, by figure", "explanation, figures in the question", "Explanation, question with a figure"),
+          (None, "explanation, no figures in the question", "Explanation, question without a figure"),
+          ("Calculations, by figure", "derivation, figures in the question", "Calculation, question with a figure"),
+          (None, "derivation, no figures in the question", "Calculation, question without a figure")]
+SCORE_GROUPS = 7  # the before-and-after chart shows the first seven: all parts, the four kinds, figures or not
 
 
-def answer_type(types: set) -> str:
+def kind(types: set) -> str:
     """As runs/2026-11-26_rag_pilot_compare.py groups the answer types of the question database."""
     if "derivation" in types:
         return "derivation"
-    return "explanation or choice" if types <= {"explanation", "choice"} else "drawing"
+    if types <= {"explanation", "choice"}:
+        return "explanation" if "explanation" in types else "choice"
+    return "drawing"
 
 
 def bench(results: Path) -> dict:
-    """Per exam (course id) and over all: problems, parts, and parts of each kind, from the report's items."""
+    """Per exam (course id) and per group of parts: the problems, the parts, and for each exam its explanation and
+    choice parts, from the report's items."""
     report = next((results / "_reports").glob("*~bare+continue"))
     parts = {}
     with (report / "items.csv").open(encoding="utf-8") as f:
         for row in csv.DictReader(f):
-            parts[(row["exam_id"], row["item_id"])] = (row.get("problem") or row["item_id"],
-                                                       answer_type(set(row["answer_type"].split("+"))))
-    counts = defaultdict(lambda: {"problems": set(), "parts": 0, "kinds": defaultdict(int),
-                                  "kind problems": defaultdict(set)})
-    for (exam, _), (problem, kind) in parts.items():
-        for key in (exam.split("_")[0], "all"):
-            c = counts[key]
-            c["problems"].add((exam, problem))
-            c["parts"] += 1
-            c["kinds"][kind] += 1
-            c["kind problems"][kind].add((exam, problem))
+            k = kind(set(row["answer_type"].split("+")))
+            figure = "figures in the question" if int(row["question_figures"]) else "no figures in the question"
+            groups = {"all exams", k, figure}
+            if k in ("explanation", "derivation"):
+                groups.add(f"{k}, {figure}")
+            parts[(row["exam_id"], row["item_id"])] = (row.get("problem") or row["item_id"], k, groups)
+    counts = defaultdict(lambda: {"problems": set(), "parts": 0, "words": 0})
+    for (exam, _), (problem, k, groups) in parts.items():
+        for key in groups | {exam.split("_")[0]}:
+            counts[key]["problems"].add((exam, problem))
+            counts[key]["parts"] += 1
+            counts[key]["words"] += k in ("explanation", "choice")
     return counts
 
 
@@ -84,59 +99,25 @@ def footer(runs: int) -> str:
             "the exam problems are unreviewed drafts")
 
 
-def type_chart(rows: dict, counts: dict, runs: int) -> None:
-    every = counts["all"]
-    labels = {"all exams": f"all {every['parts']} parts",
-              "explanation or choice": f"{every['kinds']['explanation or choice']} parts in words (explanation or choice)",
-              "derivation": f"{every['kinds']['derivation']} calculations (derivation)"}
-    fig, ax = plt.subplots(figsize=(12.5, 0.4 * len(MODELS) * len(GROUPS) + 3.5))
-    step = 0.27
-    for m, model in enumerate(MODELS):
-        if m:
-            ax.axhline(m - 0.5, color=GRID, linewidth=1, zorder=0)
-        for g, (group, color) in enumerate(GROUPS):
-            row = rows[(model, group)]
-            y = m + (g - 1) * step
-            ax.plot([row["low"], row["high"]], [y, y], color=color, linewidth=2, solid_capstyle="round", zorder=2)
-            ax.scatter([row["difference"]], [y], s=70, color=color, edgecolor=SURFACE, linewidth=1.8, zorder=3)
-            ax.text(35.5, y, f"{row['difference']:+.1f}  [{row['low']:+.1f}, {row['high']:+.1f}]", va="center",
-                    fontsize=NUMBER, color=SECONDARY)
-    ax.text(35.5, -0.52, "change [95% interval]", va="center", fontsize=SMALL, color=SECONDARY)
-    ax.axvline(0, color=INK, linewidth=1, zorder=1)
-    ax.set_yticks(range(len(MODELS)), MODELS)
-    ax.set_ylim(len(MODELS) - 0.5, -0.65)
-    ax.set_xlim(-12, 34)
-    ax.set_xticks(range(-10, 31, 10))
-    ax.set_xlabel("change in score with the excerpts, percentage points")
-    ax.xaxis.grid(True, color=GRID, linewidth=1)
-    ax.set_axisbelow(True)
-    ax.spines["left"].set_visible(False)
-    ax.tick_params(axis="y", length=0)
-    handles = [plt.Line2D([], [], marker="o", linestyle="-", markersize=8, color=color, linewidth=2)
-               for _, color in GROUPS]
-    fig.legend(handles, [labels[group] for group, _ in GROUPS], ncol=3, frameon=False, fontsize=LABEL,
-               loc="upper left", bbox_to_anchor=(0.005, 1 - 1.62 / fig.get_figheight()))
-    words, calc = (len(every["kind problems"][k]) for k in ("explanation or choice", "derivation"))
-    frame(fig, "Change in score with five excerpts of course material, by kind of question",
-          f"Dot: score with the excerpts minus score without, over {runs} runs. Line: 95% interval from resampling "
-          f"the {len(every['problems'])} exam\nproblems ({words} of them contain parts in words, {calc} contain "
-          f"calculations). The {every['kinds']['drawing']} drawings count only in \"all parts\".", footer(runs), top=2.05, bottom=0.95, left=0.2, right=0.76)
-    fig.savefig(OUT / "rag_by_type.png", dpi=200, bbox_inches="tight")
-    plt.close(fig)
-
-
 def score_chart(rows: dict, counts: dict, runs: int) -> None:
-    """Each model's score without and with the excerpts, one panel per group of parts: a dumbbell from the hollow dot
-    (without) to the filled one (with), in the group's color as in rag_by_type.png."""
-    every = counts["all"]
-    titles = {"all exams": f"All {every['parts']} parts",
-              "explanation or choice": f"{every['kinds']['explanation or choice']} parts in words",
-              "derivation": f"{every['kinds']['derivation']} calculations"}
-    fig, axes = plt.subplots(1, len(GROUPS), sharey=True, figsize=(13, 0.62 * len(MODELS) + 3.9))
-    for ax, (group, color) in zip(axes, GROUPS):
-        for y, model in enumerate(MODELS):
+    """Each model's score without and with the excerpts on the first groups: a dumbbell from the hollow dot (without)
+    to the filled one (with), one panel per model."""
+    groups = GROUPS[:SCORE_GROUPS]
+    labels = [f"{label} · {counts[group]['parts']} parts" for _, group, label in groups]
+    ys, headers, y = [], [], 0.0
+    for header, _, _ in groups:  # a header takes a row of its own, above its group
+        if header:
+            y += 0.3
+            headers.append((header, y))
+            y += 0.7
+        ys.append(y)
+        y += 1
+    fig, axes = plt.subplots(2, 2, sharex=True, sharey=True, figsize=(13, 0.42 * y * 2 + 3.9))
+    for ax, model in zip(axes.flat, MODELS):
+        for y, (_, group, _) in zip(ys, groups):
             row = rows[(model, group)]
             before, after = float(row["without"]), float(row["with"])
+            color = SECONDARY if group == "all exams" else BLUE
             ax.plot([before, after], [y, y], color=color, linewidth=2.5, solid_capstyle="round", zorder=2)
             ax.scatter([before], [y], s=110, facecolor=SURFACE, edgecolor=color, linewidth=2, zorder=3)
             ax.scatter([after], [y], s=55, color=color, edgecolor=SURFACE, linewidth=1, zorder=4)
@@ -145,66 +126,120 @@ def score_chart(rows: dict, counts: dict, runs: int) -> None:
                 left = value < max(before, after) or (before == after and ink == SECONDARY)
                 ax.text(value - 5 if left else value + 5, y, f"{value:.1f}", ha="right" if left else "left",
                         va="center", fontsize=NUMBER, color=ink)
-        ax.set_title(titles[group], fontsize=LABEL, color=INK, loc="left", pad=10)
+        ax.set_title(model, fontsize=LABEL, color=INK, loc="left", pad=8, fontweight="bold")
         ax.set_xlim(-14, 114)
         ax.set_xticks(range(0, 101, 25))
         ax.xaxis.grid(True, color=GRID, linewidth=1)
         ax.set_axisbelow(True)
         ax.spines["left"].set_visible(False)
         ax.tick_params(axis="y", length=0)
-    axes[0].set_yticks(range(len(MODELS)), MODELS)
-    axes[0].set_ylim(len(MODELS) - 0.5, -0.5)
-    axes[1].set_xlabel("score, % of the maximum points")
+    axes[0, 0].set_yticks(ys, labels)
+    axes[0, 0].set_ylim(ys[-1] + 0.6, -0.6)
+    for ax in axes[1]:
+        ax.set_xlabel("score, % of the maximum points")
+    for ax in axes[:, 0]:  # the headers of the row groups, written above the labels of the left panels
+        for header, y in headers:
+            ax.annotate(header, xy=(0, y), xycoords=("axes fraction", "data"), xytext=(-8, 0),
+                        textcoords="offset points", ha="right", va="center", fontsize=LABEL, color=INK,
+                        fontweight="bold")
     handles = [plt.Line2D([], [], marker="o", linestyle="", markersize=size, markerfacecolor=face,
                           markeredgecolor=MUTED, markeredgewidth=width)
                for size, face, width in ((10, SURFACE, 2), (7, MUTED, 0))]  # as the dots are drawn
-    fig.legend(handles, ["without the excerpts", "with the excerpts"], ncol=2, frameon=False, fontsize=LABEL,
-               loc="upper left", bbox_to_anchor=(0.005, 1 - 1.05 / fig.get_figheight()))
-    frame(fig, "Scores without and with five excerpts of course material, by kind of question",
-          f"Each model's score on the same parts, over {runs} runs. The {every['kinds']['drawing']} parts that ask "
-          "for a drawing count only in \"all parts\".", footer(runs), top=1.95, bottom=1.0, left=0.17, right=0.98)
+    fig.legend(handles, ["hollow dot, grey number: score without the excerpts",
+                         "filled dot, black number: score with the excerpts"], ncol=2, frameon=False,
+               fontsize=LABEL, loc="upper left", bbox_to_anchor=(0.005, 1 - 1.05 / fig.get_figheight()))
+    frame(fig, "Scores without and with five excerpts of course material, by kind of part",
+          f"Each model's score on the same parts, over {runs} runs. A line from the hollow to the filled dot is the "
+          "change the excerpts bring.", footer(runs), top=1.95, bottom=1.0, left=0.3, right=0.98)
+    fig.subplots_adjust(hspace=0.35, wspace=0.12)
     fig.savefig(OUT / "rag_scores.png", dpi=200, bbox_inches="tight")
+    plt.close(fig)
+
+
+def signed(value: float) -> str:
+    """+1.2, -0.3, or 0.0 for a value that rounds to zero (so that an interval ending there reads as reaching zero)."""
+    return f"{value:+.1f}" if round(value, 1) else "0.0"
+
+
+def heat_cells(ax: plt.Axes, cmap, bound: float, cells: list) -> None:
+    """Draws the cells (y, x, row of rag_compare.csv): the change, its interval below it, a frame if the interval
+    excludes zero."""
+    for y, x, row in cells:
+        value, low, high = row["difference"], row["low"], row["high"]
+        fill = cmap((value + bound) / (2 * bound))
+        clear = low > 0 or high < 0
+        ax.add_patch(Rectangle((x - 0.48, y - 0.46), 0.96, 0.92, facecolor=fill, edgecolor="none", zorder=1))
+        ink = ink_for(fill)
+        ax.text(x, y - 0.12, signed(value), ha="center", va="center", fontsize=NUMBER,
+                color=ink, fontweight="bold" if clear else "normal", zorder=3)
+        ax.text(x, y + 0.24, f"{signed(low)} to {signed(high)}", ha="center", va="center", fontsize=SMALL - 1, color=ink,
+                zorder=3)
+        if clear:
+            ax.add_patch(Rectangle((x - 0.44, y - 0.42), 0.88, 0.84, fill=False, edgecolor=INK, linewidth=1.6,
+                                   zorder=4))
+
+
+def heat_axes(ax: plt.Axes, rows_y: list, labels: list) -> None:
+    ax.set_xlim(-0.5, len(MODELS) - 0.5)
+    ax.xaxis.tick_top()
+    ax.set_xticks(range(len(MODELS)), [m.replace(" ", "\n", 1) for m in MODELS], fontsize=LABEL)
+    ax.set_yticks(rows_y, labels)
+    ax.tick_params(length=0)
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+
+
+def group_chart(rows: dict, counts: dict, runs: int) -> None:
+    """The change per group and model, with the interval in each cell; the groups under their headers."""
+    cmap = LinearSegmentedColormap.from_list("diverging", DIVERGING)
+    bound = 30.0
+    y, rows_y, labels, headers, cells = 0.0, [], [], [], []
+    for header, group, label in GROUPS:
+        if header:
+            y += 0.45
+            headers.append((header, y))
+            y += 0.55
+        rows_y.append(y)
+        labels.append(f"{label} · {counts[group]['parts']} parts")
+        cells += [(y, x, rows[(model, group)]) for x, model in enumerate(MODELS)]
+        y += 1
+    fig, ax = plt.subplots(figsize=(13, 0.62 * y + 3.2))
+    heat_cells(ax, cmap, bound, cells)
+    heat_axes(ax, rows_y, labels)
+    ax.set_ylim(y - 0.5, -0.6)
+    for header, hy in headers:
+        ax.annotate(header, xy=(0, hy), xycoords=("axes fraction", "data"), xytext=(-8, 0),
+                    textcoords="offset points", ha="right", va="center", fontsize=LABEL, color=INK,
+                    fontweight="bold")
+    frame(fig, "Change in score with five excerpts of course material, by kind of part and by figure",
+          f"Score with the excerpts minus score without, in percentage points, over {runs} runs, and below it the 95% "
+          f"interval from resampling the {len(counts['all exams']['problems'])} exam problems.\nBlue: higher with "
+          "the excerpts; red: lower. Framed and bold: the interval excludes zero, so the change is unlikely to come "
+          "from the choice of problems.", footer(runs), top=2.3, bottom=0.6, left=0.36, right=0.99)
+    fig.savefig(OUT / "rag_by_group.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
 
 def exam_chart(rows: dict, exams: list[str], counts: dict, runs: int) -> None:
     values = np.array([[rows[(model, exam)]["difference"] for model in MODELS] for exam in exams])
-    clear = np.array([[rows[(model, exam)]["low"] > 0 or rows[(model, exam)]["high"] < 0 for model in MODELS]
-                      for exam in exams])  # the 95% interval excludes zero
     order = np.argsort(-values.mean(axis=1))
-    values, clear = values[order], clear[order]
-    labels = []
-    for k in order:
-        c = counts[exams[k]]
-        labels.append(f"{COURSES[exams[k]]} · {len(c['problems'])} problems · "
-                      f"{c['kinds']['explanation or choice']} of {c['parts']} parts in words")
-    bound = max(30.0, float(np.ceil(np.abs(values).max() / 10) * 10))
     cmap = LinearSegmentedColormap.from_list("diverging", DIVERGING)
-    fig, ax = plt.subplots(figsize=(13, 0.52 * len(exams) + 3.6))
-    ax.imshow(values, cmap=cmap, vmin=-bound, vmax=bound, aspect="auto")
-    for i in range(values.shape[0]):
-        for j in range(values.shape[1]):
-            fill = cmap((values[i, j] + bound) / (2 * bound))
-            ax.text(j, i, f"{values[i, j]:+.1f}" if values[i, j] else "0.0", ha="center", va="center",
-                    fontsize=NUMBER, color=ink_for(fill), fontweight="bold" if clear[i, j] else "normal")
-            if clear[i, j]:
-                ax.add_patch(Rectangle((j - 0.44, i - 0.38), 0.88, 0.76, fill=False, edgecolor=INK, linewidth=1.6,
-                                       zorder=3))
-    ax.xaxis.tick_top()
-    ax.set_xticks(range(len(MODELS)), [m.replace(" ", "\n", 1) for m in MODELS], fontsize=LABEL)
-    ax.set_yticks(range(len(labels)), labels)
-    ax.tick_params(length=0)
-    for spine in ax.spines.values():
-        spine.set_visible(False)
-    ax.set_xticks(np.arange(-0.5, len(MODELS)), minor=True)
-    ax.set_yticks(np.arange(-0.5, len(labels)), minor=True)
-    ax.grid(which="minor", color=SURFACE, linewidth=2.5)
-    ax.tick_params(which="minor", length=0)
+    bound = max(30.0, float(np.ceil(np.abs(values).max() / 10) * 10))
+    cells, labels = [], []
+    for y, k in enumerate(order):
+        c = counts[exams[k]]
+        labels.append(f"{COURSES[exams[k]]} · {c['parts']} parts in {len(c['problems'])} problems, "
+                      f"{c['words']} of them explanations or choices")
+        cells += [(y, x, rows[(model, exams[k])]) for x, model in enumerate(MODELS)]
+    fig, ax = plt.subplots(figsize=(15, 0.62 * len(exams) + 3.4))
+    heat_cells(ax, cmap, bound, cells)
+    heat_axes(ax, list(range(len(exams))), labels)
+    ax.set_ylim(len(exams) - 0.5, -0.6)
     frame(fig, "Change in score per exam with five excerpts of course material",
-          f"Score with the excerpts minus score without, in percentage points, over {runs} runs. Blue: higher with "
-          "the excerpts; red: lower.\nFramed and bold: the 95% interval excludes zero. Exams sorted by the mean change "
-          "of the four models. \"In words\": explanation or choice.", footer(runs), top=2.35, bottom=0.6, left=0.4,
-          right=0.99)
+          f"Score with the excerpts minus score without, in percentage points, over {runs} runs, and below it the 95% "
+          "interval. Blue: higher with the excerpts; red: lower.\nFramed and bold: the interval excludes zero. "
+          "Exams sorted by the mean change of the four models. Explanations or choices: parts answered in words or "
+          "by choosing an option.", footer(runs), top=2.35, bottom=0.6, left=0.5, right=0.99)
     fig.savefig(OUT / "rag_by_exam.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
@@ -216,11 +251,11 @@ def main() -> None:
                 for row in csv.DictReader(f)}
     runs = int(next(iter(rows.values()))["runs"])
     counts = bench(results)
-    exams = sorted(c for c in counts if c != "all")
+    exams = sorted(c for c in counts if c in COURSES)
     OUT.mkdir(parents=True, exist_ok=True)
     style()
     score_chart(rows, counts, runs)
-    type_chart(rows, counts, runs)
+    group_chart(rows, counts, runs)
     exam_chart(rows, exams, counts, runs)
     print(f"-> {OUT}")
 
