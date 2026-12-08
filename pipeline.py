@@ -67,6 +67,28 @@ def chosen_harness(args: argparse.Namespace, sandbox: str | None) -> harnesses.H
     return harnesses.harness(args.harness, args.modifiers, sandbox, image, continuation, rag)
 
 
+def proposal_trace(args: argparse.Namespace, harness: harnesses.Harness, model: str, run: int,
+                   item: exam_items.ExamItem, settings: dict) -> tuple[list[harnesses.Request] | None, str]:
+    """For solve --proposals: the requests of the bare answer that becomes this answer's proposal, renamed as the
+    correct strategy's proposer's, so that Session.chat replays them instead of asking the proposer again, and the
+    answer's path; or None and why there is none. The bare answer must be the same model's, run's and part's, given
+    with the same continuation, excerpts, modifiers and settings: only then are its requests the ones the proposer
+    would send, since both agents get the same messages (harnesses/agent.py question_messages)."""
+    bare = harnesses.Harness(harnesses.Bare(), harness.modifiers, None, harness.image, harness.continuation,
+                             harness.rag)
+    path = (args.proposals / item["exam_id"] / "answers" / model_folder(model, args.images, bare.name)
+            / f"run{run}" / f"{slug(item['item_id'])}.json")
+    if not path.exists():
+        return None, f"no answer at {path}"
+    source = read_json(path)
+    expected = {**settings, "harness": bare.name, "harness_version": bare.version}
+    differ = [key for key, value in expected.items() if source.get(key) != value]
+    if differ:
+        return None, f"{path} was given with other {', '.join(differ)}"
+    # the bare strategy's one agent is "answer", the correct strategy's first "proposer" (bare.py, correct.py)
+    return [{**request, "agent": "proposer"} for request in source["trace"] if request["agent"] == "answer"], str(path)
+
+
 def solve_one(llm: LLM, args: argparse.Namespace, harness: harnesses.Harness, model: str, run: int,
               item: exam_items.ExamItem, out: Path) -> bool:
     """Let one model under test answer one question through the harness and save its answer, with the figures it
@@ -86,6 +108,14 @@ def solve_one(llm: LLM, args: argparse.Namespace, harness: harnesses.Harness, mo
                 "max_tokens": args.max_tokens, "time_limit": args.time_limit}
     saved = read_json(partial) if partial.exists() and not harness.sandbox else {}
     replay = saved["trace"] if saved and all(saved.get(key) == value for key, value in settings.items()) else None
+    proposal = None
+    if getattr(args, "proposals", None):  # the proposer's requests come from an earlier bare answer
+        proposed, source = proposal_trace(args, harness, model, run, item, settings)
+        if proposed is None:  # no answer is better than one whose proposal was asked again, unpaired
+            say(f"{label}: no proposal to take ({source})")
+            return False
+        proposal = {"from": source, "requests": len(proposed)}
+        replay = replay or proposed  # a partial answer's trace already holds the proposal's requests
     try:
         session = harness.session(llm, model, item["item_id"], args.temperature, args.max_tokens, args.time_limit,
                                   files, replay, exam_id=item["exam_id"])
@@ -128,6 +158,11 @@ def solve_one(llm: LLM, args: argparse.Namespace, harness: harnesses.Harness, mo
         "harness": harness.name, "harness_version": harness.version, "figures": figures, "submitted_by": answer.by,
         "requests": len(session.trace), "agents": agents, "trace": session.trace, "code_runs": session.code_runs,
     }
+    if proposal:
+        proposal["replayed"] = sum(r["agent"] == "proposer" and bool(r.get("replayed")) for r in session.trace)
+        record["proposal"] = proposal
+        if proposal["replayed"] < proposal["requests"]:
+            say(f"{label}: the proposer was asked again, since its messages differ from those of {proposal['from']}")
     write_json(out, record)
     partial.unlink(missing_ok=True)
     cut = {"length": ", cut off at max_tokens", "time": ", cut off at the time limit"}.get(finish_reason, "")
@@ -174,6 +209,8 @@ def cmd_solve(args: argparse.Namespace) -> None:
     harness = chosen_harness(args, args.sandbox_backend if args.sandbox else None)
     if harness.sandbox:
         check_sandbox(harness)
+    if args.proposals and (harness.strategy.name != harnesses.Correct.name or harness.sandbox):
+        sys.exit("--proposals goes with --harness correct, without the sandbox, whose state cannot be replayed")
     if harness.rag:  # answers named after the excerpts must all have had them
         missing = harness.rag.missing([f"{item['exam_id']}/{item['item_id']}" for item in items])
         if missing:
@@ -518,6 +555,11 @@ def main(argv: list[str] | None = None) -> None:
                    help="send each question's figures (models that read images only, see the vision command)")
     add_harness_arguments(p, "how the models answer, see harnesses/; the answers of any harness but bare alone go "
                              "into folders of their own, <model>~<harness>", solve=True)
+    p.add_argument("--proposals", type=Path, metavar="RESULTS",
+                   help="with --harness correct: take each proposal from the bare answer of the same model, run and "
+                        "part in this results folder, given with the same continuation, excerpts and settings, so "
+                        "that only the corrector is asked and both harnesses are compared on the same proposals; a "
+                        "part without such an answer fails")
     p.set_defaults(func=cmd_solve)
 
     p = sub.add_parser("grade", help="grade every answer to the items of the exams with the grader model")

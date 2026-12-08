@@ -96,6 +96,25 @@ class SolveWithExcerpts(PipelineTest):
         self.assertEqual(answer["harness_version"], "bare 1, rag-test 1 (corpus abc123def456, 2 excerpts)")
         self.assertEqual(selection["harness"], "bare+rag-test")
 
+    def test_the_correct_strategy_sends_the_excerpts_to_the_proposer_and_the_corrector(self):
+        seen = []
+
+        def chat(self_, model, messages, task, meta=None, **kwargs):
+            if task == "solve":
+                seen.append(json.dumps(messages))
+            return llm._fake_chat(model, messages, task, meta or {})
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pipeline.LLM, "chat", chat):
+            results, passages = Path(tmp) / "results", passages_file(Path(tmp))
+            self.run_pipeline(results, "solve", str(SYNTHETIC), "--models", "fake/solver", "--harness", "correct",
+                              "--continuations", "1", "--time-limit", "600", "--rag", str(passages))
+            folder = results / EXAM_ID / "answers" / "fake_solver~correct+continue+rag-test" / "run1"
+            answer = json.loads((folder / "1.a.json").read_text())
+        self.assertEqual(len(seen), 6)  # three parts, each a proposal and a correction
+        self.assertTrue(all(messages.count("<excerpts>") == 1 for messages in seen))
+        self.assertEqual(sum(prompts.CORRECT_REQUEST[:40] in messages for messages in seen), 3)  # the corrections
+        self.assertTrue(answer["harness_version"].startswith("correct 3"))
+
     def test_solve_refuses_parts_without_excerpts(self):
         with tempfile.TemporaryDirectory() as tmp:
             passages = passages_file(Path(tmp), parts=[f"{EXAM_ID}/1.a"])
@@ -103,6 +122,57 @@ class SolveWithExcerpts(PipelineTest):
                 self.run_pipeline(Path(tmp) / "results", "solve", str(SYNTHETIC), "--models", "fake/solver",
                                   "--rag", str(passages))
         self.assertIn("2 of the 3 selected parts have no excerpts", str(stop.exception))
+
+
+class Proposals(PipelineTest):
+    """solve --proposals: the correct strategy takes its proposals from earlier bare answers and asks only the
+    corrector, so that both are compared on the same proposals."""
+
+    def solve(self, results: Path, *args: str) -> list[str]:
+        """Runs solve and returns the messages of every request it sent."""
+        sent = []
+
+        def chat(self_, model, messages, task, meta=None, **kwargs):
+            sent.append(json.dumps(messages))
+            return llm._fake_chat(model, messages, task, meta or {})
+
+        with mock.patch.object(pipeline.LLM, "chat", chat):
+            self.run_pipeline(results, "solve", str(SYNTHETIC), "--models", "fake/slow", *args)
+        return sent
+
+    def test_the_proposer_replays_the_bare_answer_a_continuation_too_and_only_the_corrector_is_asked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            earlier, results, passages = Path(tmp) / "earlier", Path(tmp) / "results", passages_file(Path(tmp))
+            arm = ["--continuations", "1", "--time-limit", "600", "--rag", str(passages)]
+            self.solve(earlier, *arm)
+            bare = json.loads((earlier / EXAM_ID / "answers" / "fake_slow~bare+continue+rag-test" / "run1"
+                               / "1.a.json").read_text())
+            sent = self.solve(results, "--harness", "correct", *arm, "--proposals", str(earlier))
+            answer = json.loads((results / EXAM_ID / "answers" / "fake_slow~correct+continue+rag-test" / "run1"
+                                 / "1.a.json").read_text())
+        self.assertEqual(len(bare["trace"]), 2)  # fake/slow is cut off at the time limit, then continued
+        proposer = [request for request in answer["trace"] if request["agent"] == "proposer"]
+        self.assertEqual([request["reply"] for request in proposer], [request["reply"] for request in bare["trace"]])
+        self.assertTrue(all(request.get("replayed") for request in proposer))
+        self.assertEqual(len(sent), 6)  # three parts, each a correction cut off and continued: no proposal asked
+        self.assertTrue(all(prompts.CORRECT_REQUEST[:40] in messages for messages in sent))
+        self.assertEqual(answer["proposal"], {"from": str(earlier / EXAM_ID / "answers" / "fake_slow~bare+continue"
+                                                          "+rag-test" / "run1" / "1.a.json"),
+                                              "requests": 2, "replayed": 2})
+
+    def test_a_part_whose_bare_answer_had_other_settings_fails_without_a_request(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            earlier, results, passages = Path(tmp) / "earlier", Path(tmp) / "results", passages_file(Path(tmp))
+            self.solve(earlier, "--continuations", "1", "--time-limit", "600", "--rag", str(passages))
+            sent = self.solve(results, "--harness", "correct", "--continuations", "1", "--time-limit", "300",
+                              "--rag", str(passages), "--proposals", str(earlier))
+            self.assertFalse((results / EXAM_ID / "answers").exists())
+        self.assertEqual(sent, [])
+
+    def test_proposals_go_with_the_correct_strategy_only(self):
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(SystemExit) as stop:
+            self.solve(Path(tmp), "--proposals", tmp)
+        self.assertIn("--proposals goes with --harness correct", str(stop.exception))
 
 
 if __name__ == "__main__":
