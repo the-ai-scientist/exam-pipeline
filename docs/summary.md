@@ -59,6 +59,8 @@ Baseline v3 ([benchmark](results/benchmark-v3.md)): the four models of the harne
 
 The correct strategy with concise ([correct-v3](results/correct-v3.md)), a proposer and then a corrector, on the same parts twice: DeepSeek 75%, Qwen 67%, Gemma 24% and Apertus 19%. Against concise on the same parts, only DeepSeek gains clearly (+9.7 points), and mostly because the server was faster that night and fewer of its answers were left empty; where both first answers finished, the corrector adds about 3 points for DeepSeek and under 1 for Qwen and Apertus, for twice the time. Gemma's server wrote garbled text during much of run 1, so its comparison is not usable.
 
+The correct strategy with the continuation ([correct-continue](results/correct-continue.md)), against the bare strategy with the continuation, both arms in the same nights, three runs each: with the continuation almost every answer finishes, so the difference is what the corrector adds. It adds 3.0 points for DeepSeek (82.9% → 85.9%, interval +0.9 to +5.2) and 1.2 for Apertus (18.4% → 19.5%), in every run; Qwen's +1.5 (66.4% → 67.9%) cannot be told from noise, and Gemma's −3.0 comes from a server that garbles whole exams at a time in both arms. Correct takes two to four times as long. The bare arm reproduces the baseline of the RAG run within a point.
+
 What v2 can and cannot say:
 
 - **Valid:** the comparison on the parts without figures, for six of the eight models, and that parts with figures, calculations and drawings are much harder.

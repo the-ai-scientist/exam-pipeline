@@ -2,7 +2,8 @@
 # Rebuilds the report of baseline v3 (the concise harness) and every chart in docs/results/benchmark-v3.md, from the
 # answers and grades in results/v3 and, for the comparison, results/v2, without any request to a model. The charts of
 # the models use DeepSeek V4.1 Flash 1017 shown the figures, the grader of v3, over both runs. The charts are then
-# copied into docs/results/figures/baseline-v3/, and those of the correct strategy into docs/results/figures/correct-v3/.
+# copied into docs/results/figures/baseline-v3/, those of the correct strategy into docs/results/figures/correct-v3/,
+# and those of correct with the continuation (results/correct-continue) into docs/results/figures/correct-continue/.
 set -eu
 cd "${0:A:h}/.."  # the repository, wherever it is
 V=results/v3
@@ -40,5 +41,22 @@ OUT=docs/results/figures/correct-v3
 mkdir -p $OUT
 for name in coverage overall points figures types by_exam correct_vs_concise correct_by_exam; do
   cp "$CORRECT/analysis/RCP-AIaaS_deepseek-ai_DeepSeek-V4.1-Flash-1017-images/$name.png" $OUT/
+done
+git status --short $OUT
+
+# The correct strategy with the continuation against bare with the continuation, same nights
+# (docs/results/correct-continue.md): both reports, the charts of the correct report and the comparison by
+# runs/2026-12-09_correct_continue.py.
+CC=results/correct-continue
+for arm in bare correct; do
+  uv run python pipeline.py --results $CC report "${EXAMS[@]}" --allow-draft --harness $arm --continuations 1
+done
+CC_REPORT="$CC/_reports/10-exams~correct+continue"
+uv run python analysis.py $CC_REPORT --grader "DeepSeek V4.1 Flash 1017 with figures"
+uv run python runs/2026-12-09_correct_continue.py
+OUT=docs/results/figures/correct-continue
+mkdir -p $OUT
+for name in coverage overall points figures types by_exam correct_vs_bare correct_by_exam; do
+  cp "$CC_REPORT/analysis/RCP-AIaaS_deepseek-ai_DeepSeek-V4.1-Flash-1017-images/$name.png" $OUT/
 done
 git status --short $OUT
