@@ -13,13 +13,7 @@ The benchmark is the one of every other experiment ([benchmark.md](../benchmark.
 | bare + continue | one request per part, continued once if it is cut off at the time limit |
 | correct + continue | a proposer with the same messages as the bare arm, then a corrector; each agent has its own full budget and its own continuation |
 
-Each launch of [`runs/2026-12-08_correct_continue.sh`](../../runs/2026-12-08_correct_continue.sh) ran one run of both arms, in parallel streams at 12 requests a minute in total.
-
-| Run | Answers | Grades done | Notes |
-|---|---|---|---|
-| 1 | 8 Dec, 00:16 to 05:46 | 08:46 | |
-| 2 | 8 Dec, 09:10 to 15:53 | 19:05 | in the day: the RCP server returned many errors and the Mac slept twice, so 28 answers were given later in other launches |
-| 3 | 9 Dec, 00:19 to 05:31 | 08:37 | |
+Each launch of [`runs/2026-12-08_correct_continue.sh`](../../runs/2026-12-08_correct_continue.sh) ran one run of both arms, in parallel streams at 12 requests a minute in total: runs 1 and 3 in the nights of 8 and 9 December, run 2 during the day of 8 December.
 
 All 5,784 answers (4 models, 2 arms, 3 runs, 241 parts) were written and graded. Five of them are empty and count 0: three of DeepSeek's, which reasoned through all 48,000 tokens without writing an answer, and two of Gemma's, which stopped without writing anything.
 

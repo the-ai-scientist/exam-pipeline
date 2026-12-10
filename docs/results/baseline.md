@@ -91,16 +91,7 @@ Qwen and Apertus score more with the concise note, and for Apertus this is the c
 
 ### What the concise note changed in the answers
 
-| Model | Answer characters, v2 | v3 | Completion tokens, v2 | v3 | Cut off at the time limit, v2 | v3 |
-|---|---|---|---|---|---|---|
-| DeepSeek | 1,023 / 982 | 777 / 815 | 4,269 / 6,508 | 2,746 / 2,308 | 31 / 9 | 43 / 36 |
-| Qwen | 2,428 / 2,430 | 1,875 / 1,943 | 8,612 / 8,190 | 7,277 / 8,402 | 0 / 2 | 1 / 7 |
-| Gemma | 2,917 / 3,428 | 2,274 / 2,362 | 1,020 / 1,219 | 830 / 850 | 9 / 31 | 23 / 23 |
-| Apertus | 2,130 / 2,131 | 1,756 / 1,499 | 704 / 546 | 464 / 404 | 3 / 15 | 30 / 42 |
-
-<sub><i>Per run, on the 241 parts: the median length of the finished answers, their median completion tokens (reasoning included), and the number of answers cut off at the time limit.</i></sub>
-
-Every model wrote answers a fifth to a third shorter, and DeepSeek reasoned 35% to 65% less on the parts it finished. On the hardest parts, though, DeepSeek still reasoned until the limit, and more often than in v2, because its server was slower than in v2's run 2 (43 and 51 tokens per second against 44 and 69). Apertus reached the limit far more often, 30 and 42 times against 3 and 15, with answers of about 60,000 characters that it was still writing. The server started to list a model named `Apertus-v1.5-70B-fixed-nov23` at that time, which suggests that its deployment changed. The concise note therefore helped the models that lost points on long answers more than it cut the time-outs it was written for, and the later experiments use the continuation instead.
+Every model wrote answers a fifth to a third shorter, and DeepSeek reasoned 35% to 65% less on the parts it finished. On the hardest parts, though, DeepSeek still reasoned until the limit, and more often than in v2 (43 and 36 answers cut off against 31 and 9), because its server was slower than in v2's run 2 (43 and 51 tokens per second against 44 and 69). Apertus reached the limit far more often, 30 and 42 times against 3 and 15, with answers of about 60,000 characters that it was still writing. The server started to list a model named `Apertus-v1.5-70B-fixed-nov23` at that time, which suggests that its deployment changed. The concise note therefore helped the models that lost points on long answers more than it cut the time-outs it was written for, and the later experiments use the continuation instead.
 
 Why Gemma did worse is not settled. Its answers that repeat a phrase until they are cut off were not more frequent than in v2, and its finished answers also scored lower. Gemma has no separate reasoning, so all its working is in the answer and shortening it may remove steps, but Apertus has no separate reasoning either and gained, so this remains a hypothesis.
 
