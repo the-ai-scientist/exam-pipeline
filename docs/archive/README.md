@@ -4,7 +4,7 @@ These pages are earlier reports and notes, kept as they were written apart from 
 
 | Page | What it is | Summarised in |
 |---|---|---|
-| [history.md](history.md) | how the project developed until 4 November: the pilot, the question database, baselines v1 and v2, the choice of the grader | [README](../../README.md) |
+| [history.md](history.md) | how the project developed until 4 November: the pilot, the question database, baselines v1 and v2, the choice of the grader; and a timeline of every experiment | [README](../../README.md) |
 | [lab-log.md](lab-log.md) | the original lab log, 11 October to 2 November | [history.md](history.md) |
 | [baseline-v1.md](baseline-v1.md) | the first baseline, with 16,000 tokens per answer and an unchecked grader | [history.md](history.md#baseline-v1-2324-october) |
 | [baseline-v2.md](baseline-v2.md) | the full report of baseline v2, eight models on eleven exams | [results/baseline.md](../results/baseline.md#baseline-v2) |

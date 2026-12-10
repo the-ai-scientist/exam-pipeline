@@ -26,6 +26,33 @@ flowchart TD
 
 The exam ID is `<subject>_<exam folder>`, such as `hydrology_2019_hs`, and the item ID is the problem's label followed by the part's, such as `1.a`. A folder ending in `-images` holds the answers or grades of a run with `--images`, so runs with and without figures stay apart. Grades are filed by grader first, so several graders can grade the same answers.
 
+## Files
+
+The files of the repository, which the [README](../../README.md#repository-structure) summarises by folder.
+
+```text
+pipeline.py          the commands solve, grade and report
+harnesses/           how a model answers a part: strategies (bare, correct, judge), the continuation, RAG (rag),
+                     the concise note and the sandbox
+retrieval.py         retrieves the RAG passages for each part, before a run (needs uv sync --extra rag)
+exams.py             reads the exams of the database: checks, items, filters
+prompts.py           the instructions for the models under test and the grader
+exam_items.py        the shape of items, answers and grades, and the check of the grader's replies
+llm.py               the connection to the server, its rate limit, and fake models for the tests
+analysis.py          charts and bootstrap statistics of a report
+graders.py           agreement, bias and costs of several graders on the same answers
+failures.py          where the models fail: kinds of part, empty and wrong answers, runs, rubric steps
+tools.py             helper commands: models, vision, view
+common.py, images.py shared helpers: files, names, images
+runs/                one script per experiment, and the scripts that redraw the charts of the docs
+docs/                how-it-works, benchmark and harnesses, then results/ (one page per experiment), reference/
+                     (commands and code) and archive/ (earlier reports)
+examples/            the synthetic example exam with planted answers, for the tests and the examples in the docs
+tests/               offline tests of the pipeline
+problemdb/           the question database: format, conversion rules, checks and sync, with its own README and tests
+results/             answers, grades and reports (ignored by Git)
+```
+
 ## Choosing the items
 
 `solve`, `grade` and `report` take one or more paths: an exam folder such as `problemdb/data/hydrology/2019_hs`, a subject folder, or the whole `problemdb/data`. Every exam is first checked with the database's own validator; if one has errors, they are printed (file names, labels and counts, never exam text) and the command stops before any request.

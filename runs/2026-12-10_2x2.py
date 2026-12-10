@@ -17,6 +17,8 @@ Prints, and writes to results/2x2/,
 and draws into docs/results/figures/2x2/, as PNG and PDF,
 - 2x2_scores: each model's four scores, with the effects and their intervals on the arrows between them;
 - 2x2_corrector_by_group: the corrector's effect by kind of part and figure, without and with the excerpts.
+- harness_comparison, for the README: each model's change with the excerpts, the corrector or both, against the
+  continuation only.
 The intervals cover the sampling of problems, not the variation from run to run. No exam text.
 """
 
@@ -35,7 +37,7 @@ from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.patches import Rectangle
 
 import analysis
-from analysis import BLUE, INK, LABEL, MUTED, SECONDARY, SMALL, Report, frame, short, style
+from analysis import BLUE, GRID, INK, LABEL, MUTED, NUMBER, ORANGE, SECONDARY, SMALL, SURFACE, Report, frame, short, style
 
 
 def load(name: str, file: str):
@@ -263,6 +265,53 @@ def corrector_chart(results: dict, counts: dict, problems: int) -> None:
     save(fig, "2x2_corrector_by_group")
 
 
+def overview_chart(results: dict, problems: int) -> None:
+    """For the README: each model's change in score with RAG, the corrector or both, against the continuation only."""
+    configurations = (("excerpts without corrector", "RAG", "#00b894"),
+                      ("corrector without excerpts", "corrector", ORANGE),
+                      ("both", "both", "#6a4ce2"))  # validated as a set, all pairs; the aqua needs the row labels
+    fig, ax = plt.subplots(figsize=(9.5, 8.6))
+    ticks, labels = [], []
+    for m, model in enumerate(MODELS):
+        score, effects = results[(model, "all exams")]
+        top = m * (len(configurations) + 1.3)
+        name = ax.text(-0.36, top - 0.9, model, transform=ax.get_yaxis_transform(), ha="left", va="center",
+                       fontsize=LABEL + 1, color=INK, fontweight="bold")
+        ax.annotate(f"{score[0]:.1f}% with the continuation only", xy=(1, 0.5), xycoords=name, xytext=(10, 0),
+                    textcoords="offset points", ha="left", va="center", fontsize=NUMBER, color=SECONDARY,
+                    bbox={"facecolor": SURFACE, "edgecolor": "none", "pad": 1})
+        for k, (name, label, color) in enumerate(configurations):
+            y, e = top + k, effects[name]
+            ax.plot([e["low"], e["high"]], [y, y], color=color, linewidth=3, solid_capstyle="round", zorder=2)
+            ax.scatter([e["difference"]], [y], s=90, color=color, edgecolor=SURFACE, linewidth=2, zorder=3)
+            ax.text(e["high"] + 0.35, y, f"{e['difference']:+.1f}", va="center", fontsize=NUMBER, color=INK)
+            ticks.append(y)
+            labels.append(f"+ {label}")
+    ax.axvline(0, color=MUTED, linewidth=1.5, zorder=1)
+    ax.set_yticks(ticks, labels, fontsize=LABEL, color=SECONDARY)
+    ax.set_ylim(ticks[-1] + 0.7, -1.5)
+    ax.set_xlim(-4, 12)
+    ax.set_xlabel("Change in score against the continuation only, in percentage points", fontsize=LABEL,
+                  color=INK, labelpad=8)
+    ax.tick_params(axis="y", length=0)
+    ax.grid(axis="x", color=GRID, linewidth=1)
+    ax.grid(axis="y", visible=False)
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    frame(fig, "Change in score with RAG, the corrector or both",
+          "All 241 parts of the ten exams, three runs, every configuration with the continuation. RAG: five passages "
+          "of the\ncourse material in each request. Corrector: the model checks its first answer and writes the one "
+          "handed in.\nDot: the change in percentage points; line: its 95% interval from resampling the "
+          f"{problems} exam problems.",
+          "First answers of 27-28 November, corrector asked on 8-9 December · graded by DeepSeek V4.1 Flash 1017 · "
+          "changes\ncomputed from unrounded scores · the converted exam problems are not reviewed yet. The corrector "
+          "rewrote the\nsame saved first answers, while RAG and both compare first answers written separately, so the "
+          "corrector's\nintervals are narrower by design. Each interval belongs to one change against the "
+          "continuation only;\nthe chart does not test RAG against the corrector.",
+          top=1.75, bottom=1.95, left=0.25, right=0.97)
+    save(fig, "harness_comparison")
+
+
 def main() -> None:
     points, left, report = answer_points()
     groups = groups_of_parts(ROOT / "results/rag-full")
@@ -304,6 +353,7 @@ def main() -> None:
     counts = {group: (len(groups[group]), len({(report.parts[p]["exam"], report.parts[p]["problem"])
                                                 for p in groups[group]})) for _, group, _ in GROUPS}
     corrector_chart(results, counts, problems)
+    overview_chart(results, problems)
     print(f"-> {OUT}")
 
 

@@ -1,6 +1,6 @@
 # How the project developed
 
-> Written on 4 November 2026 and kept as it was, apart from the paths of its links. It covers the project up to baseline v2 and the choice of the grader; the [README](../../README.md) gives the timeline of everything after.
+> Written on 4 November 2026 and kept as it was, apart from the paths of its links and the [timeline](#timeline) at the end, added on 10 December. The text covers the project up to baseline v2 and the choice of the grader; the timeline lists every experiment until the end of the project.
 
 This page tells, in order, what we tried and why we changed course. The full lab log (11 October to 2 November) and the report of the first baseline are kept in [`archive/`](./), unchanged apart from a note at the top.
 
@@ -33,3 +33,21 @@ Nemotron had never been checked, and a grader that is not shown the figures cann
 - Whether the benchmark should give each model a token budget or a time limit: a time limit also measures how loaded the server was.
 - The problems of the database are still drafts, and two of its parts need a value from an earlier part that their text does not give.
 - The harness: giving the models tools, one at a time, and measuring what each one changes.
+
+## Timeline
+
+This table was in the README until 10 December. It lists every experiment of the project in order, with what came out of it and the page that reports it.
+
+| Dates (2026) | Experiment | What came out | Page |
+|---|---|---|---|
+| 11–23 Oct | a pilot on one exam, then the question database | our own pipeline, and the database as the only source of exams | [above](#a-pilot-on-one-exam-1113-october) |
+| 23–24 Oct | baseline v1, eight models with 16,000 tokens | the reasoning models used all their tokens without answering on a third of their answers | [baseline-v1.md](baseline-v1.md) |
+| 1 Nov | baseline v2, eight models on eleven exams (the ten and a physics exam) with 48,000 tokens | DeepSeek highest, 94% on the parts without figures; on the parts with figures the time limit decides much of the ranking | [results/baseline.md](../results/baseline.md) |
+| 1–4 Nov | choice of the grader | DeepSeek shown the figures, about 3% of a part stricter than the reference | [results/graders.md](../results/graders.md) |
+| 5–6 Nov | failure modes of v2 | the strong models lose more points to empty answers than to wrong ones on calculations and parts with figures; without the figures, the written answers of DeepSeek and Qwen score 15 to 20 points lower | [results/failure-modes.md](../results/failure-modes.md) |
+| 14 Nov | the continuation | +31.6 points for Kimi, +21.1 for GLM, +13.9 for DeepSeek, +4.4 for Qwen; Gemma and Apertus unchanged | [results/continuation.md](../results/continuation.md) |
+| 23 Nov | baseline v3 with the concise note, physics left out | shorter answers but no fewer time-outs | [results/baseline.md](../results/baseline.md#baseline-v3-the-concise-note) |
+| 24 Nov | the corrector, first run | most of DeepSeek's +9.7 came from a faster server, so harnesses are compared in the same night from then on | [results/corrector.md](../results/corrector.md#the-first-run-in-november) |
+| 27–29 Nov | course excerpts, five runs | +1.4 to +3.2 points, clear on the text-only parts; on the parts with a figure no gain, and a loss for Gemma | [results/rag.md](../results/rag.md) |
+| 8–9 Dec | the corrector with the continuation, both arms in the same nights | +3.0 points for DeepSeek and +1.2 for Apertus; Qwen and Gemma within noise | [results/corrector.md](../results/corrector.md) |
+| 8–10 Dec | the corrector and the excerpts together | both together raise every model by 3.3 to 5.1 points | [results/combined.md](../results/combined.md) |

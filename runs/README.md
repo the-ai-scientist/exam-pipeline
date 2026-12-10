@@ -2,7 +2,7 @@
 
 Each script here is one experiment as we ran it, and the date in its name is about when we wrote it. The shell scripts call `pipeline.py` with the settings of their experiment and explain the choices in their header, and the Python scripts compare or chart the results. Results go into `results/`, which is not in the repository, and the write-ups are in [`docs/results/`](../docs/results/).
 
-The shell scripts that send requests can be started again: each one skips the answers and grades already saved, so a second start continues where the first stopped. Run them with `caffeinate -is zsh runs/<script>` so that the Mac does not sleep.
+The shell scripts that send requests can be started again: each one skips the answers and grades already saved, so a second start continues where the first stopped. Run them with `zsh runs/<script>`, on a computer that does not go to sleep during the hours a run takes (on a Mac, `caffeinate -is zsh runs/<script>`).
 
 ## Redrawing the charts of the docs
 
@@ -98,4 +98,4 @@ The full run's runs 1 to 3 ran on `93bb3e1`, its grading was restarted on `01689
 | [`2026-12-08_correct_continue_replayed.sh`](2026-12-08_correct_continue_replayed.sh) | correct+continue on the 241 parts, with the full RAG run's answers without excerpts replayed as the proposals (`solve --proposals`), so only the corrector is asked | `results/correct-replayed/` |
 | [`2026-12-08_rag_correct_continue.sh`](2026-12-08_rag_correct_continue.sh) | The same with the excerpts, correct+continue+rag-courses, on the RAG run's answers with excerpts | `results/rag-correct/` |
 | [`2026-12-09_correct_compare.py`](2026-12-09_correct_compare.py) | Each corrected answer paired with the answer it corrects: the corrector's change on all exams, per exam, per kind of part and by figure, in each run, and how many answers it raised or lowered; `--runs` limits it to given runs | `correct_compare.csv`, `correct_by_run.csv` in the results folder |
-| [`2026-12-10_2x2.py`](2026-12-10_2x2.py) | The four arms on the same answers of runs 1 to 3: each arm's score, the effect of each part without and with the other, their interaction, and the two charts | `results/2x2/`, `docs/results/figures/2x2/` |
+| [`2026-12-10_2x2.py`](2026-12-10_2x2.py) | The four arms on the same answers of runs 1 to 3: each arm's score, the effect of each part without and with the other, their interaction, the two charts of [combined.md](../docs/results/combined.md) and the README's comparison of the configurations | `results/2x2/`, `docs/results/figures/2x2/` |
