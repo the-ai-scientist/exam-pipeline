@@ -184,20 +184,26 @@ def square(ax: plt.Axes, model: str, score: np.ndarray, effects: dict, headers: 
     for x, text in ((0.45, "no corrector"), (2.15, "with a corrector")):
         ax.text(x, -0.12, text, ha="center", va="bottom", fontsize=LABEL, color=SECONDARY)
     if headers:  # the rows' names, on the left panels only
-        for y, text in ((0.3, "no\nexcerpts"), (1.5, "five\nexcerpts")):
+        for y, text in ((0.3, "no\nRAG"), (1.5, "with\nRAG")):
             ax.text(-0.1, y, text, ha="right", va="center", fontsize=LABEL, color=SECONDARY, linespacing=1.3)
-    ax.text(0.0, -0.5, model, ha="left", va="bottom", fontsize=LABEL + 2, color=INK, fontweight="bold")
+    ax.text(0.0, -0.5, rag_figures.display(model), ha="left", va="bottom", fontsize=LABEL + 2, color=INK,
+            fontweight="bold")
     ax.set_xlim(-0.95 if headers else -0.35, 3.0)
     ax.set_ylim(1.95, -0.8)
     ax.axis("off")
 
 
-def footer(problems: int) -> str:
-    return (f"Runs 1-3 · intervals from resampling the {problems} exam problems · changes computed from unrounded "
-            "scores · graded by DeepSeek V4.1 Flash 1017 · the exam problems are unreviewed drafts\n"
-            "The corrector checked the saved first answers, so its changes compare the same first answers, while the "
-            "excerpts' changes compare answers written separately:\nthe corrector's intervals are narrower by design. "
-            "Over all 5 runs of the RAG run, the excerpts' changes without the corrector differ slightly.")
+def footer(problems: int, scores: bool) -> str:
+    """The caveats under a chart; scores: the 2x2 of scores, whose vertical arrows are the changes from RAG."""
+    first = (f"Runs 1-3 · intervals from resampling the {problems} exam problems · changes computed from unrounded "
+             "scores · graded by DeepSeek V4.1 Flash · the converted problems are not yet reviewed\n")
+    if not scores:
+        return (first + "Both columns compare each corrected answer with the saved initial response it corrects, which "
+                "controls for the variability of the first request.")
+    return (first + "Horizontal arrows (corrector): each corrected answer is compared with the saved initial response it "
+            "corrects, which controls for the variability of the first request.\nVertical arrows (RAG): responses "
+            "generated separately, so their intervals include that variability and are wider. Over all 5 runs of the "
+            "RAG run, the change from RAG without the corrector differs slightly.")
 
 
 def save(fig: plt.Figure, name: str) -> None:
@@ -211,11 +217,11 @@ def scores_chart(results: dict, problems: int) -> None:
     for i, (ax, model) in enumerate(zip(axes.flat, MODELS)):
         score, effects = results[(model, "all exams")]
         square(ax, model, score, effects, headers=i % 2 == 0)
-    frame(fig, "Scores with a corrector and with five course excerpts, alone and together",
-          "Each model's score in % of the maximum points on the same 241 parts. Corrector: the same model checks its "
-          "first answer and hands in a corrected one.\nOn each arrow, the change in percentage points and its 95% "
+    frame(fig, "Scores with a corrector and with RAG, alone and together",
+          "Each model's score in % of the maximum points on the same 241 questions. Corrector: the same model checks "
+          "its initial response and writes a corrected final answer.\nOn each arrow, the change in percentage points and its 95% "
           "interval. Blue: higher; red: lower; bold and coloured only where the interval excludes zero.",
-          footer(problems), top=1.25, bottom=0.95, left=0.02, right=0.99)
+          footer(problems, scores=True), top=1.25, bottom=1.1, left=0.02, right=0.99)
     fig.subplots_adjust(hspace=0.12, wspace=0.05)
     save(fig, "2x2_scores")
 
@@ -232,7 +238,7 @@ def corrector_chart(results: dict, counts: dict, problems: int) -> None:
             headers.append((header, y))
             y += 0.55
         rows_y.append(y)
-        labels.append(f"{label}\n{counts[group][0]} parts in {counts[group][1]} problems")
+        labels.append(f"{label}\n{counts[group][0]} questions in {counts[group][1]} problems")
         for m, model in enumerate(MODELS):
             effects = results[(model, group)][1]
             cells += [(y, m * step, effects["corrector without excerpts"]),
@@ -241,8 +247,8 @@ def corrector_chart(results: dict, counts: dict, problems: int) -> None:
     fig, ax = plt.subplots(figsize=(15, 0.62 * y + 3.6))
     rag_figures.heat_cells(ax, cmap, 30.0, cells)
     for m, model in enumerate(MODELS):
-        ax.text(m * step + 0.5, -1.25, model, ha="center", va="bottom", fontsize=LABEL, color=INK, fontweight="bold")
-        for j, text in enumerate(("no excerpts", "five excerpts")):
+        ax.text(m * step + 0.5, -1.25, rag_figures.display(model), ha="center", va="bottom", fontsize=LABEL, color=INK, fontweight="bold")
+        for j, text in enumerate(("no RAG", "with RAG")):
             ax.text(m * step + j, -0.62, text, ha="center", va="bottom", fontsize=SMALL, color=SECONDARY)
     ax.set_xlim(-0.55, (len(MODELS) - 1) * step + 1.55)
     ax.set_ylim(y - 0.5, -1.4)
@@ -255,11 +261,11 @@ def corrector_chart(results: dict, counts: dict, problems: int) -> None:
         ax.annotate(header, xy=(0, hy), xycoords=("axes fraction", "data"), xytext=(-8, 0),
                     textcoords="offset points", ha="right", va="center", fontsize=LABEL, color=INK,
                     fontweight="bold")
-    frame(fig, "Change in score with a corrector, without and with five course excerpts, by kind of part and by figure",
-          "Score with the corrector minus score without, in percentage points, on the same first answers, and below it "
+    frame(fig, "Change in score with a corrector, without and with RAG, by question type and by figure",
+          "Score with the corrector minus score without, in percentage points, on the same initial responses, and below it "
           "the 95% interval. Blue: higher with the corrector; red: lower.\nFramed and bold: the interval excludes "
-          "zero, so the change is unlikely to come from the choice of problems. Rows with few problems have wide "
-          "intervals.", footer(problems), top=1.55, bottom=0.95, left=0.22, right=0.99)
+          "zero (each cell on its own, without correction for the number of cells). Rows with few problems have wide "
+          "intervals.", footer(problems, scores=False), top=1.55, bottom=0.95, left=0.22, right=0.99)
     save(fig, "2x2_corrector_by_group")
 
 

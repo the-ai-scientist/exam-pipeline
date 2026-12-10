@@ -63,7 +63,7 @@ With a single request per question, DeepSeek V4.1 Flash scored highest in baseli
 
 ### Automated grader reliability
 
-We compared six candidate graders with reference grades on 75 answers. On 50 randomly sampled answers, DeepSeek V4.1 Flash with figures awarded on average about 3% of a question's points less than the reference. On the 25 answers with the most disagreement between graders, every grader deviated substantially from the reference. Across the evaluated graders that graded every answer, a model's score varied by up to 11 pp: large differences between models held under all of them, while the ranking of models with similar scores depended on the grader. Details: [grader validation](docs/results/graders.md).
+We compared six candidate graders with reference grades on 75 answers. On 50 randomly sampled answers, DeepSeek V4.1 Flash with figures awarded on average about 3% of a question's points less than the reference. On the 25 answers with the most disagreement between graders, every grader deviated substantially from the reference. Across the evaluated graders that graded nearly every answer, a model's score varied by up to 11 pp: large differences between models held under all of them, while the ranking of models with similar scores depended on the grader. Details: [grader validation](docs/results/graders.md).
 
 ### Impact of timeout continuation
 
@@ -170,8 +170,6 @@ Without private data or infrastructure, a reader can run the tests and the full 
 
 The main limitations of the results ([details](docs/benchmark.md#limits)):
 
-- **Unreviewed problems.** The converted problems have not been checked against the original exams yet, so all scores are preliminary.
 - **One grader.** A single model grades every answer, including its own, and was validated on 75 answers.
-- **Statistical uncertainty.** Most structural exams have only three to five problems. The confidence intervals cover the sampling of problems, not the variation between runs or graders.
 - **Server load.** Inference speed varies between nights and affects the models that reach the time limit. Compared configurations therefore ran at the same time or on the same saved answers.
 - **No held-out exams.** The harnesses were developed and evaluated on the same ten exams, so their gains may be smaller on new exams.

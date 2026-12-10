@@ -1,12 +1,12 @@
 # The benchmark
 
-This page describes what the benchmark measures and the choices behind it: the exams, the models, the limits of an answer, the grader and the rules on data. The results are in [results/](results/), and [how-it-works.md](how-it-works.md) shows the files of each step on an example.
+This page describes what the benchmark measures and the choices behind it: the exams, the benchmark versions, the models, the inference constraints, the grader, the statistics and the rules on data. [how-it-works.md](how-it-works.md) shows the files of each step on an example, and the [results pages](results/) report the experiments.
 
 ## The exams
 
-The benchmark uses past written exams of D-BAUG, ETH Zurich's department of civil, environmental and geomatic engineering. Each exam was converted, with its official solution, into the JSON format of the question database ([`problemdb/`](../problemdb/README.md)), which gives every part a rubric of criteria. Since baseline v3, the benchmark has ten exams:
+The benchmark uses past written exams of D-BAUG, ETH Zurich's Department of Civil, Environmental and Geomatic Engineering. Each exam was converted, together with its official solution, into the JSON format of the question database ([`problemdb/`](../problemdb/README.md)). An exam consists of problems, and a problem of one or more questions (called parts in the database). Every question has a rubric of criteria with the points each criterion can earn. Since baseline v3, the benchmark has ten exams:
 
-| Exam | Language | Problems | Parts | Points | Calculations | Explanations | Choices | Drawings | Figure in the question |
+| Exam | Language | Problems | Questions | Points | Calculations | Explanations | Choices | Drawings | Figure in the question |
 |---|---|---|---|---|---|---|---|---|---|
 | Baustatik I, HS 2022 | de | 3 | 12 | 60 | 11 | 1 | 0 | 0 | 12 |
 | Baustatik II, FS 2026 | de | 3 | 23 | 130 | 19 | 0 | 0 | 4 | 23 |
@@ -20,58 +20,71 @@ The benchmark uses past written exams of D-BAUG, ETH Zurich's department of civi
 | Wasserbau, HS 2024 | de | 17 | 25 | 84 | 11 | 10 | 1 | 3 | 19 |
 | **All ten exams** | | **86** | **241** | **832.5** | **123** | **77** | **22** | **19** | **146** |
 
-<sub><i>HS and FS are the autumn and spring semesters. A part that asks for several things counts as a calculation if one of them is a calculation, and otherwise as a drawing if one of them is a drawing. Choices are true/false and multiple-choice parts.</i></sub>
+<sub><i>HS and FS are the autumn and spring semesters. A question that asks for several things counts as a calculation if one of them is a calculation, and otherwise as a drawing if one of them is a drawing. Choices are multiple-choice and true/false questions.</i></sub>
 
-The structural and geotechnical exams (Baustatik, Grundbau, Hydraulik, Stahlbeton) are almost only calculations on a figure, with few problems of many parts each. Geologie, Hydrology and Verkehrsplanung have many short explanations and choices. Baselines v1 and v2 also included a physics exam (16 problems, 37 parts), which we left out from v3 on because it is not specific to civil engineering.
+The structural and geotechnical exams (Baustatik, Grundbau, Hydraulik, Stahlbeton) consist almost entirely of calculations on a figure, with few problems of many questions each. Geologie, Hydrology and Verkehrsplanung have many short explanation and choice questions.
 
-The models answer each part on its own, with the exam's instructions and the problem's introduction but without their own answers to the earlier parts. A drawing is described in words, and the grader compares the description with the solution's figure.
+The models answer each question separately, with the exam's instructions and the problem's introduction but without their own answers to the earlier questions of the problem. A drawing is described in words, and the grader compares the description with the solution's figure.
 
-**The problems are unreviewed drafts.** Nobody has checked the conversions against the original exams yet, so every score is preliminary. Two parts need a value from an earlier part that their text does not give, and three parts were failed in v2 by every strong model that answered them ([results/failure-modes.md](results/failure-modes.md)), which may point to an error in the conversion.
+**The problems are not yet reviewed.** The conversions have not been checked against the original exams yet, so every score is preliminary. Two questions need a value from an earlier question that their text does not give, and three questions were failed in baseline v2 by every strong model that answered them ([results/failure-modes.md](results/failure-modes.md)), which may point to an error in the conversion.
+
+## Benchmark versions
+
+The benchmark changed twice during the project. Results from different versions are compared only through differences measured within one version.
+
+| Version | Date (2026) | Exams and questions | Models | Settings |
+|---|---|---|---|---|
+| Baseline v1 ([archived](archive/baseline-v1.md)) | 23–24 Oct | 11 exams (the ten and a physics exam), 278 questions | 8 | single request, 16,000 tokens, graded by Nemotron 3 Super |
+| Baseline v2 | 1 Nov | the same 278 questions | 8 | single request, 48,000 tokens and 590 seconds, graded by DeepSeek V4.1 Flash |
+| Baseline v3 | 23 Nov | 10 exams, 241 questions | 4 | single request with the concise note ([harnesses.md](harnesses.md#the-concise-note)) |
+| Harness experiments | 14 Nov – 9 Dec | 241 questions (the continuation also on the 278) | 4 (the continuation: 6) | the continuation, the corrector and RAG, compared with a single request |
+
+<sub><i>The physics exam (16 problems, 37 questions) was left out from baseline v3 on because it is not specific to civil engineering. [results/baseline.md](results/baseline.md) reports the baselines and [archive/history.md](archive/history.md) how the project developed.</i></sub>
 
 ## The models
 
-All models run on the Swiss AI server, either at CSCS or at EPFL's RCP, which run open-weight models. Baseline v2 tested eight of them. For the harness work we kept four models that read images:
+All models are open-weight models served by the Swiss AI inference service, either at CSCS or at EPFL's RCP. Baseline v2 tested eight of them, and the harness experiments used four, all vision-capable:
 
-| Model | Server | In baseline v2 | In the harness work |
+| Model | Server identifier | In baseline v2 | In the harness experiments |
 |---|---|---|---|
-| DeepSeek V4.1 Flash | RCP | yes | yes, as DeepSeek V4.1 Flash 1017 |
-| Qwen 3.6 35B | RCP | yes | yes |
-| Gemma 4 31B | CSCS | yes | yes |
-| Apertus v1.5 70B | CSCS | yes | yes |
-| GLM-5.3 Flash | RCP | yes | |
-| gpt-oss-120b (reads no images, so only the parts without figures) | RCP | yes | |
-| Kimi K2.7 | CSCS | yes | |
-| Apertus v1.5 8B | CSCS | yes | |
+| DeepSeek V4.1 Flash | `RCP-AIaaS/deepseek-ai/DeepSeek-V4.1-Flash`, from 11 November `…-Flash-1017` | yes | yes |
+| Qwen 3.6 35B | `RCP-AIaaS/Qwen/Qwen3.6-35B-A3B` | yes | yes |
+| Gemma 4 31B | `CSCS-Inference/google/gemma-4-31B-it` | yes | yes |
+| Apertus v1.5 70B | `CSCS-Inference/swiss-ai/Apertus-v1.5-70B` | yes | yes |
+| GLM-5.3 Flash | `RCP-AIaaS/zai-org/GLM-5.3-Flash` | yes | only in the continuation experiment |
+| Kimi K2.7 | `CSCS-Inference/moonshotai/Kimi-K2.7-Code` | yes | only in the continuation experiment |
+| gpt-oss-120b (no vision, so only the questions without figures) | `RCP-AIaaS/openai/gpt-oss-120b` | yes | |
+| Apertus v1.5 8B | `CSCS-Inference/swiss-ai/Apertus-v1.5-8B` | yes | |
 
-<sub><i>From 11 November the server listed DeepSeek V4.1 Flash under the name DeepSeek-V4.1-Flash-1017, which may be a newer version. Kimi K2.7 is the model `Kimi-K2.7-Code`.</i></sub>
+<sub><i>From 11 November the service listed DeepSeek V4.1 Flash as DeepSeek-V4.1-Flash-1017, which may be a newer version. A regrade of 60 answers found no systematic difference between the two names as graders ([results/graders.md](results/graders.md#the-graders-new-name)). The docs call both DeepSeek V4.1 Flash; every experiment from 11 November on used the 1017 version.</i></sub>
 
-DeepSeek and Qwen reason before they answer, and their reasoning is returned apart from the answer. Gemma and Apertus write their working directly into the answer. This difference decides what a cut-off answer still contains, and so which harness helps which model ([results/continuation.md](results/continuation.md)).
+DeepSeek and Qwen reason before they answer, and the server returns their reasoning separately from the answer. Gemma and Apertus write their reasoning directly into the answer. This difference determines what a timed-out answer still contains, and so which harness component helps which model ([results/continuation.md](results/continuation.md)).
 
-## Limits of an answer
+## Inference constraints
 
-Each answer may use 48,000 tokens, reasoning included, and 590 seconds, or 290 seconds for Gemma and Apertus. These limits come from the servers. CSCS ends every request after ten minutes, five for Gemma and Apertus 70B, and keeps nothing of it, so the pipeline cuts an answer off just before and keeps what was written. On RCP the 590 seconds are our own limit, kept the same for comparison. A first night run in October gave 16,000 tokens per answer, and DeepSeek, Qwen and GLM used all of them reasoning on about a third of their answers without writing anything, so baseline v2 raised the budget to 48,000 ([archive/history.md](archive/history.md)).
+Each request may use 48,000 tokens, reasoning included, and 590 seconds, or 290 seconds for Gemma and Apertus. The time limits come from the servers: CSCS ends every request after ten minutes, five for Gemma and Apertus 70B, and returns nothing of it, so the pipeline stops the request just before and keeps what was written. On RCP, 590 seconds is our own limit, set to match. In baseline v1, with 16,000 tokens per answer, DeepSeek, Qwen and GLM used all their tokens for reasoning on about a third of their answers without writing an answer, so baseline v2 raised the budget to 48,000 ([archive/history.md](archive/history.md)).
 
-With a time limit, a score also depends on how fast the server answers, which changes with its load. In baseline v2, DeepSeek wrote about 50% faster in its second run than in its first, and far fewer of its answers reached the time limit (9 against 31). The later comparisons therefore ran both harnesses at the same time or had the corrector work on the same saved first answers, and the continuation lets an answer cut off at the time limit finish in a second request ([results/continuation.md](results/continuation.md)).
+The time limit is fixed, but whether a model reaches it depends both on how long the model reasons and on the server's throughput, which changes with its load. In baseline v2, DeepSeek generated about 50% more tokens per second in its second run than in its first, and far fewer of its answers reached the time limit (9 against 31). The later comparisons therefore ran both configurations at the same time, or had the corrector work on the same saved initial responses. The timeout continuation reduces the impact of this server-side constraint by letting a timed-out request finish in a second request ([results/continuation.md](results/continuation.md)).
 
-The server accepts 15 requests per minute per key, over all models together. One run of two harnesses on the four models, 1,928 answers, took about five and a half hours of answers and three of grading.
+The service accepts 15 requests per minute per API key, over all models together. One run of two configurations on the four models, 1,928 answers, took about five and a half hours of inference and three hours of grading.
 
 ## The grader
 
-DeepSeek V4.1 Flash grades every answer, shown the figures of the question and of the solution. We chose it after six models graded the same answers and were checked against reference grades on 75 answers ([results/graders.md](results/graders.md)). On answers drawn at random, it gives about 3% of a part's points fewer than the reference, so the scores are slightly conservative. When the server renamed it DeepSeek-V4.1-Flash-1017, a regrade of 60 answers of v2 found no difference in one direction ([results/graders.md](results/graders.md#the-graders-new-name)). DeepSeek also grades its own answers, but it does not favour them measurably.
+DeepSeek V4.1 Flash grades every answer, given the figures of the question and of the solution. We chose it after six candidate models graded the same answers of baseline v2 and were compared with reference grades on 75 answers ([results/graders.md](results/graders.md)). On 50 randomly sampled answers of baseline v2 it awarded on average about 3% of a question's points less than the reference (95% CI −5.4 to −0.7). This indicates a slight negative bias on the answers that the sample represents, but it does not establish that every later score, which grades other answers, is conservative to the same degree. DeepSeek also grades its own answers, and we found no measurable preference for them.
 
-## Scores and intervals
+## Scores and statistics
 
-A score is the points earned as a share of the maximum, in %, over all parts and runs. An empty answer counts 0, and an answer that the grader failed to grade is left out. A difference between two harnesses is given in percentage points ("points" in the results pages), with a 95% interval from a paired bootstrap over the 86 problems ([how-it-works.md](how-it-works.md#6-report-from-grades-to-scores)). An interval that excludes zero means that the difference is unlikely to come from the choice of problems alone. It does not cover the variation between runs, so the results pages also give each run's difference.
+A score is the points earned as a percentage of the maximum points, over all questions and runs. An empty answer scores 0, and an answer that the grader failed to grade is left out. A difference between two configurations is given in percentage points (pp), with a 95% confidence interval from a paired bootstrap over the 86 problems. We call a difference statistically significant when its interval excludes zero, without correcting for multiple comparisons. The interval covers the choice of problems, not the variation between independent runs or graders, so the results pages also report each run separately. [how-it-works.md](how-it-works.md#6-report-from-grades-to-scores) explains the computation.
 
 ## Data protection
 
-The project's rules keep solutions and rubrics away from closed-model APIs, and keep exams, solutions and answers out of public repositories, chats and cloud tools. The exams live in a private Hugging Face dataset and are pulled into `problemdb/data/`, which Git ignores, as it ignores `results/`, where the pipeline writes answers, grades and reports. `grade`, the only step that sends solutions, refuses any model not run by CSCS (`CSCS-Inference/`) or RCP (`RCP-AIaaS/`), except a model on the same computer. The commands print counts, IDs and points but never exam text, and the docs show scores and charts only. Every example of exam content in the docs comes from the invented exam in [`examples/`](../examples/README.md).
+The project's rules keep solutions and rubrics away from closed-model APIs, and keep exams, solutions and answers out of public repositories, chats and cloud tools. The exams are stored in a private Hugging Face dataset and pulled into `problemdb/data/`, which Git ignores, as it ignores `results/`, where the pipeline writes answers, grades and reports. `grade`, the only step that sends solutions, refuses any model not hosted by CSCS (`CSCS-Inference/`) or RCP (`RCP-AIaaS/`), except a model on the same computer. The commands print counts, IDs and points but never exam text, and the docs show scores and charts only. Every example of exam content in the docs comes from the synthetic example exam in [`examples/`](../examples/README.md).
 
 ## Limits
 
-- **Drafts.** The problems are not reviewed, as above.
-- **Few problems.** Most structural exams have three to five problems, so the results of one exam rest on few independent problems and have wide intervals.
-- **One grader.** DeepSeek grades every answer, its own included, and the reference grades it was checked against were checked by one person.
-- **The servers.** Their speed changes from night to night and moves the scores of the models that reach the time limit, which is why, after the corrector's first run on 24 November, a harness is compared with a baseline run at the same time, or on the same saved first answers.
-- **Each part on its own.** A model does not see its answers to the earlier parts of a problem, and it cannot draw.
-- **No held-out exams.** The harnesses were tried out on the same ten exams they were then measured on, the RAG settings in a pilot on the two Baustatik exams, so their gains could be smaller on new exams.
+- **Unreviewed problems.** The converted problems have not been checked against the original exams, as described above.
+- **Few problems.** Most structural exams have only three to five problems, so the results of a single exam rest on few independent problems and have wide confidence intervals.
+- **One grader.** DeepSeek grades every answer, its own included, and the reference grades it was compared with were checked by one person.
+- **Server load.** The servers' throughput changes from night to night and moves the scores of the models that reach the time limit. After the corrector's first run on 24 November, every configuration was therefore compared with a reference run at the same time, or on the same saved initial responses.
+- **Each question separately.** A model does not see its answers to the earlier questions of a problem, and it cannot draw.
+- **No held-out exams.** The harness components were developed on the same ten exams they were then evaluated on, the RAG settings in a pilot on the two Baustatik exams, so their gains could be smaller on new exams.

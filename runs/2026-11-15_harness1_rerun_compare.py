@@ -300,14 +300,14 @@ def charts(summary_rows: list[dict], finish_rows: list[dict], folder: Path) -> N
     folder.mkdir(parents=True, exist_ok=True)
     summary = {r["model"]: r for r in summary_rows}
     names = [f"{m}  ({summary[m]['runs']} run{'s' * (summary[m]['runs'] > 1)})" for m in ORDER]
-    footer = ("Night of 14 Nov · 278 parts in each run · problems are unreviewed drafts · first request under v2's "
-              "conditions: 48,000 tokens, 590 s\n(290 s for Gemma and Apertus), then one continuation within the same "
-              "time limit that is asked for the final answer")
+    footer = ("Night of 14 Nov · 278 questions in each run · problems not yet reviewed · first request under v2's "
+              "conditions: 48,000 tokens, 590 s\n(290 s for Gemma and Apertus), then, if the request timed out, one "
+              "continuation that asks for the final answer, with the same time limit")
 
     # before and after: the answers that finished, and the score
     panels = [("Answers the model finished, % of its answers", "{:.0f}%",
                lambda r: (100 * r["finished_before"] / r["answers"], 100 * r["finished_after"] / r["answers"])),
-              ("Score on all parts, % of the maximum points", "{:.1f}%",
+              ("Score on all questions, % of the maximum points", "{:.1f}%",
                lambda r: (r["score_before"], r["score_after"]))]
     fig, axes = plt.subplots(1, 2, figsize=(12, 0.6 * len(ORDER) + 3.6), sharey=True)
     for ax, (title, number, values) in zip(axes, panels, strict=True):
@@ -334,12 +334,12 @@ def charts(summary_rows: list[dict], finish_rows: list[dict], folder: Path) -> N
     handles = [plt.Line2D([], [], marker="o", linestyle="", markersize=12, markerfacecolor="none",
                           markeredgecolor=MUTED, markeredgewidth=2),
                plt.Line2D([], [], marker="o", linestyle="", markersize=9, color=BLUE)]
-    fig.legend(handles, ["before: the first request alone, as in v2", "after: the same answer with the continuation"],
+    fig.legend(handles, ["without: the first request alone, under v2's conditions", "with: the same answer with the continuation"],
                ncol=2, frameon=False, fontsize=LABEL, loc="upper left",
                bbox_to_anchor=(0.005, 1 - 1.05 / fig.get_figheight()))
-    frame(fig, "Answers finished and score, before and after the continuation",
-          "Both sides are measured on the same answers of one night.",
-          footer + ";\ngraded by DeepSeek-V4.1-Flash-1017 shown the figures. An answer finished when the model ended "
+    frame(fig, "Answers finished and score, without and with the continuation",
+          "Both configurations are scored on the same initial model responses of one night.",
+          footer + ";\ngraded by DeepSeek V4.1 Flash given the figures. An answer finished when the model ended "
           "it by itself, before the time limit.", top=2.15, bottom=1.25, left=0.225)
     fig.subplots_adjust(wspace=0.06)
     fig.savefig(folder / "rerun_before_after.png", dpi=200, bbox_inches="tight")
@@ -349,7 +349,7 @@ def charts(summary_rows: list[dict], finish_rows: list[dict], folder: Path) -> N
     finish = {r["model"]: r for r in finish_rows if r["run"] == "all" or summary[r["model"]]["runs"] == 1}
     colors = dict(zip(GROUPS, [RAMP[1], BLUE, RAMP[10], MISSING, EMPTY], strict=True))
     labels = {GROUPS[0]: "finished in the first request", GROUPS[1]: "finished after the continuation",
-              GROUPS[2]: "cut off again while writing the continuation (graded on what it wrote)",
+              GROUPS[2]: "timed out again while writing the continuation (graded on what it wrote)",
               GROUPS[3]: "stopped at the token limit", GROUPS[4]: "still empty after the continuation"}
     shown = [g for g in GROUPS if any(finish[m][g] for m in ORDER)]
     fig, ax = plt.subplots(figsize=(12, 0.6 * len(ORDER) + 3.3))
@@ -377,7 +377,7 @@ def charts(summary_rows: list[dict], finish_rows: list[dict], folder: Path) -> N
                frameon=False, fontsize=LABEL, loc="upper left", bbox_to_anchor=(0.005, 1 - 1.0 / fig.get_figheight()),
                handlelength=1.6, columnspacing=1.5)
     frame(fig, "How each model's answers ended with the continuation",
-          "Every model answered every part; an answer cut off at the time limit got one continuation.",
+          "Every model answered every question; an answer that timed out got one continuation.",
           footer + ".", top=2.0, bottom=1.25)
     fig.savefig(folder / "rerun_finish.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
