@@ -207,7 +207,7 @@ def runs_chart(rows: list[dict], diffs: dict, count: int, top: float) -> None:
                          ("correct + concise, proposer and corrector: run 1 and run 2")], ncol=2, frameon=False, fontsize=LABEL, loc="upper left",
                bbox_to_anchor=(0.005, 1 - 1.35 / fig.get_figheight()))
     frame(fig, "Score with the correct strategy and with one request, both concise",
-          f"The same {count} parts ({top:.0f} points) for every model and run. Each dot is one run; the line joins a "
+          f"The same {count} questions ({top:.0f} points) for every model and run. Each dot is one run; the line joins a "
           "model's two runs.\nThe interval of the difference shows which problems happen to be in the benchmark, not "
           "the variation between runs.", FOOTER, top=2.0, bottom=0.95, left=0.2, right=0.78)
     fig.savefig(OUT / "correct_vs_concise.png", dpi=200, bbox_inches="tight")
