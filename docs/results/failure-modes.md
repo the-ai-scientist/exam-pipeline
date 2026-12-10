@@ -1,6 +1,6 @@
 # Failure modes of baseline v2
 
-After the first check-in, one of our objectives was to understand where the models fail. This page looks at the answers of [baseline v2](baseline.md#baseline-v2) from two sides: which kinds of questions the models get wrong, and how they get them wrong, either by running out of time before writing anything or by writing an answer that is wrong. A small experiment also had two models answer the parts with figures without seeing them, to find out whether they actually use the figures.
+This page looks at where the models fail in the answers of [baseline v2](baseline.md#baseline-v2), from two sides: which kinds of questions the models get wrong, and how they get them wrong, either by running out of time before writing anything or by writing an answer that is wrong. A small experiment also had two models answer the parts with figures without seeing them, to find out whether they actually use the figures.
 
 **In short.** Two of the five strong models, Kimi K2.7 and GLM-5.3 Flash, lose more points by running out of time than by answering wrongly, and leave between a fifth and a third of their answers empty. Qwen 3.6 35B and the weaker models answer almost every part and lose their points on wrong answers. The parts that fail are mostly calculations, drawings and parts with figures, which are concentrated in the structural and geotechnical exams, while explanations and parts without figures are almost always answered, and mostly correctly. Without the figures the written answers score 15 to 20 points lower, so the models do read and use them.
 
@@ -38,7 +38,7 @@ These two views overlap, since the calculations, drawings and figures are mostly
 
 Only three parts were failed by every strong model that wrote an answer: Stahlbeton Beispiel-Prüfung 5 3.b, Wasserbau HS 2024 1.2 and Verkehrsplanung FS 2020 5.d. This could point to a problem in the data, and these questions should be checked more closely.
 
-## Do the models use the figures?
+## Answers without the figures
 
 In v2 the models that read images were shown the figures, so the scores alone cannot tell whether they actually used them. DeepSeek V4.1 Flash and Qwen 3.6 35B therefore answered the 164 parts with figures in the question again, twice, without the figures and without anything in their place. Everything else stayed as in v2, including the grader, which was still shown the figures.
 
@@ -55,7 +55,7 @@ Without the figures, the written answers of both models score 15 to 20 points lo
 
 ## Limits and possible improvements
 
-- **Run to run.** 72% of the strong models' failed answers are on parts they also failed in the other run. The failure rate of a single run is therefore reliable, but whether one particular part counts as failed can change from one run to the next.
+- **Run to run.** 72% of the strong models' failed answers are on parts they also failed in the other run. Whether one particular part counts as failed can therefore change from one run to the next.
 - **The grader.** On answers drawn at random, DeepSeek shown the figures gives about 3% of the part fewer points than the reference grades, and on the answers the graders disagreed on most it often did not credit a result carried forward or a correct method that differs from the official one ([graders.md](graders.md#check-against-reference-grades)). Some of the wrong answers above are therefore partly due to the grader.
 - **The time limit.** The empty answers measure the models together with the time limit and the server. The limit cannot be raised, since the servers end every request after a fixed time, so we worked around it in the harness with a second request that continues a cut-off answer ([continuation.md](continuation.md)).
 - **Two models in the experiment.** The figure experiment used two of the strong models, and the others may depend on the figures more or less.

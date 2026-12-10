@@ -1,6 +1,6 @@
 # How the pipeline works
 
-This page follows one exam question through the pipeline, from the question database to a score, and shows the files written at each step. The real exams cannot be shown, since their text stays private, so the example is the invented exam in [`examples/`](../examples/README.md), which has the same format. Its files below were written by the pipeline on 10 December 2026: Qwen 3.6 35B answered the question and DeepSeek V4.1 Flash 1017 graded the answer, the model and grader of our experiments. Long fields are shortened with `…`.
+This page follows one exam question through the pipeline, from the question database to a score, and shows the files written at each step. The real exams cannot be shown, since their text stays private, so the example is the invented exam in [`examples/`](../examples/README.md), which has the same format. Its files below were written by the pipeline on 10 December 2026: Qwen 3.6 35B, one of the four models of our experiments, answered the question, and DeepSeek V4.1 Flash 1017, our grader, graded the answer. Long fields are shortened with `…`.
 
 ## Terms
 
@@ -10,7 +10,8 @@ This page follows one exam question through the pipeline, from the question data
 | Model under test | The language model that answers the parts. |
 | Grader | The language model that scores an answer against the official solution, one rubric criterion at a time. |
 | Run | One answer of every model to every part. We repeat runs because the same model gives different answers each time. |
-| Harness | How a model answers a part: one request, or several (a corrector, a continuation), with or without excerpts of course material. [harnesses.md](harnesses.md) describes them. |
+| Harness, component | How a model answers a part: one request, or several, with or without excerpts of course material. The pieces a harness is made of, such as the continuation, the corrector and the excerpts, are its components. [harnesses.md](harnesses.md) describes them. |
+| Arm | One of the conditions that a comparison measures on the same parts, such as without and with the excerpts. |
 | Cut off, empty | An answer is cut off when it reached the token or time limit, and keeps what it wrote. It is empty when it was cut off before the model wrote anything. |
 | Score | The points earned as a share of the maximum points, in %. |
 
@@ -207,7 +208,7 @@ A model's score is the points it earned as a share of the maximum, over all part
 
 ## 7. Charts and comparisons
 
-[`analysis.py`](../analysis.py) draws the charts of one report, such as each model's score with its interval and where its points were lost. [`graders.py`](../graders.py) compares several graders on the same answers, and [`failures.py`](../failures.py) splits the lost points by kind of part and exam. Each experiment's comparison is a script in [`runs/`](../runs/README.md), which reads the reports and grade files of both arms and draws the figures in [`results/`](results/).
+[`analysis.py`](../analysis.py) draws the charts of one report, such as each model's score with its interval and where its points were lost. [`graders.py`](../graders.py) compares several graders on the same answers, and [`failures.py`](../failures.py) splits the lost points by kind of part and exam. Each experiment's comparison is a script in [`runs/`](../runs/README.md), which reads the reports and grade files of both arms and draws the figures of the [results pages](results/).
 
 ## Where the files are
 

@@ -2,7 +2,7 @@
 
 The [failure modes](failure-modes.md) of baseline v2 showed that the strongest models lost more points to empty answers than to wrong ones on calculations, drawings and parts with figures. Almost all of these answers were empty because the model was still reasoning when the time limit stopped its request. Kimi K2.7 left 179 of its 556 answers empty this way, GLM-5.3 Flash 122 and DeepSeek V4.1 Flash 34. The time limit comes from the servers and depends on how busy they are, so it is not something the benchmark should measure.
 
-The continuation, the first part we added to the harness, removes most of this effect. When a request is cut off at the time limit, a second request hands the model its own reasoning so far and asks for the final answer at once ([harnesses.md](../harnesses.md#the-continuation) shows the request). This page compares, on the same answers, how many answers each model finishes and how many points it earns with and without it.
+The continuation, the first component we added to the harness, removes most of this effect. When a request is cut off at the time limit, a second request hands the model its own reasoning so far and asks for the final answer at once ([harnesses.md](../harnesses.md#the-continuation) shows the request). This page compares, on the same answers, how many answers each model finishes and how many points it earns with and without it.
 
 **In short.** With one continuation, the models that reason before they answer finish almost all their answers, and their scores rise: Kimi's by 31.6 points, GLM's by 21.1, DeepSeek's by 13.9 and Qwen's by 4.4, all with intervals that exclude zero. Gemma and Apertus finish more answers too, but their scores do not change, because their cut-off answers already contained text that was graded. The gains are on the parts with figures, where most of the cut-off answers are.
 
@@ -15,7 +15,7 @@ Both sides of the comparison come from the same answers ([script](../../runs/202
 - **Before** is the first request alone. When an answer was cut off, its first request was saved and graded on its own, as the model would have handed it in without the continuation.
 - **After** is the same answer once continued.
 
-An answer that finished in the first request is the same on both sides, so the difference depends neither on how busy the servers were that night nor on a second try. An answer counts as finished when the model ended it by itself. A cut-off answer is graded on the text it contains, and an empty one scores 0. The grader is DeepSeek V4.1 Flash 1017 shown the figures, the name under which the server has listed v2's grader since 11 November ([check of the new name](../archive/harness-1-first-run.md#the-graders-new-name)).
+An answer that finished in the first request is the same on both sides, so the difference depends neither on how busy the servers were that night nor on a second try. An answer counts as finished when the model ended it by itself. A cut-off answer is graded on the text it contains, and an empty one scores 0. The grader is DeepSeek V4.1 Flash 1017 shown the figures, the name under which the server has listed v2's grader since 11 November ([check of the new name](graders.md#the-graders-new-name)).
 
 The 2,502 answers came in within seven hours. 81 requests ended without a reply, 80 of them on RCP, and were asked again by later passes of the script. 331 answers were cut off in the first request and continued.
 
@@ -75,7 +75,7 @@ Every model scores a little lower than on all 278 parts, before and after, while
 
 ## What came next
 
-Since 25 November the continuation is a part of the harnesses that any strategy can use (`--continuations 1`, named `continue`). From v3 on, the harness work kept four models and left Kimi and GLM out ([benchmark.md](../benchmark.md#the-models)). Baseline v3 tried the concise note instead of the continuation, and it did not prevent the empty answers ([baseline.md](baseline.md#baseline-v3-the-concise-note)), so every experiment after that uses the continuation in its baseline. In December, DeepSeek scored about 18 points more with the continuation than it had with the concise note in v3, though on other nights ([corrector.md](corrector.md#against-the-other-experiments)).
+Since 25 November the continuation is a component of the harnesses that any strategy can use (`--continuations 1`, named `continue`). From v3 on, the harness work kept four models and left Kimi and GLM out ([benchmark.md](../benchmark.md#the-models)). Baseline v3, which ran two days before that, tried the concise note instead of the continuation, and it did not prevent the empty answers ([baseline.md](baseline.md#baseline-v3-the-concise-note)), so every experiment after that uses the continuation in all its harnesses. In December, DeepSeek scored about 18 points more with the continuation than it had with the concise note in v3, though on other nights ([corrector.md](corrector.md#against-the-other-experiments)).
 
 ## The first measurement
 
@@ -89,4 +89,4 @@ uv run python runs/2026-11-15_harness1_rerun_compare.py --charts docs/results/fi
 uv run python runs/2026-11-15_harness1_rerun_compare.py --exclude-exam physik-bauing    # the same on the 241 parts of v3
 ```
 
-The first script ran on the branch `continuation`, before the continuation became a part of the harnesses, and works only there, since it reads that branch's answer files. On `main` the same options of `solve` save the answers under `<model>~bare+continue-images/`. Everything is written to `results/harness-1/`, which is not in the repository.
+The first script ran on the branch `continuation`, before the continuation became a component of the harnesses, and works only there, since it reads that branch's answer files. On `main` the same options of `solve` save the answers under `<model>~bare+continue-images/`. Everything is written to `results/harness-1/`, which is not in the repository.

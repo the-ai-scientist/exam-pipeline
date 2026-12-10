@@ -2,11 +2,11 @@
 
 This page reports whether passages of a course's study material raise the models' scores. Each model answered every part of the ten exams in two conditions that differ in one thing only: in one, the question comes alone, and in the other, five short excerpts of the course's material come with it, found by searching that material for the question. This is retrieval-augmented generation (RAG), and [harnesses.md](../harnesses.md#course-excerpts-rag) describes the corpus and the search. Students prepare for these exams with the same kind of material, so the excerpts give the models part of what a student would have studied.
 
-**In short.** Over all ten exams the excerpts raise every model's score a little, by 1.4 to 3.2 points. For Qwen and Apertus the interval excludes zero, for DeepSeek it only just includes it, and for Gemma the gain cannot be told from chance. The gain is large and clear on the parts whose question is text only, 4.5 to 21.7 points, while on the parts whose question shows a figure, which include almost all calculations, no model gains measurably and Gemma loses. A blind comparison of answer pairs found no case where the gain came from wording alone. The excerpts make each request 1,600 to 2,100 tokens longer, make Apertus run out of time more often and make Gemma's answers garbled more often.
+**In short.** Over all ten exams the excerpts raise every model's score a little, by 1.4 to 3.2 points. For Qwen and Apertus the interval excludes zero, for DeepSeek it only just includes it, and for Gemma the gain cannot be told from chance. The gain is large and clear on the parts whose question is text only, 4.5 to 21.7 points, while on the parts whose question shows a figure, which include almost all calculations, no model gains measurably and Gemma loses. In a blind comparison of 30 answer pairs, 19 of the 24 higher grades with the excerpts went with better content, while in 5 the grader may have rewarded wording; these verdicts are not checked by hand yet. The excerpts make each request 1,600 to 2,100 tokens longer, make Apertus run out of time more often and make Gemma's answers garbled more often.
 
 ## Setup
 
-The four models answered the 241 parts of the ten exams five times with the continuation (`bare+continue`), once without and once with the excerpts (`bare+continue+rag-courses`), with both conditions running at the same time on the same servers, from 27 to 29 November. The excerpts come from 230 documents of the ten courses, retrieved once before the run, so every run gave a part the same five excerpts. A score is the share of the maximum points over all parts and runs, and each change has a 95% interval from a paired bootstrap over the 86 problems ([benchmark.md](../benchmark.md#scores-and-intervals)).
+The four models answered the 241 parts of the ten exams in five runs of each condition, all with the continuation: without the excerpts (`bare+continue`) and with them (`bare+continue+rag-courses`), with both conditions running at the same time on the same servers, from 27 to 29 November. The excerpts come from 230 documents of the ten courses, retrieved once before the run, so every run gave a part the same five excerpts. A score is the share of the maximum points over all parts and runs, and each change has a 95% interval from a paired bootstrap over the 86 problems ([benchmark.md](../benchmark.md#scores-and-intervals)).
 
 ## Over all exams
 
@@ -41,7 +41,7 @@ Eight documents of the corpus contain part of the solution of three explanation 
 
 Without these three parts, the gain on the explanations is +3.5 points for DeepSeek (+0.4 to +6.5), +3.5 for Qwen (−0.8 to +8.1), +19.5 for Gemma (+10.8 to +29.1) and +15.0 for Apertus (+7.8 to +22.3). The gain holds for every model but Qwen, whose interval now includes zero, and for DeepSeek and Qwen about a third of their gain on the explanations came from these three parts.
 
-## Are the gains better answers?
+## Better answers or better wording
 
 On the explanations, the grader compares the answer with a solution that often uses the course's own terms, so an answer could score higher only because it borrows the wording of the excerpts. To check this, 30 pairs of answers were compared blind: in each pair one model answered the same explanation or choice part in the same run without and with the excerpts, shown in a random order, without the grader's points and with mentions of the excerpts masked. In 24 pairs the grader had given the answer with the excerpts at least a quarter of the part's points more, and in 6 no more.
 
@@ -52,7 +52,7 @@ On the explanations, the grader compares the answer with a solution that often u
 
 <sub><i>Better on substance: more correct or complete in a way any expert would accept. The course's own list or definition: where the other answer gives a defensible one that is not what the course teaches.</i></sub>
 
-In no pair was the difference only one of wording. In 13 of the 24 pairs that the grader scored higher, the answer with the excerpts named a correct item where the other named a wrong one or covered a point the other missed. In 6 it gave the course's own list or definition, and in 5 the comparison saw no difference, so there the grader may have rewarded wording. The verdicts are drafts until they are checked by hand on a review sheet that shows each pair with its question, solution and rubric, and 10 of the 30 answers with excerpts gave themselves away by naming the material.
+In 13 of the 24 pairs that the grader scored higher, the answer with the excerpts named a correct item where the other named a wrong one or covered a point the other missed. In 6 it gave the course's own list or definition, and in 5 the comparison saw no difference, so there the grader may have rewarded wording. The verdicts are drafts until they are checked by hand on a review sheet that shows each pair with its question, solution and rubric, and 10 of the 30 answers with excerpts gave themselves away by naming the material.
 
 ## By exam
 
@@ -77,7 +77,7 @@ The excerpts add 1,600 to 2,100 tokens to each answer's prompt, but the time per
 
 ## Gemma's garbled answers
 
-Some of Gemma's answers end in garbled text: a phrase repeated until the limit, letters of other scripts, or broken words. It appears in every experiment and most likely comes from its server, since no sampling setting made it rarer, but the excerpts make it more frequent: 210 of its 1,205 answers are garbled with them against 116 without, a rise of 7.8 points (+4.3 to +11.6). Both conditions ran at the same time on the same server, so the excerpts are the likely cause, through their length or their content. On the calculations, Gemma's answers that stay coherent also score lower with the excerpts (26.5% against 29.5%), so its loss there is not only the garbling.
+Some of Gemma's answers end in garbled text: a phrase repeated until the limit, letters of other scripts, or broken words. It appears in every experiment and most likely comes from its server, since no sampling setting made it rarer in a pilot ([runs/README.md](../../runs/README.md)), but the excerpts make it more frequent: 210 of its 1,205 answers are garbled with them against 116 without, a rise of 7.8 points (+4.3 to +11.6). Both conditions ran at the same time on the same server, so the excerpts are the likely cause, through their length or their content. On the calculations, Gemma's answers that stay coherent also score lower with the excerpts (26.5% against 29.5%), so its loss there is not only the garbling.
 
 ## Where the excerpts came from
 

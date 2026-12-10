@@ -2,7 +2,7 @@
 
 The [corrector](corrector.md) and the [course excerpts](rag.md) each raised the scores by a few points when measured on their own. This page asks whether they add up. Each model answered the 241 parts in four ways that cross the two: with neither, with the excerpts only, with the corrector only, and with both, always with the continuation. The comparison ran on the answers of the full RAG run, so the corrector checks exactly the first answers that were graded without it.
 
-**In short.** With both parts, every model scores higher than with neither, by 3.3 to 5.1 points, and every one of these intervals excludes zero. The corrector raises every model's score without the excerpts, by 1.3 to 6.6 points, and still by 0.5 to 2.7 with them. For three of the four models the two parts overlap: the corrector adds less on answers that already had the excerpts. For Gemma the corrector alone does better than both together.
+**In short.** With both components, every model scores higher than with neither, by 3.3 to 5.1 points, and every one of these intervals excludes zero. The corrector raises every model's score without the excerpts, by 1.3 to 6.6 points, and still by 0.5 to 2.7 with them. For three of the four models the two components overlap: the corrector adds less on answers that already had the excerpts. Gemma scores 2.7 points more with the corrector alone than with both, a difference whose interval includes zero.
 
 ## Setup
 
@@ -36,9 +36,9 @@ The two arms without a corrector are the full RAG run ([rag.md](rag.md)). For th
 
 <sub><i>Score in % of the maximum points, runs 1 to 3.</i></sub>
 
-The horizontal arrows are the corrector, and all but one are blue: on the same first answers, the corrector raises every model's score, both without and with the excerpts. The vertical arrows are the excerpts, and most of them are grey, because answers written separately vary more and give wider intervals. The highest score of DeepSeek, Qwen and Apertus is in the bottom right corner, with both parts. Gemma's is in the top right corner, with the corrector alone.
+The horizontal arrows are the corrector, and all but one are blue: on the same first answers, the corrector raises every model's score without the excerpts, and with them for every model but Apertus, whose +0.5 could be chance. The vertical arrows are the excerpts, and most of them are grey, because answers written separately vary more and give wider intervals. The highest score of DeepSeek, Qwen and Apertus is in the bottom right corner, with both components. Gemma's is in the top right corner, with the corrector alone.
 
-## Do the two parts add up?
+## How the two components combine
 
 | Model | Corrector without excerpts | Corrector with excerpts | Excerpts without corrector | Excerpts with corrector | Both | Interaction |
 |---|---|---|---|---|---|---|
@@ -47,9 +47,9 @@ The horizontal arrows are the corrector, and all but one are blue: on the same f
 | Gemma 4 31B | +6.6 (+3.4 to +10.2) | +2.7 (+0.7 to +4.8) | +1.1 (−2.6 to +5.7) | −2.8 (−5.7 to +0.6) | +3.8 (+0.3 to +8.5) | −3.9 (−8.1 to +0.1) |
 | Apertus v1.5 70B | +1.3 (+0.6 to +2.1) | +0.5 (−0.7 to +1.5) | +2.8 (+0.3 to +5.8) | +2.0 (−0.6 to +4.9) | +3.3 (+0.7 to +6.3) | −0.9 (−2.3 to +0.4) |
 
-<sub><i>Changes in percentage points with their 95% intervals. Both: the two parts together against neither. Interaction: the corrector's change with the excerpts minus its change without them, which is zero when the two parts add up exactly.</i></sub>
+<sub><i>Changes in percentage points with their 95% intervals. Both: the two components together against neither. Interaction: the corrector's change with the excerpts minus its change without them, which is zero when the two components add up exactly.</i></sub>
 
-If the two parts helped on different answers, their gains would add up and the interaction would be zero. For DeepSeek and Apertus the corrector gains about a point less with the excerpts, and for Qwen about a point more, all within what the choice of problems allows. For Gemma the corrector gains 6.6 points without the excerpts and only 2.7 with them, and once the corrector is there the excerpts' change turns negative (−2.8 points, with an interval that includes zero). Its interaction of −3.9 points only just reaches zero at the edge of its interval, so the two parts probably help Gemma on the same answers: both raise its explanations, which the next section shows.
+If the two components helped on different answers, their gains would add up and the interaction would be zero. For DeepSeek and Apertus the corrector gains about a point less with the excerpts, and for Qwen about a point more, all within what the choice of problems allows. For Gemma the corrector gains 6.6 points without the excerpts and only 2.7 with them, and once the corrector is there the excerpts' change turns negative (−2.8 points, with an interval that includes zero). Its interaction of −3.9 points only just reaches zero at the edge of its interval, so the two components probably help Gemma on the same answers: both raise its explanations, which the next section shows.
 
 ## What the corrector changes
 
@@ -62,7 +62,7 @@ If the two parts helped on different answers, their gains would add up and the i
 
 <sub><i>Without the excerpts, runs 1 to 3. Raised, lowered or same: the corrected answer's grade against the grade of the answer it corrects. The answers where the proposal was handed in keep its grade and are counted apart.</i></sub>
 
-The corrector changes the grade of between a fifth and a third of the answers, and it raises more often than it lowers for every model. DeepSeek's corrections are the most reliable, with almost two raised grades for each lowered one. Qwen's corrector raises 105 grades but also lowers 86, which is why its net gain is small. The corrector takes about as long as the first answer, so an answer with it costs about twice the time.
+The corrector changes the grade of a fifth to a quarter of the answers, and of 36% of Gemma's, and it raises more often than it lowers for every model: more than twice as often for Gemma and almost twice as often for DeepSeek. Qwen's corrector raises 105 grades but also lowers 86, which is why its net gain is small. The corrector takes about as long as the first answer, so an answer with it costs about twice the time.
 
 ![The corrector's change by kind of part and by figure, without and with the excerpts](figures/2x2/2x2_corrector_by_group.png)
 

@@ -1,8 +1,8 @@
 # The harness code
 
-This page is for someone changing or extending the harnesses. What each part does and why is in [harnesses.md](../harnesses.md), and the sandbox, which was built but not measured, has its own page ([sandbox.md](sandbox.md)).
+This page is for someone changing or extending the harnesses. What each component does and why is in [harnesses.md](../harnesses.md), and the sandbox, which was built but not measured, has its own page ([sandbox.md](sandbox.md)).
 
-## How the parts fit together
+## How the components fit together
 
 A harness is one strategy (`bare`, `correct` or `judge`), optionally with the sandbox, the continuation and excerpts of course material, and with any of the modifiers (`concise`). It is named after its parts, such as `bare+continue`, `correct+continue+rag-courses` or `judge+sandbox+concise`, and its answers go into a folder of that name.
 
@@ -25,7 +25,7 @@ flowchart LR
     SE --> TR["answer file: answer, harness and versions,<br/>requests, trace with the reasoning"]
 ```
 
-The code is in [`harnesses/`](../../harnesses/), one file per part.
+The code is in [`harnesses/`](../../harnesses/), one file per component.
 
 - **The Session** (`base.py`) is what `solve` lends the harness for one answer. Every model call goes through `Session.chat`, which applies the modifiers, gives the request what is left of its agent's budget, and records the request in the answer's trace. Each agent has the budget of one bare answer, `--max-tokens` and `--time-limit`, across all its requests and code runs, so no agent is cut off sooner than a bare answer would be and no request outlasts the server's own limit. Without the sandbox, the Session also lets a rerun resume a failed answer from the requests that went through, which `solve` keeps in `<item>.partial.json`.
 - **One agent** (`agent.py`, `respond`) sends one request, or, with the sandbox, runs the code in its replies until it writes its final answer. Every strategy uses it for each of its agents.
@@ -34,9 +34,9 @@ The code is in [`harnesses/`](../../harnesses/), one file per part.
 - **A strategy** (`Strategy`) implements `answer(item_id, question, figures, session)` and returns an `Answer`: the text, the sandbox files it hands in as figures, and the agent that wrote it. It sees only what a student sees, never the solution, the rubric or the grading notes.
 - **A modifier** (`Modifier`) implements `apply(messages)`, which returns the messages to send instead.
 
-Each part has a version, recorded in the answer file, and the version changes whenever what the part sends changes. The prompts of every part are in [`prompts.py`](../../prompts.py).
+Each component has a version, recorded in the answer file, and the version changes whenever what the component sends changes. The prompts of every component are in [`prompts.py`](../../prompts.py).
 
-To add a part, write it in a new file in `harnesses/`, register it in `harnesses/__init__.py`, give it a version, add a test in `tests/`, and compare it with the bare strategy on the same parts and models at the same time.
+To add a component, write it in a new file in `harnesses/`, register it in `harnesses/__init__.py`, give it a version, add a test in `tests/`, and compare it with the bare strategy on the same parts and models at the same time.
 
 ## Building the course excerpts
 

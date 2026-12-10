@@ -29,7 +29,7 @@ A difference is the mean of the corrector's three runs minus the mean of the bar
 
 ![Score with the corrector and with one request, both with the continuation](figures/correct-continue/correct_vs_bare.png)
 
-<sub><i>Each dot is one run and the line spans a model's three runs: grey for one request, blue for the corrector. On the right, the difference of the means and its 95% interval.</i></sub>
+<sub><i>Each dot is one run, and where two runs score almost the same their dots overlap. The line spans a model's three runs: grey for one request, blue for the corrector. On the right, the difference of the means and its 95% interval.</i></sub>
 
 | Model | Bare, runs 1 / 2 / 3 | Corrector, runs 1 / 2 / 3 | Difference per run | Mean, bare → corrector | Difference | 95% interval |
 |---|---|---|---|---|---|---|
@@ -78,7 +78,7 @@ Every model needed more continuations in run 2, which ran in the day on slower s
 
 Gemma's replies are often garbled in both arms: they start with or drift into fragments such as `ownload ownload ownload`, characters of other scripts or HTML entities. The parts are answered roughly exam by exam, so a period when the server garbles hits most of one exam in one arm and run. On Hydrology, Gemma's bare runs score 1.6%, 5.6% and 50.0% and its corrector runs 47.6%, 18.1% and 74.2%, while in baseline v3 it scored 89.5% and 74.6% there. On Wasserbau the dip falls on the corrector instead, with 36%, 44% and 48% for the bare runs against 14%, 46% and 21%.
 
-Gemma's per-exam changes and its overall −3.0 therefore mostly reflect when the server misbehaved in each stream. In the [combined experiment](combined.md), where both arms share the same first answers, the corrector raised Gemma's score by 6.6 points. No sampling setting made the garbling rarer, so it most likely comes from the server's deployment ([rag.md](rag.md#gemmas-garbled-answers)).
+Gemma's per-exam changes and its overall −3.0 therefore mostly reflect when the server misbehaved in each stream. In the [combined experiment](combined.md), where both arms share the same first answers, the corrector raised Gemma's score by 6.6 points. A pilot found no sampling setting that made the garbling rarer ([runs/README.md](../../runs/README.md)), so it most likely comes from the server's deployment ([rag.md](rag.md#gemmas-garbled-answers)).
 
 ## Cost
 
@@ -93,7 +93,7 @@ The corrector makes two requests per answer, plus their continuations. One night
 
 ## The first run in November
 
-The corrector was first tried on 24 November, before the continuation existed, with an earlier version of the strategy and the concise note in both agents. It was compared with the concise answers of [baseline v3](baseline.md#baseline-v3-the-concise-note), which had run the night before, on the 235 parts graded in all runs.
+The corrector was first tried on 24 November, before the continuation was a component of the harnesses, with an earlier version of the strategy and the concise note in both agents. It was compared with the concise answers of [baseline v3](baseline.md#baseline-v3-the-concise-note), which had run the night before, on the 235 parts graded in all runs.
 
 | Model | Concise, runs 1 / 2 | Corrector, runs 1 / 2 | Difference | 95% interval |
 |---|---|---|---|---|
@@ -112,14 +112,14 @@ This run led to the two choices behind the December comparison. The time limit d
 |---|---|---|---|---|---|---|
 | bare + concise ([baseline v3](baseline.md#baseline-v3-the-concise-note)) | 23 Nov | 2 | 64.3 | 66.7 | 19.8 | 18.5 |
 | correct + concise ([November run](#the-first-run-in-november)) | 24 Nov | 2 | 74.6 | 67.7 | 24.1 | 19.0 |
-| bare + continue ([RAG run](rag.md)) | 27–28 Nov | 5 | 83.7 | 66.3 | 27.5 | 17.7 |
-| bare + continue + course excerpts ([RAG run](rag.md)) | 27–28 Nov | 5 | 86.4 | 69.0 | 28.9 | 21.0 |
+| bare + continue ([RAG run](rag.md)) | 27–29 Nov | 5 | 83.7 | 66.3 | 27.5 | 17.7 |
+| bare + continue + course excerpts ([RAG run](rag.md)) | 27–29 Nov | 5 | 86.4 | 69.0 | 28.9 | 21.0 |
 | bare + continue (this page) | 8–9 Dec | 3 | 82.9 | 66.4 | 31.1 | 18.4 |
 | correct + continue (this page) | 8–9 Dec | 3 | 85.9 | 67.9 | 28.1 | 19.5 |
 
 <sub><i>Score in % of the maximum points over the 241 parts, mean over the runs. Only rows from the same nights can be compared directly, because the servers' speed changed from night to night.</i></sub>
 
-The continuation is the largest change, and only for DeepSeek: about 18 points over the concise note, because it finishes the answers that DeepSeek used to lose empty at the time limit. The other three models barely change. The bare arm of this page agrees with the RAG run's within a point, ten days apart. The corrector and the course excerpts each add 1.5 to 3 points for DeepSeek and Qwen, and the [combined experiment](combined.md) measures them together.
+The continuation is the largest change for DeepSeek: about 18 points over the concise note, because it finishes the answers that DeepSeek used to lose empty at the time limit. Qwen and Apertus barely change. Gemma scores 8 to 11 points more than in v3, but the continuation hardly changed its score on 14 November, and the concise note had lowered it in v3 ([baseline.md](baseline.md#baseline-v3-the-concise-note)). The bare arm of this page agrees with the RAG run's within a point, ten days apart, for every model but Gemma (31.1 against 27.5). The corrector and the course excerpts each add 1.5 to 3 points for DeepSeek and Qwen, and the [combined experiment](combined.md) measures them together.
 
 ## Limits
 

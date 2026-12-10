@@ -1,8 +1,8 @@
 # Harnesses
 
-A harness is how a model under test answers a part: what it is sent, how many requests it makes and which of its replies is handed in. The baseline is the simplest one, a single request per part. The second half of the project added parts around it and measured what each one changes. This page describes how each part works; the results are in [results/](results/).
+A harness is how a model under test answers a part: what it is sent, how many requests it makes and which of its replies is handed in. The simplest, used in the baselines, is a single request per part (`bare`). The second half of the project added components around it and measured what each one changes. This page describes how each component works; the results are in [results/](results/).
 
-| Part | What it does | Option of `solve` | Measured in |
+| Component | What it does | Option of `solve` | Measured in |
 |---|---|---|---|
 | Continuation (`continue`) | continues a request cut off at the time limit with the model's own reasoning so far | `--continuations 1` | [continuation](results/continuation.md), and in every later experiment |
 | Corrector (`correct`) | a second agent checks the first answer and writes the one handed in | `--harness correct` | [corrector](results/corrector.md), [combined](results/combined.md) |
@@ -11,7 +11,7 @@ A harness is how a model under test answers a part: what it is sent, how many re
 | Judge (`judge`) | three answers and a judge that picks and corrects the best one | `--harness judge` | built, tried on three parts only |
 | Sandbox (`sandbox`) | lets every agent run Python, for calculations and plots | `--sandbox` | built, tried on three parts only |
 
-A harness combines one strategy (`bare`, `correct` or `judge`) with any of the other parts, and is named after them, such as `bare+continue` or `correct+continue+rag-courses`. Its answers go into a folder of their own, so that a report never mixes two harnesses.
+A harness combines one strategy (`bare`, `correct` or `judge`) with any of the other components, and is named after them, such as `bare+continue` or `correct+continue+rag-courses`. Its answers go into a folder of their own, so that a report never mixes two harnesses.
 
 ## The bare strategy
 
@@ -94,7 +94,7 @@ Both were tried on three parts in November (`runs/2026-11-22_multiagent-debug.sh
 
 ## How a harness is built
 
-The code is in [`harnesses/`](../harnesses/), one file per part. For each answer, `solve` lends the harness a `Session`, through which every request goes. The session applies the modifiers and the excerpts, gives each request what is left of its agent's budget, continues a request cut off at the time limit, and records every request in the answer's trace. A strategy only decides which requests to send and which reply to hand in, and it sees what a student sees, never the solution. Each part has a version, recorded in the answer file, and a part's version changes whenever what it sends changes.
+The code is in [`harnesses/`](../harnesses/), one file per component. For each answer, `solve` lends the harness a `Session`, through which every request goes. The session applies the modifiers and the excerpts, gives each request what is left of its agent's budget, continues a request cut off at the time limit, and records every request in the answer's trace. A strategy only decides which requests to send and which reply to hand in, and it sees what a student sees, never the solution. Each component has a version, recorded in the answer file, and a component's version changes whenever what it sends changes.
 
 ```sh
 uv run python pipeline.py solve <exams> --models <models> --images --continuations 1 --harness correct
@@ -105,4 +105,4 @@ uv run python pipeline.py grade <exams> --model <grader> --images       # grades
 uv run python pipeline.py report <exams> --continuations 1 --harness correct   # one report per harness
 ```
 
-How the code fits together, how to add a part and how to build the excerpts are in [reference/harness-code.md](reference/harness-code.md).
+How the code fits together, how to add a component and how to build the excerpts are in [reference/harness-code.md](reference/harness-code.md).

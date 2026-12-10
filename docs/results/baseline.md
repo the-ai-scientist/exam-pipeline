@@ -12,7 +12,7 @@ The eleven exams (dataset commit `f02fc50`) have 278 parts: the ten exams of [be
 
 ![Points earned and lost by each model](figures/baseline-v2/points.png)
 
-<sub><i>Each bar splits the maximum points of the 278 parts and both runs into the points earned (blue), the points lost on wrong or partial answers (orange) and the points lost on answers cut off before anything was written (light grey). gpt-oss-120b was given only the parts without figures.</i></sub>
+<sub><i>Each bar splits the maximum points of the 278 parts and both runs into the points earned (blue), the points lost on wrong or partial answers (orange) and the points lost on answers cut off before anything was written (light grey). The hatched sliver at the end of DeepSeek's bar is the three answers the grader failed on, which are left out of the score, and every answer was received. gpt-oss-120b was given only the parts without figures.</i></sub>
 
 DeepSeek earned 67% of the points and Qwen 64%. Qwen answered almost every part and lost 35% on wrong answers, while DeepSeek lost 21% on wrong answers and 12% on empty ones. GLM-5.3 Flash and Kimi K2.7 lost far more to empty answers (40% and 54%) than to wrong ones (5% and 6%). Kimi left 179 of its 556 answers empty and GLM 122, almost all because they were still reasoning on a part with figures when the time limit stopped them. Apertus and Gemma wrote out nearly every answer and lost most of their points on wrong ones.
 
@@ -47,7 +47,7 @@ DeepSeek, GLM, Qwen and Kimi score above 90% on Geologie und Petrographie, Hydro
 
 <sub><i>Score in % of the maximum points of each run.</i></sub>
 
-On the parts without figures most models moved by 1 to 4 points between the runs, but over all parts the scores moved more. DeepSeek scored 9 points more in run 2, where 9 of its answers reached the time limit against 31 in run 1, because its server answered faster (next section). Gemma's score on the parts without figures fell from 45% to 29%. More of its answers were cut off in run 2 (25 against 16), but its finished answers also scored lower (38% against 52%), which the speed does not explain. A single run of Gemma therefore says little, and its place below the Apertus models should not be over-read.
+On the parts without figures most models moved by 1 to 4 points between the runs, but over all parts the scores moved more. DeepSeek scored 9 points more in run 2, where 9 of its answers reached the time limit against 31 in run 1, because its server answered faster (next section). Gemma's score on the parts without figures fell from 45% to 29%. More of its answers to these parts were cut off at the time limit in run 2 (25 against 16), but its finished answers also scored lower (38% against 52%), which the speed does not explain. A single run of Gemma therefore says little, and its place below the Apertus models should not be over-read.
 
 ### The time limit depends on the server
 
@@ -78,7 +78,7 @@ On the 90 parts without figures DeepSeek scores 90%, Qwen 82%, Gemma 62% and Ape
 
 ![Score with the concise note (v3) and without it (v2)](figures/baseline-v3/concise_vs_v2.png)
 
-<sub><i>Each dot is one run and the line joins a model's two runs: grey for v2, blue for v3 with the concise note. On the right, the difference of the means and its 95% interval. The 235 parts graded in all sixteen runs.</i></sub>
+<sub><i>Each dot is one run, and where two runs score almost the same their dots overlap. The line joins a model's two runs: grey for v2, blue for v3 with the concise note. On the right, the difference of the means and its 95% interval. The 235 parts graded in all sixteen runs.</i></sub>
 
 | Model | v2, runs 1 / 2 | v3, runs 1 / 2 | v3 − v2 | 95% interval |
 |---|---|---|---|---|
@@ -100,7 +100,7 @@ Qwen and Apertus score more with the concise note, and for Apertus this is the c
 
 <sub><i>Per run, on the 241 parts: the median length of the finished answers, their median completion tokens (reasoning included), and the number of answers cut off at the time limit.</i></sub>
 
-Every model wrote answers a fifth to a third shorter, and DeepSeek reasoned 35% to 65% less on the parts it finished. On the hardest parts, though, DeepSeek still reasoned until the limit, and more often than in v2, because its server was slower than in v2's run 2 (43 and 51 tokens per second against 45 and 69). Apertus reached the limit far more often, 30 and 42 times against 3 and 15, with answers of about 60,000 characters that it was still writing. The server started to list a model named `Apertus-v1.5-70B-fixed-nov23` at that time, which suggests that its deployment changed. The concise note therefore helped the models that lost points on long answers more than it cut the time-outs it was written for, and the later experiments use the continuation instead.
+Every model wrote answers a fifth to a third shorter, and DeepSeek reasoned 35% to 65% less on the parts it finished. On the hardest parts, though, DeepSeek still reasoned until the limit, and more often than in v2, because its server was slower than in v2's run 2 (43 and 51 tokens per second against 44 and 69). Apertus reached the limit far more often, 30 and 42 times against 3 and 15, with answers of about 60,000 characters that it was still writing. The server started to list a model named `Apertus-v1.5-70B-fixed-nov23` at that time, which suggests that its deployment changed. The concise note therefore helped the models that lost points on long answers more than it cut the time-outs it was written for, and the later experiments use the continuation instead.
 
 Why Gemma did worse is not settled. Its answers that repeat a phrase until they are cut off were not more frequent than in v2, and its finished answers also scored lower. Gemma has no separate reasoning, so all its working is in the answer and shortening it may remove steps, but Apertus has no separate reasoning either and gained, so this remains a hypothesis.
 

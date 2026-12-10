@@ -1,4 +1,4 @@
-"""Harness 1 on every answer: each model's score with its first request alone and with the continuation tool.
+"""Harness 1 on every answer: each model's score with its first request alone and with the continuation.
 
     uv run python runs/2026-11-15_harness1_rerun_compare.py [--charts docs/results/figures/harness-1]
     uv run python runs/2026-11-15_harness1_rerun_compare.py --exclude-exam physik-bauing   # the 241 parts of v3
@@ -337,7 +337,7 @@ def charts(summary_rows: list[dict], finish_rows: list[dict], folder: Path) -> N
     fig.legend(handles, ["before: the first request alone, as in v2", "after: the same answer with the continuation"],
                ncol=2, frameon=False, fontsize=LABEL, loc="upper left",
                bbox_to_anchor=(0.005, 1 - 1.05 / fig.get_figheight()))
-    frame(fig, "Answers finished and score, before and after the continuation tool",
+    frame(fig, "Answers finished and score, before and after the continuation",
           "Both sides are measured on the same answers of one night.",
           footer + ";\ngraded by DeepSeek-V4.1-Flash-1017 shown the figures. An answer finished when the model ended "
           "it by itself, before the time limit.", top=2.15, bottom=1.25, left=0.225)
@@ -376,7 +376,7 @@ def charts(summary_rows: list[dict], finish_rows: list[dict], folder: Path) -> N
     fig.legend([Rectangle((0, 0), 1, 1, color=colors[g]) for g in shown], [labels[g] for g in shown], ncol=2,
                frameon=False, fontsize=LABEL, loc="upper left", bbox_to_anchor=(0.005, 1 - 1.0 / fig.get_figheight()),
                handlelength=1.6, columnspacing=1.5)
-    frame(fig, "How each model's answers ended with the continuation tool",
+    frame(fig, "How each model's answers ended with the continuation",
           "Every model answered every part; an answer cut off at the time limit got one continuation.",
           footer + ".", top=2.0, bottom=1.25)
     fig.savefig(folder / "rerun_finish.png", dpi=200, bbox_inches="tight")

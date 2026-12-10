@@ -19,7 +19,7 @@ None of them sends a request to a model. The data of v3 and of the corrector's D
 
 | Script | What it does | Output |
 |---|---|---|
-| [`2026-10-23_night.sh`](2026-10-23_night.sh) | Baseline v1, now in the [archive](../docs/archive/baseline-v1.md): 7 models answer all 278 parts twice at 16,000 tokens (gpt-oss-120b the parts without figures), Nemotron grades the parts without solution figures | `results/v1/` |
+| [`2026-10-23_night.sh`](2026-10-23_night.sh) | Baseline v1, now in the [archive](../docs/archive/baseline-v1.md): seven models answer all 278 parts twice at 16,000 tokens and gpt-oss-120b the 108 without figures, Nemotron grades the parts without solution figures | `results/v1/` |
 | [`2026-10-24_budget_pilot.sh`](2026-10-24_budget_pilot.sh) | Answers again the parts the reasoning models left empty in v1, at 32,000 and 48,000 tokens, to choose the limit of v2 (run on 1 November) | `results/_archive/pilot_budget/` |
 | [`2026-11-02_v2.sh`](2026-11-02_v2.sh) | Baseline v2: the same models answer the parts twice at 48,000 tokens or 590 seconds | `results/v2/` (answers) |
 | [`2026-11-04_run2_grades.sh`](2026-11-04_run2_grades.sh) | Grades run 2 of v2 with the chosen grader, DeepSeek V4.1 Flash shown the figures | `results/v2/` (grades) |
@@ -62,7 +62,7 @@ The pilot and the first run, now in the [archive](../docs/archive/harness-1-firs
 | [`2026-11-14_harness1_before.sh`](2026-11-14_harness1_before.sh) | Grades the same 429 answers of v2 again under the grader's new name, so that before and after come from the same grader | `results/harness-1/before/` |
 | [`2026-11-14_harness1_compare.py`](2026-11-14_harness1_compare.py) | v2 against v2 with the continuation, per model, and what became of each answer asked again | `results/harness-1/compare/`, `docs/archive/figures/harness-1/` |
 
-The scripts of 11 to 14 November that send requests ran on the branch `continuation` (commits `aebf1e1` to `1fd74cf`), before the continuation became a part of the harnesses. Their answers are filed like v2's, in the model's own folder, and record the requests in `rounds`. On `main`, `--continuations` saves the answers under `<model>~bare+continue[-images]` with a `trace` instead, so these scripts run only on that branch. The comparison scripts read the saved answers and still run on `main`.
+The scripts of 11 to 14 November that send requests ran on the branch `continuation` (commits `aebf1e1` to `1fd74cf`), before the continuation became a component of the harnesses. Their answers are filed like v2's, in the model's own folder, and record the requests in `rounds`. On `main`, `--continuations` saves the answers under `<model>~bare+continue[-images]` with a `trace` instead, so these scripts run only on that branch. The comparison scripts read the saved answers and still run on `main`.
 
 ## The corrector ([corrector.md](../docs/results/corrector.md))
 

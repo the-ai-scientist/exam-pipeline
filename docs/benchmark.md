@@ -26,7 +26,7 @@ The structural and geotechnical exams (Baustatik, Grundbau, Hydraulik, Stahlbeto
 
 The models answer each part on its own, with the exam's instructions and the problem's introduction but without their own answers to the earlier parts. A drawing is described in words, and the grader compares the description with the solution's figure.
 
-**The problems are unreviewed drafts.** Nobody has checked the conversions against the original exams yet, so every score is preliminary. Two parts need a value from an earlier part that their text does not give, and 11 parts score at most 15% for every strong model, which may point to an error in the conversion.
+**The problems are unreviewed drafts.** Nobody has checked the conversions against the original exams yet, so every score is preliminary. Two parts need a value from an earlier part that their text does not give, and 11 parts score at most 15% for every strong model (the five models that score at least 75% on the parts without figures in v2, [results/failure-modes.md](results/failure-modes.md)), which may point to an error in the conversion.
 
 ## The models
 
@@ -51,13 +51,13 @@ DeepSeek and Qwen reason before they answer, and their reasoning is returned apa
 
 Each answer may use 48,000 tokens, reasoning included, and 590 seconds, or 290 seconds for Gemma and Apertus. These limits come from the servers. CSCS ends every request after ten minutes, five for Gemma and Apertus 70B, and keeps nothing of it, so the pipeline cuts an answer off just before and keeps what was written. On RCP the 590 seconds are our own limit, kept the same for comparison. A first night run in October gave 16,000 tokens per answer, and DeepSeek, Qwen and GLM used all of them reasoning on about a third of their answers without writing anything, so baseline v2 raised the budget to 48,000 ([archive/history.md](archive/history.md)).
 
-With a time limit, a score also depends on how fast the server answers, which changes with its load. In baseline v2, DeepSeek wrote about 50% faster in its second run than in its first, and far fewer of its answers reached the time limit (9 against 31). The later comparisons therefore ran both arms at the same time, and the continuation lets an answer cut off at the time limit finish in a second request ([results/continuation.md](results/continuation.md)).
+With a time limit, a score also depends on how fast the server answers, which changes with its load. In baseline v2, DeepSeek wrote about 50% faster in its second run than in its first, and far fewer of its answers reached the time limit (9 against 31). The later comparisons therefore ran both harnesses at the same time or had the corrector work on the same saved first answers, and the continuation lets an answer cut off at the time limit finish in a second request ([results/continuation.md](results/continuation.md)).
 
 The server accepts 15 requests per minute per key, over all models together. One run of two harnesses on the four models, 1,928 answers, took about five and a half hours of answers and three of grading.
 
 ## The grader
 
-DeepSeek V4.1 Flash grades every answer, shown the figures of the question and of the solution. We chose it after six models graded the same answers and were checked against reference grades on 75 answers ([results/graders.md](results/graders.md)). On answers drawn at random, it gives about 3% of a part's points fewer than the reference, so the scores are slightly conservative. When the server renamed it DeepSeek-V4.1-Flash-1017, it graded 60 answers of v2 again. It gave the same points to 29 of the 30 answers without figures, about as often as the old name agreed with itself, and to 24 of the 30 with figures, with differences in both directions ([results/graders.md](results/graders.md#the-graders-new-name)). DeepSeek also grades its own answers, but it does not favour them measurably.
+DeepSeek V4.1 Flash grades every answer, shown the figures of the question and of the solution. We chose it after six models graded the same answers and were checked against reference grades on 75 answers ([results/graders.md](results/graders.md)). On answers drawn at random, it gives about 3% of a part's points fewer than the reference, so the scores are slightly conservative. When the server renamed it DeepSeek-V4.1-Flash-1017, a regrade of 60 answers of v2 found no difference in one direction ([results/graders.md](results/graders.md#the-graders-new-name)). DeepSeek also grades its own answers, but it does not favour them measurably.
 
 ## Scores and intervals
 
@@ -72,6 +72,6 @@ The project's rules keep solutions and rubrics away from closed-model APIs, and 
 - **Drafts.** The problems are not reviewed, as above.
 - **Few problems.** Most structural exams have three to five problems, so the results of one exam rest on few independent problems and have wide intervals.
 - **One grader.** DeepSeek grades every answer, its own included, and the reference grades it was checked against were checked by one person.
-- **The servers.** Their speed changes from night to night and moves the scores of the models that reach the time limit, which is why harnesses are only compared with a baseline run at the same time.
+- **The servers.** Their speed changes from night to night and moves the scores of the models that reach the time limit, which is why from 24 November on a harness is compared with a baseline run at the same time, or on the same saved first answers.
 - **Each part on its own.** A model does not see its answers to the earlier parts of a problem, and it cannot draw.
 - **No held-out exams.** The harnesses were tried out on the same ten exams they were then measured on, the RAG settings in a pilot on the two Baustatik exams, so their gains could be smaller on new exams.
