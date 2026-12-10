@@ -164,6 +164,8 @@ class AnswerFile(TypedDict):
     trace: NotRequired[list[dict]]  # every request: agent, messages (without the images), reply, reasoning, finish,
     # usage, seconds
     code_runs: NotRequired[list[dict]]  # every run of code in the sandbox: agent, code, output, error, files, seconds
+    proposal: NotRequired[dict]  # with solve --proposals: the bare answer the proposal was taken from ("from"), its
+    # requests ("requests") and how many of them the proposer replayed instead of sending ("replayed")
 
 
 class GradeFile(TypedDict):
