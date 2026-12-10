@@ -12,6 +12,7 @@ The shell scripts that send requests can be started again: each one skips the an
 | `docs/results/figures/baseline-v3/`, `correct-continue/`, and `docs/archive/figures/correct-v3/` | [`rebuild_figures_v3.sh`](rebuild_figures_v3.sh) | `results/v3/`, `results/correct-continue/`, `results/v2/` |
 | `docs/results/figures/rag-full/` | [`2026-11-28_rag_full_figures.py`](2026-11-28_rag_full_figures.py) `results/rag-full` | `rag_compare.csv` of [`2026-11-26_rag_pilot_compare.py`](2026-11-26_rag_pilot_compare.py) |
 | `docs/results/figures/2x2/` | [`2026-12-10_2x2.py`](2026-12-10_2x2.py) | `results/rag-full/`, `results/correct-replayed/`, `results/rag-correct/` |
+| the README's two charts, `continuation_change` in `harness-1/` and `harness_comparison` in `2x2/` | [`2026-12-10_readme_figures.py`](2026-12-10_readme_figures.py) | the tables of `2026-11-15_harness1_rerun_compare.py --exclude-exam physik-bauing` and of `2026-12-10_2x2.py` |
 
 None of them sends a request to a model. The data of v3 and of the corrector's December runs are on Théo's computer, so `rebuild_figures_v3.sh` runs there.
 
@@ -98,4 +99,4 @@ The full run's runs 1 to 3 ran on `93bb3e1`, its grading was restarted on `01689
 | [`2026-12-08_correct_continue_replayed.sh`](2026-12-08_correct_continue_replayed.sh) | correct+continue on the 241 parts, with the full RAG run's answers without excerpts replayed as the proposals (`solve --proposals`), so only the corrector is asked | `results/correct-replayed/` |
 | [`2026-12-08_rag_correct_continue.sh`](2026-12-08_rag_correct_continue.sh) | The same with the excerpts, correct+continue+rag-courses, on the RAG run's answers with excerpts | `results/rag-correct/` |
 | [`2026-12-09_correct_compare.py`](2026-12-09_correct_compare.py) | Each corrected answer paired with the answer it corrects: the corrector's change on all exams, per exam, per kind of part and by figure, in each run, and how many answers it raised or lowered; `--runs` limits it to given runs | `correct_compare.csv`, `correct_by_run.csv` in the results folder |
-| [`2026-12-10_2x2.py`](2026-12-10_2x2.py) | The four arms on the same answers of runs 1 to 3: each arm's score, the effect of each part without and with the other, their interaction, the two charts of [combined.md](../docs/results/combined.md) and the README's comparison of the configurations | `results/2x2/`, `docs/results/figures/2x2/` |
+| [`2026-12-10_2x2.py`](2026-12-10_2x2.py) | The four arms on the same answers of runs 1 to 3: each arm's score, the effect of each part without and with the other, their interaction, and the two charts | `results/2x2/`, `docs/results/figures/2x2/` |
