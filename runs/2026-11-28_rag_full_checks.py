@@ -1,4 +1,4 @@
-"""Checks of the full RAG run's results, asked for by the review of docs/results/rag-full.md on 28 November 2026.
+"""Checks of the full RAG run's results, asked for by the review of docs/results/rag.md on 28 November 2026.
 
     uv run python runs/2026-11-28_rag_full_checks.py results/rag-full ../rag-corpus
 

@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Budget pilot to choose the token limit of the baseline v2, written on 24 October and run on 1 November 2026
-# (see docs/history/history.md).
+# (see docs/archive/history.md).
 # At 16,000 tokens, DeepSeek V4.1 Flash, Qwen 3.6 and GLM-5.3 Flash wrote no answer on about a third of the parts.
 # 15 of those parts per model are answered again at 32,000 and at 48,000 tokens, with about ten requests per model at
 # a time as in a full run; the baseline takes the largest limit at which at most 5% of the answers reach the server's

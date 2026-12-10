@@ -19,8 +19,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from analysis import short  # noqa: E402
-from graders import write  # noqa: E402
+from analysis import short
+from graders import write
 
 GRADER = "RCP-AIaaS/deepseek-ai/DeepSeek-V4.1-Flash"
 MODELS = ("RCP-AIaaS/deepseek-ai/DeepSeek-V4.1-Flash", "RCP-AIaaS/Qwen/Qwen3.6-35B-A3B")

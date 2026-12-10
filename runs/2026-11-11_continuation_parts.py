@@ -24,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from common import model_folder, slug  # noqa: E402
+from common import model_folder, slug
 
 V2_GRADER = "RCP-AIaaS/deepseek-ai/DeepSeek-V4.1-Flash"  # the grader of v2
 # The server lists DeepSeek V4.1 Flash as DeepSeek-V4.1-Flash-1017 since the evening of 11 Nov; it graded 60 answers

@@ -8,7 +8,7 @@ import pytest
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-import problemdb as db  # noqa: E402
+import problemdb as db
 
 PROBLEM_1 = {
     "label": "1",

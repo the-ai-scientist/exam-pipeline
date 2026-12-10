@@ -2,7 +2,7 @@
 # The correct strategy with the continuation on the full bench, built on the answers of the RAG run without excerpts.
 #
 # The twin of runs/2026-12-08_rag_correct_continue.sh, without the excerpts. The correct strategy asks a proposer, then
-# a corrector (docs/harnesses/strategies/correct.md), and its proposer sends the same requests as the bare strategy's
+# a corrector (docs/harnesses.md), and its proposer sends the same requests as the bare strategy's
 # one agent, so the answers of the RAG run's arm bare+continue (runs/2026-11-27_rag_full.sh, five runs,
 # results/rag-full/) serve as the proposals: solve --proposals replays each one's requests, its continuation included,
 # and only the corrector is asked. Each answer of correct+continue is thus paired with the RAG run's answer it builds

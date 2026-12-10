@@ -284,6 +284,18 @@ class Helpers(unittest.TestCase):
         reply = "<think>first idea\nsecond idea</think>\nThe answer is 4.<think>check</think>"
         self.assertEqual(common.strip_thinking(reply), "The answer is 4.")
 
+    def test_unclosed_or_unopened_thinking_is_removed(self):
+        # cut off while still reasoning: nothing of the reasoning may reach the grader
+        self.assertEqual(common.strip_thinking("The answer is<think>let me check this again"), "The answer is")
+        # a server that leaves out the opening tag
+        self.assertEqual(common.strip_thinking("first idea\nsecond idea</think>\nThe answer is 4."), "The answer is 4.")
+
+    def test_limits_must_be_positive(self):
+        self.assertEqual(pipeline.positive(float)("1.5"), 1.5)
+        for text in ("0", "-3"):
+            with self.assertRaises(argparse.ArgumentTypeError):
+                pipeline.positive(int)(text)
+
     def test_grade_is_found_after_thinking_and_inside_a_fence(self):
         # the braces in the thinking would come first if it were not removed before parsing
         reply = '<think>the {first} step</think>The grade:\n```json\n{"total": 1, "steps": [{"index": 1}]}\n```\nDone.'
@@ -458,7 +470,7 @@ class Streaming(unittest.TestCase):
 
     def test_stream_that_stops_without_a_finish_reason_is_not_a_reply(self):
         chunks = [self.chunk(reasoning="let me think"), self.chunk(content="The answer is\nSECRET")]  # no finish
-        client, create = self.client(chunks)
+        client, _ = self.client(chunks)
 
         with self.assertRaises(llm.IncompleteReply) as caught:
             client.chat("some-model", [], "solve")
@@ -470,7 +482,7 @@ class Streaming(unittest.TestCase):
         usage = {"prompt_tokens": 10, "completion_tokens": 5}
         chunks = [self.chunk(content="partial", finish="abort"),
                   SimpleNamespace(choices=[], usage=SimpleNamespace(model_dump=lambda: usage))]
-        client, create = self.client(chunks)
+        client, _ = self.client(chunks)
 
         with self.assertRaises(llm.IncompleteReply) as caught:
             client.chat("some-model", [], "solve")
@@ -1845,10 +1857,10 @@ class Continuations(PipelineTest):
 class GraderPanel(PipelineTest):
     """graders.py and analysis.py --grader: several graders of the same answers."""
 
-    COLUMNS = ["grader_model", "grader_images", "solver_model", "solver_images", "run", "exam_id", "item_id",
+    COLUMNS = ("grader_model", "grader_images", "solver_model", "solver_images", "run", "exam_id", "item_id",
                "problem", "answer_type", "figures", "question_figures", "solution_figures", "points", "max_points",
                "max_tokens", "finish_reason", "answer_chars", "flag_for_review", "stale", "grade_attempts",
-               "grade_seconds", "grade_tokens"]
+               "grade_seconds", "grade_tokens")
 
     def handmade_report(self, tmp, grades):
         """A report folder whose items.csv holds the grades, each a dict with grader, item and points, and where they
@@ -1984,8 +1996,8 @@ class GraderPanel(PipelineTest):
             self.run_pipeline(results, "solve", str(SYNTHETIC), "--models", "fake/a,fake/b")
             for grader in ("fake/one", "fake/two"):
                 self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", grader)
-            failed = sorted((results / EXAM_ID / "grades" / common.model_folder("fake/two", False)
-                             / common.model_folder("fake/a", False) / "run1").glob("*.json"))[0]
+            failed = min((results / EXAM_ID / "grades" / common.model_folder("fake/two", False)
+                          / common.model_folder("fake/a", False) / "run1").glob("*.json"))
             failed.unlink()  # as if every request for this grade had failed
             self.run_pipeline(results, "report", str(SYNTHETIC))
             report = results / "_reports" / EXAM_ID

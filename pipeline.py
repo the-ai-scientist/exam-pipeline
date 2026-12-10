@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Let models answer exams of the question database (problemdb/) and grade their answers with another model.
 
 Each step takes exam folders, subject folders or the whole data folder of the question database, and writes into a
@@ -11,13 +10,14 @@ results folder, by default results/ in this repository (ignored by git):
 exams.py reads the exams from the question database, tools.py holds the helper commands models, vision and view, and
 common.py the helpers shared by them, and harnesses/ how a model answers (solve --harness and its modifiers). Console
 output never contains exam text. The points printed by grade and report are results and stay private. The commands
-are described in docs/system/pipeline.md, the harnesses in docs/harnesses/.
+are described in docs/reference/commands.md, the harnesses in docs/harnesses.md.
 """
 
 import argparse
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
@@ -127,7 +127,7 @@ def solve_one(llm: LLM, args: argparse.Namespace, harness: harnesses.Harness, mo
     try:
         try:
             answer = harness.answer(item["item_id"], question, files, session)
-        except Exception as error:  # keep going; a rerun retries what is missing
+        except Exception as error:  # noqa: BLE001  keep going; a rerun retries what is missing
             say(f"{label}: request failed ({type(error).__name__}: {error})")
             return False
         figures = []
@@ -262,7 +262,7 @@ def ask_grader(llm: LLM, args: argparse.Namespace, item: exam_items.ExamItem, an
         try:
             reply, info = llm.chat(args.model, messages, "grade", meta, temperature=args.temperature,
                                    max_tokens=args.max_tokens, response_format=schema)
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001  any failure is recorded and the request tried again
             problems = [f"request failed ({type(error).__name__}: {error})"]
             continue
         try:
@@ -522,6 +522,17 @@ def add_harness_arguments(parser: argparse.ArgumentParser, purpose: str, solve: 
                             help=f"apply the {name} modifier to every request ({modifier.__doc__ or name})")
 
 
+def positive(kind: type) -> Callable[[str], float]:
+    """An argparse type that accepts only numbers above 0, since a limit of 0 would make every request fail."""
+    def parse(text: str) -> float:
+        value = kind(text)
+        if value <= 0:
+            raise argparse.ArgumentTypeError(f"must be more than 0, not {text}")
+        return value
+    parse.__name__ = kind.__name__  # so that argparse calls a typo an invalid float or int value
+    return parse
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Let models answer exams of the question database and grade their "
                                                  "answers with another model.")
@@ -529,7 +540,7 @@ def main(argv: list[str] | None = None) -> None:
                         help="file with API_BASE_URL and SWISSAI_RESEARCH_API_KEY (default: %(default)s)")
     parser.add_argument("--results", default=str(DEFAULT_RESULTS),
                         help="folder for the answers, grades and reports of every exam (default: %(default)s)")
-    parser.add_argument("--timeout", type=float,
+    parser.add_argument("--timeout", type=positive(float),
                         help="seconds of silence after which a request is given up and counts as failed (default: "
                              "API_TIMEOUT_SECONDS of the --env file, or 600)")
     parser.add_argument("--fake", action="store_true",
@@ -545,7 +556,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--temperature", type=float, help=TEMPERATURE_HELP)
     p.add_argument("--max-tokens", type=int, default=16000,
                    help="token limit per answer, including the model's reasoning (default: %(default)s)")
-    p.add_argument("--time-limit", type=float,
+    p.add_argument("--time-limit", type=positive(float),
                    help="seconds after which an answer is cut off and kept as written, as at --max-tokens; CSCS "
                         "ends a request after five or ten minutes, depending on the model, and keeps nothing "
                         "(default: no limit)")
@@ -565,7 +576,7 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("grade", help="grade every answer to the items of the exams with the grader model")
     exams.add_selection_arguments(p)
     p.add_argument("--model", required=True)
-    p.add_argument("--attempts", type=int, default=3)
+    p.add_argument("--attempts", type=positive(int), default=3)
     p.add_argument("--temperature", type=float, help=TEMPERATURE_HELP)
     p.add_argument("--max-tokens", type=int, default=16000,
                    help="token limit per request, including the grader's reasoning (default: %(default)s)")

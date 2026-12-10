@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Where the models lose their points, one level below the charts of analysis.py: on which parts, at which step of
 the rubric, in both runs or only in one, and which features of a part go with a lower score.
 
@@ -34,6 +33,7 @@ import csv
 import io
 import sys
 from collections import Counter, defaultdict
+from itertools import pairwise
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -59,7 +59,7 @@ from analysis import (
     short,
     style,
 )
-from common import model_folder, read_json, slug
+from common import BARE_HARNESS, model_folder, read_json, slug
 from graders import draws, kind, percentile, write
 
 STRONG = 75.0  # a strong model scores at least this, in %, on the parts without figures
@@ -125,6 +125,7 @@ class Answers:
         self.order = sorted(r.models(), key=lambda m: -self.scores[m])
         self.strong = [m for m in self.order if self.scores[m] >= STRONG]
         self.db = database(r.selection)
+        self.harness = r.selection.get("harness", BARE_HARNESS)  # the grades of this report's harness only
         results = folder.resolve().parents[1]  # <results>/_reports/<report>
         rows: dict[tuple, dict] = {}
         self.parts: dict[tuple[str, str], dict] = {}
@@ -170,7 +171,7 @@ class Answers:
                                    "no points" if share == 0 else "some points")})
         if written:
             path = (results / exam / "grades" / model_folder(row["grader_model"], row["grader_images"] == "True")
-                    / model_folder(row["solver_model"], row["solver_images"] == "True") / f"run{run}"
+                    / model_folder(row["solver_model"], row["solver_images"] == "True", self.harness) / f"run{run}"
                     / f"{slug(item)}.json")
             grade = read_json(path)
             criteria = part["criteria"]
@@ -290,7 +291,7 @@ def chain_table(a: Answers, rng: np.random.Generator) -> list[dict]:
         before, after, clusters = [], [], []
         for (exam, problem), items in order.items():
             items.sort()
-            for (_, first), (_, second) in zip(items, items[1:]):
+            for (_, first), (_, second) in pairwise(items):
                 for model in models:
                     for run in map(str, range(1, a.report.runs + 1)):
                         one, two = share.get((model, run, exam, first)), share.get((model, run, exam, second))
@@ -459,6 +460,9 @@ def stacked(ax: plt.Axes, y: float, row: dict) -> None:
     ax.text(101.5, y, f"{row['answers']:,}", va="center", fontsize=SMALL, color=SECONDARY)
 
 
+SUBTITLE_LINE = 0.25  # inches a line of the subtitle takes
+
+
 def legend(fig: plt.Figure, top: float) -> None:
     fig.legend([Rectangle((0, 0), 1, 1, color=c) for c in WAY_COLORS], WAYS, ncol=4, frameon=False,
                fontsize=SMALL + 1, loc="upper left", bbox_to_anchor=(0.005, 1 - top / fig.get_figheight()),
@@ -489,7 +493,6 @@ def ways_charts(a: Answers, table: list[dict], out: Path) -> None:
         if key is None:
             tick.set_fontweight("bold")
     axes[0].set_ylim(len(lines) - 0.5, -0.5)
-    legend(fig, 1.05)
     empty = f"{WAYS[2]}, %"
     solution = row.get((STRONG_GROUP, "figures", "solution figures"))
     none = row.get((STRONG_GROUP, "figures", "no figures"))
@@ -507,8 +510,10 @@ def ways_charts(a: Answers, table: list[dict], out: Path) -> None:
     texts = [m for m in a.order if a.report.text_only(m)]
     reads = "reads" if len(texts) == 1 else "read"
     note = f" · {listing(texts)}, which {reads} no images, answered only the parts without figures" if texts else ""
+    below = SUBTITLE_LINE * subtitle.count("\n")  # the legend goes below the last line of the subtitle
+    legend(fig, 1.05 + below)
     frame(fig, "How the answers earn and lose their points, by kind of part", subtitle,
-          f"{a.report.footer()}\n{groups}{note}", top=1.85, bottom=1.15, left=0.15)
+          f"{a.report.footer()}\n{groups}{note}", top=1.85 + below, bottom=1.4, left=0.15)
     fig.savefig(out / "ways_types.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
@@ -529,7 +534,7 @@ def ways_charts(a: Answers, table: list[dict], out: Path) -> None:
     subtitle = (f"On {more} of the {len(exams)} exams the strong models lose more points to empty answers than to wrong "
                 "ones.")
     frame(fig, "How the strong models earn and lose their points, by exam", subtitle,
-          f"{a.report.footer()}\n{STRONG_GROUP}: {', '.join(a.strong)}", top=1.85, bottom=1.15, left=0.37)
+          f"{a.report.footer()}\n{STRONG_GROUP}: {', '.join(a.strong)}", top=1.85, bottom=1.4, left=0.37)
     fig.savefig(out / "ways_exams.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 

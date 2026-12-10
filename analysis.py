@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Charts and statistics of a report: what was measured, and how the models compare overall and per kind of question.
 
     uv run python analysis.py results/v2/_reports/11-exams --grader "DeepSeek V4.1 Flash with figures"
@@ -45,12 +44,12 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")  # files only, no window
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-from matplotlib.colors import LinearSegmentedColormap, to_rgb  # noqa: E402
-from matplotlib.patches import Rectangle  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.colors import LinearSegmentedColormap, to_rgb
+from matplotlib.patches import Rectangle
 
-from common import model_folder  # noqa: E402
+from common import model_folder
 
 DRAWS = 2000  # bootstrap draws
 SEED = 0  # so that the intervals are the same every time
@@ -106,6 +105,7 @@ class Report:
         self.graded: dict[str, dict[tuple[str, str], list[tuple[float, bool]]]] = defaultdict(lambda: defaultdict(list))
         self.graders, self.limits, self.grader_images = set(), set(), set()
         self.all_graders: dict[str, tuple[str, str]] = {}  # label: (grader_model, grader_images), for every grader
+        images: dict[str, set[str]] = defaultdict(set)  # model: whether its answers were given the figures
         with (folder / "items.csv").open(encoding="utf-8") as f:
             for row in csv.DictReader(f):
                 self.all_graders[label(row["grader_model"], row["grader_images"])] = (row["grader_model"],
@@ -119,10 +119,15 @@ class Report:
                 if row["stale"]:
                     continue
                 self.graded[short(row["solver_model"])][part].append((float(row["points"]), row["answer_chars"] == "0"))
+                images[short(row["solver_model"])].add(row["solver_images"])
                 self.graders.add(short(row["grader_model"]))
                 self.grader_images.add(row["grader_images"])
                 if row.get("max_tokens"):
                     self.limits.add(int(row["max_tokens"]))
+        both = sorted(model for model, seen in images.items() if len(seen) > 1)
+        if both:
+            sys.exit(f"{folder}: {', '.join(both)} answered both with and without the figures, and the charts would "
+                     "pool the two into one score. Make a report of each in its own results folder.")
         # the answers that arrived, graded or not, on the parts this grader graded: model: part: answers
         self.answered: dict[str, dict[tuple[str, str], int]] = defaultdict(lambda: defaultdict(int))
         self.has_answers = (folder / "answers.csv").exists()
@@ -133,6 +138,10 @@ class Report:
                         self.answered[short(row["solver_model"])][(row["exam_id"], row["item_id"])] += 1
         self.runs = max([len(runs) for model in self.graded.values() for runs in model.values()]
                         + [n for model in self.answered.values() for n in model.values()], default=1)
+        runs = {model: max(len(runs) for runs in parts.values()) for model, parts in self.graded.items()}
+        if len(set(runs.values())) > 1:
+            print(f"Warning: the models have different numbers of runs ({', '.join(f'{m} {n}' for m, n in sorted(runs.items()))}), "
+                  f"and a run a model does not have counts as never received.", file=sys.stderr)
         # what a run without a grade counts as: never received, or (without answers.csv) possibly not graded
         self.missing_label = "never received" + (" or not graded" if not self.has_answers else "")
         selection = folder / "selection.json"
@@ -254,7 +263,7 @@ class Report:
         seen = "with the figures" if self.grader_images == {"True"} else "text only"
         drafts = "problems are unreviewed drafts" if self.selection.get("allow_draft") else "reviewed problems"
         return (f"{self.runs} run{'s' * (self.runs != 1)} · {budget} · graded by {', '.join(sorted(self.graders))} "
-                f"({seen}; graders checked in docs/results/graders-v2.md) · {drafts} · the models are in the same order in "
+                f"({seen}; graders checked in docs/results/graders.md) · {drafts} · the models are in the same order in "
                 "every chart")
 
     def exam_label(self, exam: str, parts: int) -> str:
@@ -271,6 +280,7 @@ def style() -> None:
     plt.rcParams.update({
         "font.family": ["Helvetica Neue", "Helvetica", "Arial", "DejaVu Sans"], "font.size": LABEL,
         "figure.facecolor": SURFACE, "axes.facecolor": SURFACE, "savefig.facecolor": SURFACE,
+        "savefig.pad_inches": 0.25,  # a margin around the text that bbox_inches="tight" would crop at the edge
         "axes.edgecolor": GRID, "axes.labelcolor": SECONDARY, "axes.labelsize": LABEL, "text.color": INK,
         "xtick.color": SECONDARY, "ytick.color": INK, "xtick.labelsize": LABEL, "ytick.labelsize": LABEL,
         "axes.spines.top": False, "axes.spines.right": False, "axes.titlelocation": "left",
@@ -550,12 +560,15 @@ def by_exam(r: Report, order: list[str], subset: list, out: Path, stats: list[di
     ax.grid(which="minor", color=SURFACE, linewidth=2.5)
     ax.tick_params(which="minor", length=0)
     texts = [m for m in order if r.text_only(m)]
-    subtitle = ("Rows sorted by the mean over the models. Hatched: at least a quarter of the model's answers were "
-                "empty or never received." +
-                (f"\nRows with fewer than {MIN_PARTS} parts are very uncertain." if min(counts.values()) < MIN_PARTS
-                 else "") +
-                (f" {', '.join(texts)} is left out: it was given only the parts without figures." if texts else ""))
-    frame(fig, "Score of each model per exam, in % of the maximum points", subtitle, r.footer(), top=2.35, bottom=0.6, left=0.33, right=0.99)
+    lines = [("Rows sorted by the mean over the models. Hatched: at least a quarter of the model's answers were "
+              "empty or never received.")]
+    if min(counts.values()) < MIN_PARTS:
+        lines.append(f"Rows with fewer than {MIN_PARTS} parts are very uncertain.")
+    if texts:
+        lines.append(f"{', '.join(texts)} is left out: it was given only the parts without figures.")
+    # the column headers take about 0.7 in below the subtitle, whose lines take 0.25 in each
+    frame(fig, "Score of each model per exam, in % of the maximum points", "\n".join(lines), r.footer(),
+          top=1.35 + 0.25 * len(lines), bottom=0.6, left=0.33, right=0.99)
     fig.savefig(out / "by_exam.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 

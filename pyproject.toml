@@ -2,6 +2,7 @@
 name = "exam-pipeline"
 version = "0.1.0"
 description = "Benchmark of open language models on ETH exams: the problem database and the pipeline that solves and grades it"
+license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
     "huggingface-hub>=2.2.0",
@@ -39,3 +40,18 @@ pythonpath = [".", "problemdb/scripts"]
 [tool.pyright]
 # Where editors (Pylance in VS Code) find problemdb's modules, which exams.py imports by their bare names.
 extraPaths = ["problemdb/scripts"]
+
+[tool.ruff]
+line-length = 120
+extend-exclude = ["problemdb/data"]
+
+[tool.ruff.lint]
+# The defaults, plus imports below code, exec, and exceptions passed over silently. Imports are not sorted: their
+# order matters here, since analysis.py chooses matplotlib's backend before pyplot is imported and several modules
+# put problemdb/scripts on sys.path first.
+extend-select = ["E402", "S102", "S110"]
+ignore = ["I001"]
+
+[tool.ruff.lint.per-file-ignores]
+# The run scripts put the repository on sys.path before they import its modules.
+"runs/*" = ["E402"]

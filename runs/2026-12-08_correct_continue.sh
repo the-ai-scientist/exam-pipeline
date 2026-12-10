@@ -3,9 +3,9 @@
 #
 # The four models of v3 answer the 241 parts of the ten civil engineering exams (physics left out) in two arms at the
 # same time: bare+continue (one request) and correct+continue (a proposer, then a corrector), each request cut off at
-# the time limit continued once in mode conclude (docs/harnesses/continuation.md). No concise modifier: the
-# continuation takes over its purpose, and bare+continue is the baseline of the RAG run (docs/results/rag-full.md).
-# The correct comparison of 24 Nov (docs/results/correct-v3.md) set correct against a baseline of another night, and
+# the time limit continued once in mode conclude (docs/harnesses.md). No concise modifier: the
+# continuation takes over its purpose, and bare+continue is the baseline of the RAG run (docs/results/rag.md).
+# The correct comparison of 24 Nov (docs/archive/correct-v3.md) set correct against a baseline of another night, and
 # the server's speed then decided most of the difference, so here both arms always run together, each server's models
 # in a pair of streams. Otherwise as in v3: the question's figures, 48,000 tokens, 590 seconds per request on RCP and
 # 290 on CSCS, DeepSeek-V4.1-Flash-1017 shown the figures as grader.
