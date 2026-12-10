@@ -460,6 +460,9 @@ def stacked(ax: plt.Axes, y: float, row: dict) -> None:
     ax.text(101.5, y, f"{row['answers']:,}", va="center", fontsize=SMALL, color=SECONDARY)
 
 
+SUBTITLE_LINE = 0.25  # inches a line of the subtitle takes
+
+
 def legend(fig: plt.Figure, top: float) -> None:
     fig.legend([Rectangle((0, 0), 1, 1, color=c) for c in WAY_COLORS], WAYS, ncol=4, frameon=False,
                fontsize=SMALL + 1, loc="upper left", bbox_to_anchor=(0.005, 1 - top / fig.get_figheight()),
@@ -490,7 +493,6 @@ def ways_charts(a: Answers, table: list[dict], out: Path) -> None:
         if key is None:
             tick.set_fontweight("bold")
     axes[0].set_ylim(len(lines) - 0.5, -0.5)
-    legend(fig, 1.05)
     empty = f"{WAYS[2]}, %"
     solution = row.get((STRONG_GROUP, "figures", "solution figures"))
     none = row.get((STRONG_GROUP, "figures", "no figures"))
@@ -508,8 +510,10 @@ def ways_charts(a: Answers, table: list[dict], out: Path) -> None:
     texts = [m for m in a.order if a.report.text_only(m)]
     reads = "reads" if len(texts) == 1 else "read"
     note = f" · {listing(texts)}, which {reads} no images, answered only the parts without figures" if texts else ""
+    below = SUBTITLE_LINE * subtitle.count("\n")  # the legend goes below the last line of the subtitle
+    legend(fig, 1.05 + below)
     frame(fig, "How the answers earn and lose their points, by kind of part", subtitle,
-          f"{a.report.footer()}\n{groups}{note}", top=1.85, bottom=1.15, left=0.15)
+          f"{a.report.footer()}\n{groups}{note}", top=1.85 + below, bottom=1.15, left=0.15)
     fig.savefig(out / "ways_types.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
