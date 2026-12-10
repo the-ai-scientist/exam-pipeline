@@ -529,6 +529,7 @@ def positive(kind: type) -> Callable[[str], float]:
         if value <= 0:
             raise argparse.ArgumentTypeError(f"must be more than 0, not {text}")
         return value
+    parse.__name__ = kind.__name__  # so that argparse calls a typo an invalid float or int value
     return parse
 
 

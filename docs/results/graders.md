@@ -51,7 +51,7 @@ Each answer was graded per criterion from the same text and figures the graders 
 
 <sub><i>The mean absolute difference between a grader's points and the reference grade, in % of the part, with its 95% interval. Left the 50 answers drawn at random, right the 25 disputed ones. Rings are the graders that graded only some of the answers, grey the median of the graders taken as one grader.</i></sub>
 
-On the answers drawn at random, DeepSeek with figures (3.1%), Kimi (3.2%) and DeepSeek (3.3%) are closest to the reference and give the same points to 85% to 87% of the answers. Their intervals overlap, so 50 answers cannot separate them, while gpt-oss (9.1%) is clearly further away. On the disputed answers every grader is much further from the reference, from 13.5% for the text passes of Kimi and DeepSeek, which graded only the 20 of the 25 answers whose solution has no figure, to 40.5% for gpt-oss and 41.9% for Qwen with figures.
+On the answers drawn at random, DeepSeek with figures (3.1%), Kimi (3.2%) and DeepSeek (3.3%) are closest to the reference and give the same points to 85% to 87% of the answers. Their intervals overlap, so 50 answers cannot separate them, while gpt-oss (9.1%) is further away, though its interval (4.6 to 15.4) overlaps theirs. On the disputed answers every grader is much further from the reference, from 13.5% for the text passes of Kimi and DeepSeek, which graded only the 20 of the 25 answers whose solution has no figure, to 40.5% for gpt-oss and 41.9% for Qwen with figures.
 
 ![Whether each grader gives more or fewer points than the reference grades](figures/graders-v2/bias.png)
 
@@ -72,7 +72,7 @@ On 11 November the server stopped listing DeepSeek V4.1 Flash and began listing 
 ## Limits
 
 - **One checker.** Every reference grade was checked by one person. A second checker would show how much two people agree, which is the best a grader can be expected to reach.
-- **Small samples.** 50 answers separate the clearly worse graders from the better ones but not the best three from each other, and the 25 disputed answers describe only the hardest cases. The new name was checked on 60 answers only.
+- **Small samples.** 50 answers point to the worse graders but cannot separate the best three from each other, and the 25 disputed answers describe only the hardest cases. The new name was checked on 60 answers only.
 - **Parts that need an earlier part.** Each part is sent on its own, so a part that uses a value from an earlier part's text does not contain it. In Hydraulik FS 2022 4.b and Geodätische Messtechnik HS 2015 2.c the models invent the missing values, and the carry-forward rule becomes ambiguous. Adding the values to these parts' context in the database would fix this.
 - **One run, one grading.** The comparison uses run 1, and each pass graded each answer once.
 - **Possible changes.** The disputed answers show that graders ignore the exam's grading conventions although the prompt contains them, so the prompt could ask for them explicitly. Taking the median of several graders on the parts where they disagree would also reduce the effect of a single lenient or strict grader, at the cost of more requests.

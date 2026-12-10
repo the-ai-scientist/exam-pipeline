@@ -2,7 +2,7 @@
 
 This page reports whether passages of a course's study material raise the models' scores. Each model answered every part of the ten exams in two conditions that differ in one thing only: in one, the question comes alone, and in the other, five short excerpts of the course's material come with it, found by searching that material for the question. This is retrieval-augmented generation (RAG), and [harnesses.md](../harnesses.md#course-excerpts-rag) describes the corpus and the search. Students prepare for these exams with the same kind of material, so the excerpts give the models part of what a student would have studied.
 
-**In short.** Over all ten exams the excerpts raise every model's score a little, by 1.4 to 3.2 points. For Qwen and Apertus the interval excludes zero, for DeepSeek it only just includes it, and for Gemma the gain cannot be told from chance. The gain is large and clear on the parts whose question is text only, 4.5 to 21.7 points, while on the parts whose question shows a figure, which include almost all calculations, no model gains measurably and Gemma loses. In a blind comparison of 30 answer pairs, 19 of the 24 higher grades with the excerpts went with better content, while in 5 the grader may have rewarded wording; these verdicts are not checked by hand yet. The excerpts make each request 1,600 to 2,100 tokens longer, make Apertus run out of time more often and make Gemma's answers garbled more often.
+**In short.** Over all ten exams the excerpts raise every model's score a little, by 1.4 to 3.2 points. For Qwen and Apertus the interval excludes zero, for DeepSeek it only just includes it, and for Gemma the gain cannot be told from chance. The gain is large and clear on the parts whose question is text only, 4.5 to 21.7 points, while on the parts whose question shows a figure, which include almost all calculations, no model gains measurably and Gemma loses. In a blind comparison of 30 answer pairs, the answer with the excerpts was better in substance in 13 of the 24 pairs it scored higher and gave the course's own list or definition in 6, while in 5 the grader may have rewarded wording; these verdicts are not checked by hand yet. The excerpts make each request 1,600 to 2,100 tokens longer, make Apertus run out of time more often and make Gemma's answers garbled more often.
 
 ## Setup
 
@@ -19,7 +19,7 @@ The four models answered the 241 parts of the ten exams in five runs of each con
 
 <sub><i>Score in % of the maximum points of the 241 parts, five runs. The change is computed before rounding.</i></sub>
 
-DeepSeek, Qwen and Apertus score higher with the excerpts in all five runs, and Gemma in two. Each total is the balance of many parts moving both ways: for each model, the excerpts raise 52 to 83 parts by more than 5% of their points and lower 29 to 59.
+DeepSeek, Qwen and Apertus score higher with the excerpts in all five runs, and Gemma in two. The totals hide changes in both directions: for each model, the excerpts raise 52 to 83 parts by more than 5% of their points and lower 29 to 59.
 
 ## By kind of part
 
@@ -33,13 +33,13 @@ For Gemma and Apertus the long lines are on the explanations, the choices and th
 
 <sub><i>The same changes with their intervals. The last two blocks split the explanations and the calculations by whether the question shows a figure.</i></sub>
 
-Every model gains on the 95 parts without a figure, by 4.5 to 21.7 points, and none gains measurably on the 146 with one. The calculations carry 624 of the 832.5 points and show no clear gain except Gemma's loss of 3.7 points. The 22 choices gain as well, and since a ticked option cannot earn points for its wording, wording alone cannot explain that gain. Why the parts with a figure do not gain is not established. The search reads only the question's text, so a question whose content lies mostly in its figure may find less fitting excerpts, and for many calculations the search returned the statements of other exercises rather than worked solutions ([below](#where-the-excerpts-came-from)).
+Every model gains on the 95 parts without a figure, by 4.5 to 21.7 points, and none gains measurably on the 146 with one, where Gemma loses 3.2 points. The calculations carry 624 of the 832.5 points and show no clear gain except Gemma's loss of 3.7 points. The 22 choices gain as well, clearly for Qwen and Gemma, and since a ticked option cannot earn points for its wording, wording alone cannot explain that gain. Why the parts with a figure do not gain is not established. The search reads only the question's text, so a question whose content lies mostly in its figure may find less fitting excerpts, and for many calculations the search returned the statements of other exercises rather than worked solutions ([below](#where-the-excerpts-came-from)).
 
 ## Three parts whose answer is in the material
 
 Eight documents of the corpus contain part of the solution of three explanation parts, two of Verkehrsplanung and one of Wasserbau. These solutions are definitions taught in the lecture, which a student would also have in their notes, so the documents were kept. Each of the three parts got one or two excerpts from them, and every model scores far higher on them with the excerpts: DeepSeek from 43% to 80%, Qwen from 20% to 73%, Gemma from 5% to 50% and Apertus from 8% to 75%.
 
-Without these three parts, the gain on the explanations is +3.5 points for DeepSeek (+0.4 to +6.5), +3.5 for Qwen (−0.8 to +8.1), +19.5 for Gemma (+10.8 to +29.1) and +15.0 for Apertus (+7.8 to +22.3). The gain holds for every model but Qwen, whose interval now includes zero, and for DeepSeek and Qwen about a third of their gain on the explanations came from these three parts.
+Without these three parts, the gain on the explanations is +3.5 points for DeepSeek (+0.4 to +6.5), +3.5 for Qwen (−0.8 to +8.1), +19.5 for Gemma (+10.8 to +29.1) and +15.0 for Apertus (+7.8 to +22.3). The gain stays clear for DeepSeek, Gemma and Apertus, while Qwen's interval includes zero with or without these parts, and for DeepSeek and Qwen about a third of their gain on the explanations came from these three parts.
 
 ## Better answers or better wording
 

@@ -26,7 +26,7 @@ The structural and geotechnical exams (Baustatik, Grundbau, Hydraulik, Stahlbeto
 
 The models answer each part on its own, with the exam's instructions and the problem's introduction but without their own answers to the earlier parts. A drawing is described in words, and the grader compares the description with the solution's figure.
 
-**The problems are unreviewed drafts.** Nobody has checked the conversions against the original exams yet, so every score is preliminary. Two parts need a value from an earlier part that their text does not give, and 11 parts score at most 15% for every strong model (the five models that score at least 75% on the parts without figures in v2, [results/failure-modes.md](results/failure-modes.md)), which may point to an error in the conversion.
+**The problems are unreviewed drafts.** Nobody has checked the conversions against the original exams yet, so every score is preliminary. Two parts need a value from an earlier part that their text does not give, and three parts were failed in v2 by every strong model that answered them ([results/failure-modes.md](results/failure-modes.md)), which may point to an error in the conversion.
 
 ## The models
 
@@ -72,6 +72,6 @@ The project's rules keep solutions and rubrics away from closed-model APIs, and 
 - **Drafts.** The problems are not reviewed, as above.
 - **Few problems.** Most structural exams have three to five problems, so the results of one exam rest on few independent problems and have wide intervals.
 - **One grader.** DeepSeek grades every answer, its own included, and the reference grades it was checked against were checked by one person.
-- **The servers.** Their speed changes from night to night and moves the scores of the models that reach the time limit, which is why from 24 November on a harness is compared with a baseline run at the same time, or on the same saved first answers.
+- **The servers.** Their speed changes from night to night and moves the scores of the models that reach the time limit, which is why, after the corrector's first run on 24 November, a harness is compared with a baseline run at the same time, or on the same saved first answers.
 - **Each part on its own.** A model does not see its answers to the earlier parts of a problem, and it cannot draw.
 - **No held-out exams.** The harnesses were tried out on the same ten exams they were then measured on, the RAG settings in a pilot on the two Baustatik exams, so their gains could be smaller on new exams.

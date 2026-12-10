@@ -2,7 +2,7 @@
 
 This page measures the [corrector](../harnesses.md#the-corrector): a proposer answers the part, then a corrector checks that answer and writes the one handed in. Théo compared it with a single request on 8 and 9 December, both with the continuation. The two arms answered at the same time, so the servers' speed was the same for both. An earlier run in November, without the continuation and against a baseline from another night, is summarised [at the end](#the-first-run-in-november).
 
-**In short.** With the continuation almost every answer of DeepSeek and Qwen finishes, so the difference between the arms is what the corrector adds. It raises DeepSeek's score by 3.0 points (from 82.9% to 85.9%, interval +0.9 to +5.2) and Apertus's by 1.2 (+0.1 to +2.4), both in all three runs. Qwen gains 1.5 points, but one of its three runs went the other way and the interval includes zero. Gemma loses 3.0 points, which cannot be told from chance either, because its server garbles whole exams at a time in both arms. The corrector takes about twice as long per answer for DeepSeek and Qwen, and three to four times as long for Gemma and Apertus.
+**In short.** With the continuation almost every answer of DeepSeek and Qwen finishes, so the difference between the arms is what the corrector adds. It raises DeepSeek's score by 3.0 points (from 82.9% to 85.9%, interval +0.9 to +5.2) and Apertus's by 1.2 (+0.1 to +2.4), both in all three runs. Qwen gains 1.5 points, but one of its three runs went the other way and the interval includes zero. Gemma loses 3.0 points, which cannot be told from chance either, because its server garbles whole exams at a time in both arms. The corrector takes about twice as long per answer for DeepSeek and Qwen, about three times as long for Apertus and about four times for Gemma.
 
 ## Setup
 
@@ -40,13 +40,13 @@ A difference is the mean of the corrector's three runs minus the mean of the bar
 
 <sub><i>Score in % of the maximum points over the 241 parts.</i></sub>
 
-DeepSeek scores higher with the corrector in every run, by 1.6 to 4.2 points, and Apertus by about a point. Qwen gained 2 to 3 points in the first two runs and lost 1.4 in the third, the run where its bare arm scored best. Gemma's runs differ by up to 8 points within one arm, which is more than the difference between the arms ([below](#gemmas-server)).
+DeepSeek scores higher with the corrector in every run, by 1.6 to 4.2 points, and Apertus by about a point. Qwen gained 2.4 and 3.4 points in the first two runs and lost 1.4 in the third, the run where its bare arm scored best. Gemma's runs differ by up to 14 points within one arm, which is more than the difference between the arms ([below](#gemmas-server)).
 
 ![Change in score per exam with the corrector](figures/correct-continue/correct_by_exam.png)
 
 <sub><i>Mean of the corrector's three runs minus the mean of the bare arm's, in % of the exam's maximum points. Blue cells are higher with the corrector, red cells lower.</i></sub>
 
-DeepSeek gains most on Baustatik II (+10), Geodätische Messtechnik (+6) and Baustatik I (+5), and loses only on Verkehrsplanung (−3), where Qwen loses too (−4). Gemma's column goes from +28 on Hydrology to −15 on Wasserbau, which reflects its server rather than the corrector. Six of the exams have only three to five problems, so their cells move a lot from run to run.
+DeepSeek gains most on Baustatik II (+10), Geodätische Messtechnik (+6) and Baustatik I (+5), and loses only on Verkehrsplanung (−3), where Qwen loses too (−4). Gemma's column goes from +28 on Hydrology to −15 on Wasserbau, which reflects its server rather than the corrector. Seven of the exams have only three to five problems, so their cells move a lot from run to run.
 
 ## What the corrector adds
 
@@ -78,7 +78,7 @@ Every model needed more continuations in run 2, which ran in the day on slower s
 
 Gemma's replies are often garbled in both arms: they start with or drift into fragments such as `ownload ownload ownload`, characters of other scripts or HTML entities. The parts are answered roughly exam by exam, so a period when the server garbles hits most of one exam in one arm and run. On Hydrology, Gemma's bare runs score 1.6%, 5.6% and 50.0% and its corrector runs 47.6%, 18.1% and 74.2%, while in baseline v3 it scored 89.5% and 74.6% there. On Wasserbau the dip falls on the corrector instead, with 36%, 44% and 48% for the bare runs against 14%, 46% and 21%.
 
-Gemma's per-exam changes and its overall −3.0 therefore mostly reflect when the server misbehaved in each stream. In the [combined experiment](combined.md), where both arms share the same first answers, the corrector raised Gemma's score by 6.6 points. A pilot found no sampling setting that made the garbling rarer ([runs/README.md](../../runs/README.md)), so it most likely comes from the server's deployment ([rag.md](rag.md#gemmas-garbled-answers)).
+Gemma's per-exam changes and its overall −3.0 therefore mostly reflect when the server garbled answers in each arm. In the [combined experiment](combined.md), where both arms share the same first answers, the corrector raised Gemma's score by 6.6 points. A pilot found no sampling setting that made the garbling rarer ([runs/README.md](../../runs/README.md)), so it most likely comes from the server's deployment ([rag.md](rag.md#gemmas-garbled-answers)).
 
 ## Cost
 
@@ -119,7 +119,7 @@ This run led to the two choices behind the December comparison. The time limit d
 
 <sub><i>Score in % of the maximum points over the 241 parts, mean over the runs. Only rows from the same nights can be compared directly, because the servers' speed changed from night to night.</i></sub>
 
-The continuation is the largest change for DeepSeek: about 18 points over the concise note, because it finishes the answers that DeepSeek used to lose empty at the time limit. Qwen and Apertus barely change. Gemma scores 8 to 11 points more than in v3, but the continuation hardly changed its score on 14 November, and the concise note had lowered it in v3 ([baseline.md](baseline.md#baseline-v3-the-concise-note)). The bare arm of this page agrees with the RAG run's within a point, ten days apart, for every model but Gemma (31.1 against 27.5). The corrector and the course excerpts each add 1.5 to 3 points for DeepSeek and Qwen, and the [combined experiment](combined.md) measures them together.
+The continuation is the largest change for DeepSeek: about 19 points over the concise note, on different nights, because it finishes the answers that DeepSeek used to lose empty at the time limit. Qwen and Apertus barely change. Gemma scores 8 to 11 points more than in v3, but the continuation hardly changed its score on 14 November, and the concise note had lowered it in v3 ([baseline.md](baseline.md#baseline-v3-the-concise-note)). The bare arm of this page agrees with the RAG run's within a point, ten days apart, for every model but Gemma (31.1 against 27.5). The corrector and the course excerpts each add 1.5 to 3 points for DeepSeek and Qwen, and the [combined experiment](combined.md) measures them together.
 
 ## Limits
 

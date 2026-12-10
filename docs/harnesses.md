@@ -94,7 +94,7 @@ Both were tried on three parts in November (`runs/2026-11-22_multiagent-debug.sh
 
 ## How a harness is built
 
-The code is in [`harnesses/`](../harnesses/), one file per component. For each answer, `solve` lends the harness a `Session`, through which every request goes. The session applies the modifiers and the excerpts, gives each request what is left of its agent's budget, continues a request cut off at the time limit, and records every request in the answer's trace. A strategy only decides which requests to send and which reply to hand in, and it sees what a student sees, never the solution. Each component has a version, recorded in the answer file, and a component's version changes whenever what it sends changes.
+The code is in [`harnesses/`](../harnesses/), one file per component. For each answer, `solve` gives the harness a `Session`, through which every request goes. The session applies the modifiers and the excerpts, gives each request what is left of its agent's budget, continues a request cut off at the time limit, and records every request in the answer's trace. A strategy only decides which requests to send and which reply to hand in, and it sees what a student sees, never the solution. Each component has a version, recorded in the answer file, and a component's version changes whenever what it sends changes.
 
 ```sh
 uv run python pipeline.py solve <exams> --models <models> --images --continuations 1 --harness correct

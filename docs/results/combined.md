@@ -2,7 +2,7 @@
 
 The [corrector](corrector.md) and the [course excerpts](rag.md) each raised the scores by a few points when measured on their own. This page asks whether they add up. Each model answered the 241 parts in four ways that cross the two: with neither, with the excerpts only, with the corrector only, and with both, always with the continuation. The comparison ran on the answers of the full RAG run, so the corrector checks exactly the first answers that were graded without it.
 
-**In short.** With both components, every model scores higher than with neither, by 3.3 to 5.1 points, and every one of these intervals excludes zero. The corrector raises every model's score without the excerpts, by 1.3 to 6.6 points, and still by 0.5 to 2.7 with them. For three of the four models the two components overlap: the corrector adds less on answers that already had the excerpts. Gemma scores 2.7 points more with the corrector alone than with both, a difference whose interval includes zero.
+**In short.** With both components, every model scores higher than with neither, by 3.3 to 5.1 points, and every one of these intervals excludes zero. The corrector raises every model's score without the excerpts, by 1.3 to 6.6 points, and with them by 2.3 to 2.7 points for three of the models, while Apertus's +0.5 could be chance. For three of the four models the corrector adds less on answers that already had the excerpts, though none of these differences can be told from chance. Gemma scores 2.8 points more with the corrector alone than with both, a difference whose interval includes zero.
 
 ## Setup
 
@@ -49,7 +49,7 @@ The horizontal arrows are the corrector, and all but one are blue: on the same f
 
 <sub><i>Changes in percentage points with their 95% intervals. Both: the two components together against neither. Interaction: the corrector's change with the excerpts minus its change without them, which is zero when the two components add up exactly.</i></sub>
 
-If the two components helped on different answers, their gains would add up and the interaction would be zero. For DeepSeek and Apertus the corrector gains about a point less with the excerpts, and for Qwen about a point more, all within what the choice of problems allows. For Gemma the corrector gains 6.6 points without the excerpts and only 2.7 with them, and once the corrector is there the excerpts' change turns negative (−2.8 points, with an interval that includes zero). Its interaction of −3.9 points only just reaches zero at the edge of its interval, so the two components probably help Gemma on the same answers: both raise its explanations, which the next section shows.
+If the two components helped on different answers, their gains would add up and the interaction would be zero. For DeepSeek and Apertus the corrector gains about a point less with the excerpts, and for Qwen about a point more, all within what the choice of problems allows. For Gemma the corrector gains 6.6 points without the excerpts and only 2.7 with them, and once the corrector is there the excerpts' change turns negative (−2.8 points, with an interval that includes zero). Its interaction of −3.9 points has an interval (−8.1 to +0.1) that just includes zero, so the two components may help Gemma on the same answers: both raise its explanations, which the next section shows.
 
 ## What the corrector changes
 

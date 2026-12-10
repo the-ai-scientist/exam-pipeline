@@ -18,9 +18,9 @@ The models run on the Swiss AI server, which serves open-weight models at CSCS a
 
 <sub><i>Each square is one model and each corner one harness, all with the continuation: neither component (top left), the course excerpts (bottom left), the corrector (top right) or both (bottom right). Along each arrow, the change in percentage points with its 95% interval over the problems; blue arrows are changes whose interval excludes zero. Runs 1 to 3 on the 241 parts.</i></sub>
 
-With the continuation and nothing else, DeepSeek earns 83.6% of the points, Qwen 66.3%, Gemma 27.9% and Apertus 18.1%. Adding both the corrector and the course excerpts raises every model's score, by 3.3 to 5.1 points, and every one of these intervals excludes zero ([combined.md](docs/results/combined.md#how-the-two-components-combine)). DeepSeek reaches 88.3% and Qwen 71.4%. For three of the models the two components overlap, as the corrector adds less to answers that already had the excerpts, and Gemma scores 2.7 points more with the corrector alone than with both, a difference whose interval includes zero. The excerpts help mostly on the parts whose question is text only, while on the parts whose question shows a figure no model gains measurably.
+With the continuation and nothing else, DeepSeek earns 83.6% of the points, Qwen 66.3%, Gemma 27.9% and Apertus 18.1%. Adding both the corrector and the course excerpts raises every model's score, by 3.3 to 5.1 points, and every one of these intervals excludes zero ([combined.md](docs/results/combined.md#how-the-two-components-combine)). DeepSeek reaches 88.3% and Qwen 71.4%. For three of the models the corrector adds less to answers that already had the excerpts, though none of these differences can be told from chance, and Gemma scores 2.8 points more with the corrector alone than with both, a difference whose interval includes zero. In the RAG run the excerpts help mostly on the parts whose question is text only, while on the parts whose question shows a figure no model gains measurably and Gemma loses 3.2 points.
 
-The largest single change came earlier and is not in this figure. In baseline v2, the reasoning models often ran out of time on the hardest parts while still reasoning, and handed in an empty answer. Continuing such a request once, with the model's own reasoning so far, raised Kimi's score by 31.6 points, GLM's by 21.1 and DeepSeek's by 13.9, on the same answers. Every later experiment therefore uses the continuation in all its harnesses.
+The largest single change came earlier and is not in this figure. In baseline v2, the reasoning models often ran out of time on the hardest parts while still reasoning, and handed in an empty answer. Continuing such a request once, with the model's own reasoning so far, raised Kimi's score by 31.6 points, GLM's by 21.1 and DeepSeek's by 13.9, on the same answers to the 278 parts of v2. From 25 November on, every experiment uses the continuation in all its harnesses.
 
 The problems are unreviewed drafts and the grader is a model, so the scores are preliminary. A score also depends on how busy the servers were, which is why the two harnesses of a comparison ran at the same time or, for the corrector, worked on the same saved first answers.
 
@@ -32,11 +32,11 @@ The problems are unreviewed drafts and the grader is a model, so the scores are 
 | 23–24 Oct | baseline v1, eight models with 16,000 tokens | the reasoning models used all their tokens without answering on a third of their answers | [archive/baseline-v1.md](docs/archive/baseline-v1.md) |
 | 1 Nov | baseline v2, eight models on eleven exams (the ten and a physics exam) with 48,000 tokens | DeepSeek highest, 94% on the parts without figures; on the parts with figures the time limit decides much of the ranking | [results/baseline.md](docs/results/baseline.md) |
 | 1–4 Nov | choice of the grader | DeepSeek shown the figures, about 3% of a part stricter than the reference | [results/graders.md](docs/results/graders.md) |
-| 5–6 Nov | failure modes of v2 | the strong models lose more points to empty answers than to wrong ones on calculations and parts with figures; without the figures, DeepSeek and Qwen score 15 to 20 points lower | [results/failure-modes.md](docs/results/failure-modes.md) |
+| 5–6 Nov | failure modes of v2 | the strong models lose more points to empty answers than to wrong ones on calculations and parts with figures; without the figures, the written answers of DeepSeek and Qwen score 15 to 20 points lower | [results/failure-modes.md](docs/results/failure-modes.md) |
 | 14 Nov | the continuation | +31.6 points for Kimi, +21.1 for GLM, +13.9 for DeepSeek, +4.4 for Qwen; Gemma and Apertus unchanged | [results/continuation.md](docs/results/continuation.md) |
 | 23 Nov | baseline v3 with the concise note, physics left out | shorter answers but no fewer time-outs | [results/baseline.md](docs/results/baseline.md#baseline-v3-the-concise-note) |
 | 24 Nov | the corrector, first run | most of DeepSeek's +9.7 came from a faster server, so harnesses are compared in the same night from then on | [results/corrector.md](docs/results/corrector.md#the-first-run-in-november) |
-| 27–29 Nov | course excerpts, five runs | +1.4 to +3.2 points, clear on the text-only parts, not measurable on the parts with a figure | [results/rag.md](docs/results/rag.md) |
+| 27–29 Nov | course excerpts, five runs | +1.4 to +3.2 points, clear on the text-only parts; on the parts with a figure no gain, and a loss for Gemma | [results/rag.md](docs/results/rag.md) |
 | 8–9 Dec | the corrector with the continuation, both arms in the same nights | +3.0 points for DeepSeek and +1.2 for Apertus; Qwen and Gemma within noise | [results/corrector.md](docs/results/corrector.md) |
 | 8–10 Dec | the corrector and the excerpts together | both together raise every model by 3.3 to 5.1 points | [results/combined.md](docs/results/combined.md) |
 
@@ -55,7 +55,8 @@ The pipeline and the database share one [uv](https://docs.astral.sh/uv/) environ
 
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh
-cd exam_pipeline
+git clone https://github.com/the-ai-scientist/exam-pipeline.git
+cd exam-pipeline
 uv sync
 uv run pytest -q
 mkdir -p ~/dslab-private && chmod 700 ~/dslab-private
