@@ -280,6 +280,7 @@ def style() -> None:
     plt.rcParams.update({
         "font.family": ["Helvetica Neue", "Helvetica", "Arial", "DejaVu Sans"], "font.size": LABEL,
         "figure.facecolor": SURFACE, "axes.facecolor": SURFACE, "savefig.facecolor": SURFACE,
+        "savefig.pad_inches": 0.25,  # a margin around the text that bbox_inches="tight" would crop at the edge
         "axes.edgecolor": GRID, "axes.labelcolor": SECONDARY, "axes.labelsize": LABEL, "text.color": INK,
         "xtick.color": SECONDARY, "ytick.color": INK, "xtick.labelsize": LABEL, "ytick.labelsize": LABEL,
         "axes.spines.top": False, "axes.spines.right": False, "axes.titlelocation": "left",
@@ -559,12 +560,15 @@ def by_exam(r: Report, order: list[str], subset: list, out: Path, stats: list[di
     ax.grid(which="minor", color=SURFACE, linewidth=2.5)
     ax.tick_params(which="minor", length=0)
     texts = [m for m in order if r.text_only(m)]
-    subtitle = ("Rows sorted by the mean over the models. Hatched: at least a quarter of the model's answers were "
-                "empty or never received." +
-                (f"\nRows with fewer than {MIN_PARTS} parts are very uncertain." if min(counts.values()) < MIN_PARTS
-                 else "") +
-                (f" {', '.join(texts)} is left out: it was given only the parts without figures." if texts else ""))
-    frame(fig, "Score of each model per exam, in % of the maximum points", subtitle, r.footer(), top=2.35, bottom=0.6, left=0.33, right=0.99)
+    lines = [("Rows sorted by the mean over the models. Hatched: at least a quarter of the model's answers were "
+              "empty or never received.")]
+    if min(counts.values()) < MIN_PARTS:
+        lines.append(f"Rows with fewer than {MIN_PARTS} parts are very uncertain.")
+    if texts:
+        lines.append(f"{', '.join(texts)} is left out: it was given only the parts without figures.")
+    # the column headers take about 0.7 in below the subtitle, whose lines take 0.25 in each
+    frame(fig, "Score of each model per exam, in % of the maximum points", "\n".join(lines), r.footer(),
+          top=1.35 + 0.25 * len(lines), bottom=0.6, left=0.33, right=0.99)
     fig.savefig(out / "by_exam.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 

@@ -117,7 +117,7 @@ def score_chart(rows: dict, counts: dict, runs: int) -> None:
         for y, (_, group, _) in zip(ys, groups):
             row = rows[(model, group)]
             before, after = float(row["without"]), float(row["with"])
-            color = SECONDARY if group == "all exams" else BLUE
+            color = DIVERGING[1] if after < before else SECONDARY if group == "all exams" else BLUE
             ax.plot([before, after], [y, y], color=color, linewidth=2.5, solid_capstyle="round", zorder=2)
             ax.scatter([before], [y], s=110, facecolor=SURFACE, edgecolor=color, linewidth=2, zorder=3)
             ax.scatter([after], [y], s=55, color=color, edgecolor=SURFACE, linewidth=1, zorder=4)
@@ -150,7 +150,7 @@ def score_chart(rows: dict, counts: dict, runs: int) -> None:
                fontsize=LABEL, loc="upper left", bbox_to_anchor=(0.005, 1 - 1.05 / fig.get_figheight()))
     frame(fig, "Scores without and with five excerpts of course material, by kind of part",
           f"Each model's score on the same parts, over {runs} runs. A line from the hollow to the filled dot is the "
-          "change the excerpts bring.", footer(runs), top=1.95, bottom=1.0, left=0.3, right=0.98)
+          "change the excerpts bring, in red where the score is lower with them.", footer(runs), top=1.95, bottom=1.0, left=0.3, right=0.98)
     fig.subplots_adjust(hspace=0.35, wspace=0.12)
     fig.savefig(OUT / "rag_scores.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
@@ -170,9 +170,9 @@ def heat_cells(ax: plt.Axes, cmap, bound: float, cells: list) -> None:
         clear = low > 0 or high < 0
         ax.add_patch(Rectangle((x - 0.48, y - 0.46), 0.96, 0.92, facecolor=fill, edgecolor="none", zorder=1))
         ink = ink_for(fill)
-        ax.text(x, y - 0.12, signed(value), ha="center", va="center", fontsize=NUMBER,
+        ax.text(x, y - 0.14, signed(value), ha="center", va="center", fontsize=NUMBER + 1,
                 color=ink, fontweight="bold" if clear else "normal", zorder=3)
-        ax.text(x, y + 0.24, f"{signed(low)} to {signed(high)}", ha="center", va="center", fontsize=SMALL - 1, color=ink,
+        ax.text(x, y + 0.24, f"{signed(low)} to {signed(high)}", ha="center", va="center", fontsize=SMALL + 1, color=ink,
                 zorder=3)
         if clear:
             ax.add_patch(Rectangle((x - 0.44, y - 0.42), 0.88, 0.84, fill=False, edgecolor=INK, linewidth=1.6,
@@ -228,8 +228,8 @@ def exam_chart(rows: dict, exams: list[str], counts: dict, runs: int) -> None:
     cells, labels = [], []
     for y, k in enumerate(order):
         c = counts[exams[k]]
-        labels.append(f"{COURSES[exams[k]]} · {c['parts']} parts in {len(c['problems'])} problems, "
-                      f"{c['words']} of them explanations or choices")
+        labels.append(f"{COURSES[exams[k]]}\n{c['parts']} parts in {len(c['problems'])} problems, "
+                      f"{c['words']} in words or choices")
         cells += [(y, x, rows[(model, exams[k])]) for x, model in enumerate(MODELS)]
     fig, ax = plt.subplots(figsize=(15, 0.62 * len(exams) + 3.4))
     heat_cells(ax, cmap, bound, cells)
@@ -238,8 +238,8 @@ def exam_chart(rows: dict, exams: list[str], counts: dict, runs: int) -> None:
     frame(fig, "Change in score per exam with five excerpts of course material",
           f"Score with the excerpts minus score without, in percentage points, over {runs} runs, and below it the 95% "
           "interval. Blue: higher with the excerpts; red: lower.\nFramed and bold: the interval excludes zero. "
-          "Exams sorted by the mean change of the four models. Explanations or choices: parts answered in words or "
-          "by choosing an option.", footer(runs), top=2.35, bottom=0.6, left=0.5, right=0.99)
+          "Exams sorted by the mean change of the four models. In words or choices: parts answered with an "
+          "explanation or by choosing an option.", footer(runs), top=2.0, bottom=0.6, left=0.3, right=0.99)
     fig.savefig(OUT / "rag_by_exam.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 

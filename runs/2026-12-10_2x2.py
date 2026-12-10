@@ -232,7 +232,7 @@ def corrector_chart(results: dict, counts: dict, problems: int) -> None:
             headers.append((header, y))
             y += 0.55
         rows_y.append(y)
-        labels.append(f"{label} · {counts[group][0]} parts in {counts[group][1]} problems")
+        labels.append(f"{label}\n{counts[group][0]} parts in {counts[group][1]} problems")
         for m, model in enumerate(MODELS):
             effects = results[(model, group)][1]
             cells += [(y, m * step, effects["corrector without excerpts"]),
@@ -259,7 +259,7 @@ def corrector_chart(results: dict, counts: dict, problems: int) -> None:
           "Score with the corrector minus score without, in percentage points, on the same first answers, and below it "
           "the 95% interval. Blue: higher with the corrector; red: lower.\nFramed and bold: the interval excludes "
           "zero, so the change is unlikely to come from the choice of problems. Rows with few problems have wide "
-          "intervals.", footer(problems), top=1.55, bottom=0.95, left=0.34, right=0.99)
+          "intervals.", footer(problems), top=1.55, bottom=0.95, left=0.22, right=0.99)
     save(fig, "2x2_corrector_by_group")
 
 

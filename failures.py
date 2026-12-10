@@ -513,7 +513,7 @@ def ways_charts(a: Answers, table: list[dict], out: Path) -> None:
     below = SUBTITLE_LINE * subtitle.count("\n")  # the legend goes below the last line of the subtitle
     legend(fig, 1.05 + below)
     frame(fig, "How the answers earn and lose their points, by kind of part", subtitle,
-          f"{a.report.footer()}\n{groups}{note}", top=1.85 + below, bottom=1.15, left=0.15)
+          f"{a.report.footer()}\n{groups}{note}", top=1.85 + below, bottom=1.4, left=0.15)
     fig.savefig(out / "ways_types.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
@@ -534,7 +534,7 @@ def ways_charts(a: Answers, table: list[dict], out: Path) -> None:
     subtitle = (f"On {more} of the {len(exams)} exams the strong models lose more points to empty answers than to wrong "
                 "ones.")
     frame(fig, "How the strong models earn and lose their points, by exam", subtitle,
-          f"{a.report.footer()}\n{STRONG_GROUP}: {', '.join(a.strong)}", top=1.85, bottom=1.15, left=0.37)
+          f"{a.report.footer()}\n{STRONG_GROUP}: {', '.join(a.strong)}", top=1.85, bottom=1.4, left=0.37)
     fig.savefig(out / "ways_exams.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
