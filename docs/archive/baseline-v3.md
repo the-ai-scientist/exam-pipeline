@@ -1,5 +1,7 @@
 # Baseline v3: four models on ten exams with the concise harness
 
+> Archived on 10 December 2026: the full report of baseline v3, kept as it was written apart from the paths of its links. Its main results are on the [baselines page](../results/baseline.md#baseline-v3-the-concise-note).
+
 Baseline v3 measures the four models of the harness work with the first harness, the concise modifier, and compares them with baseline v2, which had no harness. Each model answered every part of ten D-BAUG exams twice on 23 November 2026, and DeepSeek V4.1 Flash 1017 shown the figures graded the answers. Since the problems of the question database are still unreviewed drafts, the scores are preliminary.
 
 ## Setup
@@ -17,43 +19,43 @@ Baseline v3 measures the four models of the harness work with the first harness,
 
 DeepSeek is the 1017 version of V4.1 Flash, the one the server offers since v2; v2 ran the earlier version.
 
-**Harness.** The concise modifier ([concise.md](../harnesses/modifiers/concise.md)) adds one paragraph to the system message: the time for the question is limited, an unfinished answer is lost, so the model should reason only as far as the question needs, check each result once and write its final answer as soon as it is confident. Otherwise each model answers as in v2, in one request.
+**Harness.** The concise modifier ([concise.md](../harnesses.md#the-concise-note)) adds one paragraph to the system message: the time for the question is limited, an unfinished answer is lost, so the model should reason only as far as the question needs, check each result once and write its final answer as soon as it is confident. Otherwise each model answers as in v2, in one request.
 
 **Limits.** As in v2: 48,000 tokens, reasoning included, or 590 seconds, whichever comes first (290 seconds for Gemma and Apertus, whose server ends their requests at five minutes). An answer cut off at either limit keeps what it wrote and is graded on it.
 
-**Grading.** DeepSeek V4.1 Flash 1017, shown the figures of the question and of the solution, graded the 1,925 answers that arrived, with the grader prompt of v2; one of them got a valid grade only in a later grading pass, on 25 November. Three answers of DeepSeek never arrived (see below), which count 0. The grader is the newer version of the one we chose for v2 ([graders-v2.md](graders-v2.md)); it has not been checked against the reference grades itself.
+**Grading.** DeepSeek V4.1 Flash 1017, shown the figures of the question and of the solution, graded the 1,925 answers that arrived, with the grader prompt of v2; one of them got a valid grade only in a later grading pass, on 25 November. Three answers of DeepSeek never arrived (see below), which count 0. The grader is the newer version of the one we chose for v2 ([graders-v2.md](../results/graders.md)); it has not been checked against the reference grades itself.
 
-**Score.** As in v2: the points earned as a share of the maximum, over every part and both runs, with 95% bootstrap intervals over the problems ([pipeline.md](../system/pipeline.md#charts-of-the-models-analysispy)), which show how much a score depends on which problems are in the benchmark, not the variation between runs.
+**Score.** As in v2: the points earned as a share of the maximum, over every part and both runs, with 95% bootstrap intervals over the problems ([pipeline.md](../reference/commands.md#charts-of-the-models-analysispy)), which show how much a score depends on which problems are in the benchmark, not the variation between runs.
 
 ## What was measured
 
-![Answers asked, written and graded per model](figures/baseline-v3/coverage.png)
+![Answers asked, written and graded per model](../results/figures/baseline-v3/coverage.png)
 
 DeepSeek left 76 of its 482 answers empty, cut off at 590 seconds while it was still reasoning, and Qwen 8. Gemma and Apertus wrote out almost every answer. Three answers of DeepSeek never arrived: the server ended the stream of its run-2 answers to Hydraulik 4.b, 4.c and 4.d in the middle of the reasoning, three times each (see [the server](#the-server)).
 
 ## Score on the parts without figures
 
-![Score of each model on the parts without figures](figures/baseline-v3/overall.png)
+![Score of each model on the parts without figures](../results/figures/baseline-v3/overall.png)
 
 On the 90 parts without figures, DeepSeek scores 90%, Qwen 82%, Gemma 62% and Apertus 55%. In the paired bootstrap DeepSeek is ahead of Qwen by 7.7 points (interval 2.1 to 13.6), and ahead of Gemma and Apertus by 28 and 35. As in v2, these parts come mostly from the easier exams.
 
 ## Where the points went
 
-![Points earned and lost by each model](figures/baseline-v3/points.png)
+![Points earned and lost by each model](../results/figures/baseline-v3/points.png)
 
 Over all 241 parts, Qwen earned 67% of the points and DeepSeek 64%. DeepSeek lost a quarter of the points (25%) to answers cut off before anything was written and only 11% to wrong answers; Qwen answered almost every part and lost 31% on wrong ones. Gemma (20%) and Apertus (18%) wrote out nearly every answer and lost most of their points on wrong ones.
 
 ## Parts with figures, kinds of answer and exams
 
-![Score of each model on parts without and with figures](figures/baseline-v3/figures.png)
+![Score of each model on parts without and with figures](../results/figures/baseline-v3/figures.png)
 
 On the 151 parts with figures, Qwen scores 63% and DeepSeek 58%, while Gemma and Apertus score 11% and 10%. On its written answers alone (the ring), DeepSeek scores 84%: its gap to Qwen there comes from the time limit, not from wrong answers.
 
-![Score of each model per kind of answer](figures/baseline-v3/types.png)
+![Score of each model per kind of answer](../results/figures/baseline-v3/types.png)
 
 Every model scores lower on calculations than on written explanations. On the 34 drawings, which the models describe in words and the grader compares with the solution's figure, Qwen scores 55% and DeepSeek 44% (80% on what it wrote). The 22 multiple-choice parts have wide intervals.
 
-![Score of each model per exam](figures/baseline-v3/by_exam.png)
+![Score of each model per exam](../results/figures/baseline-v3/by_exam.png)
 
 DeepSeek and Qwen score 86–95% on Hydrology and Geologie und Petrographie and 25–63% on Baustatik I and II, Stahlbeton and Grundbau, where DeepSeek left at least a quarter of its answers empty (hatched). Qwen is ahead on Hydraulik (91% against 76%), DeepSeek on Wasserbau (87% against 65%). Gemma and Apertus both score at most 14% on five of the ten exams.
 
@@ -70,7 +72,7 @@ DeepSeek's run 2 counts its three answers that never arrived as 0. Gemma again m
 
 ## The concise harness against v2
 
-![Score with the concise harness and without it](figures/baseline-v3/concise_vs_v2.png)
+![Score with the concise harness and without it](../results/figures/baseline-v3/concise_vs_v2.png)
 
 The chart compares each run of v3 with each run of v2 on the 235 parts graded in all sixteen runs, the same parts for every model; six parts are left out because an answer or a grade is missing in one run. The difference is the mean of v3's two runs minus the mean of v2's, with its interval over the problems:
 
@@ -86,7 +88,7 @@ The chart compares each run of v3 with each run of v2 on the 235 parts graded in
 - **DeepSeek** is unchanged: both runs of v3 lie between the two runs of v2, which differ by 9 points. DeepSeek is also not quite the same model in the two baselines.
 - **Gemma** scores less: both runs of v3 are below both runs of v2. Its runs differ by 5 to 8 points within each baseline, so the drop is larger than its run-to-run variation, but not by much.
 
-![Change in score per exam with the concise harness](figures/baseline-v3/concise_by_exam.png)
+![Change in score per exam with the concise harness](../results/figures/baseline-v3/concise_by_exam.png)
 
 Per exam, Qwen gains most on Stahlbeton and Baustatik II (+11 and +10) and Apertus is higher by 2 to 9 points on eight of the ten exams and unchanged on the other two. Gemma is lower on seven exams, by up to 26 points on Wasserbau, and 52 points higher on Hydrology, where its v2 answers scored unusually low (25% and 35% against 82% in v3); without Hydrology its drop would be larger. Single cells rest on few problems and move a lot from run to run.
 
