@@ -74,3 +74,4 @@ The project's rules keep solutions and rubrics away from closed-model APIs, and 
 - **One grader.** DeepSeek grades every answer, its own included, and the reference grades it was checked against were checked by one person.
 - **The servers.** Their speed changes from night to night and moves the scores of the models that reach the time limit, which is why harnesses are only compared with a baseline run at the same time.
 - **Each part on its own.** A model does not see its answers to the earlier parts of a problem, and it cannot draw.
+- **No held-out exams.** The harnesses were tried out on the same ten exams they were then measured on, the RAG settings in a pilot on the two Baustatik exams, so their gains could be smaller on new exams.

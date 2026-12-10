@@ -136,3 +136,14 @@ To use a model in Ollama instead of the Swiss AI server, start it with `OLLAMA_C
 ## Tests
 
 `uv run pytest -q` runs the tests of the pipeline (`tests/`) and of the database (`problemdb/tests/`). The pipeline's tests use fake models and need no key, network or real exam. They run on the invented exam in [`examples/`](../../examples/README.md), and one places marker words in the solution, a criterion and the grading notes and checks that none of them reaches a request of `solve`.
+
+## Known problems
+
+The final review of the code found these problems, which we left as they are because a fix would change numbers already reported or because the runs they affect are over.
+
+- `analysis.py` scores every model over the number of runs of the model with the most, so in a report that mixes models with one and two runs, the missing run of the others counts as never received. It prints a warning when this happens. No result in the docs comes from such a report: the continuation comparison makes one report per model for this reason.
+- An answer that arrived but that the grader failed to grade is left out of the maximum by `analysis.py` and counted as lost by `failures.py` (outcome `not graded`). In v2 this concerns 3 of the 4,108 answers.
+- A connection error that comes after the time limit has passed loses the text received until then, although a stream that simply stops at that point is kept as cut off. `solve` writes no answer and asks again at its next start.
+- When the server refuses a request for the rate limit, the pause holds back only the requests that have not reserved a start time yet. Those already waiting for theirs still go out and may be refused in turn, and are then sent again like the first.
+- Before 24 November the time limit was checked only when a piece of the reply arrived, so a server that went silent could hold a request past it. 7 of the 4,108 answers of v2 ran 33 to 291 seconds over, and they were graded as they were. Since then a thread of its own reads the stream, and the limit holds.
+- An answer cut off at the time limit has no token count, since the server sends the counts in the last piece of the stream, which never comes.
