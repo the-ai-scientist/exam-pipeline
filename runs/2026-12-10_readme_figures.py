@@ -86,9 +86,9 @@ def continuation_chart() -> None:
     runs = {name(r["model"]): r["runs"] for r in rows}
     one = [m.split()[0].split("-")[0] for m, n in runs.items() if n == "1"]  # Kimi, GLM, DeepSeek
     frame(fig, "Change in score with the timeout continuation",
-          "The same answers scored twice: the first request alone, and continued once where it hit the time limit.\n"
+          "The same initial responses scored twice: alone, and continued once where the request hit the time limit.\n"
           "All 241 questions of the ten exams. Line: 95% interval from resampling the 86 exam problems.",
-          f"Answers of 14 November with baseline v2's prompt and limits · one run for {', '.join(one[:-1])} and "
+          f"Responses of 14 November with baseline v2's prompt and limits · one run for {', '.join(one[:-1])} and "
           f"{one[-1]}, two for the\nothers · graded by DeepSeek V4.1 Flash",
           top=1.25, bottom=1.25, left=0.2, right=0.97)
     save(fig, ROOT / "docs/results/figures/harness-1/continuation_change")
@@ -119,10 +119,11 @@ def harness_chart() -> None:
           "All 241 questions of the ten exams, three runs, every configuration with the timeout continuation.\n"
           "RAG: five passages of course material in each request. Corrector: the model checks its first answer\n"
           "and writes the final answer. Line: 95% interval from resampling the 86 exam problems.",
-          "First answers of 27-28 November, corrector run on 8-9 December · graded by DeepSeek V4.1 Flash\n"
-          "+ corrector reuses the same first answers, so its intervals are narrower; the RAG rows compare answers "
-          "written\nseparately. Each interval compares one configuration with the continuation only.",
-          top=1.75, bottom=1.7, left=0.27, right=0.97)
+          "Initial responses of 27-28 November, corrector run on 8-9 December · graded by DeepSeek V4.1 Flash\n"
+          "+ corrector reuses the saved initial responses of the continuation only, which controls for variability in "
+          "the\nfirst request; the two RAG rows compare separately generated responses. Each interval compares one\n"
+          "configuration with the continuation only.",
+          top=1.75, bottom=1.9, left=0.27, right=0.97)
     save(fig, ROOT / "docs/results/figures/2x2/harness_comparison")
 
 

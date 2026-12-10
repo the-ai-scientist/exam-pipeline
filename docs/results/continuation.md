@@ -4,7 +4,7 @@ The [failure modes](failure-modes.md) of baseline v2 showed that the strongest m
 
 The continuation, the first component we added to the harness, removes most of this effect. When a request is cut off at the time limit, a second request hands the model its own reasoning so far and asks for the final answer at once ([harnesses.md](../harnesses.md#the-continuation) shows the request). This page compares, on the same answers, how many answers each model finishes and how many points it earns with and without it.
 
-**In short.** With one continuation, the models that reason before they answer finish between 85% (Kimi) and all of their answers, and their scores rise: Kimi's by 31.6 points, GLM's by 21.1, DeepSeek's by 13.9 and Qwen's by 4.4, all with intervals that exclude zero. Gemma and Apertus finish more answers too, but their scores do not change, because their cut-off answers already contained text that was graded. The gains are on the parts with figures, where most of the cut-off answers are.
+**In short.** With one continuation, the models that reason before they answer finish between 85% (Kimi) and all of their answers, and their scores rise: Kimi's by 31.6 points, GLM's by 21.1, DeepSeek's by 13.9 and Qwen's by 4.4, all with intervals that exclude zero. On the 241 parts of the ten exams that the later experiments use, the rises are 34.1, 22.7, 14.9 and 4.6 points ([without the physics exam](#without-the-physics-exam)). Gemma and Apertus finish more answers too, but their scores do not change, because their cut-off answers already contained text that was graded. The gains are on the parts with figures, where most of the cut-off answers are.
 
 ## How it was measured
 
@@ -53,6 +53,10 @@ Not every continued answer finishes. Kimi finished half of its 84 continued answ
 ## Without the physics exam
 
 From baseline v3 on, the benchmark leaves out the physics exam ([benchmark.md](../benchmark.md#the-exams)). On the remaining 241 parts the comparison becomes:
+
+![Change in score with the continuation on the 241 parts, per model](figures/harness-1/continuation_change.png)
+
+<sub><i>The same chart as in the README: the change on the same initial responses, with its 95% interval over the 86 problems.</i></sub>
 
 | Model | Runs | Score, before → after | Difference | 95% interval |
 |---|---|---|---|---|

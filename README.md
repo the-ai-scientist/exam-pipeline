@@ -49,7 +49,7 @@ The models run under inference constraints set by the servers: 48,000 tokens and
 
 The original baseline sends a single request per question. We developed three components on top of it ([harness components](docs/harnesses.md)):
 
-- **Timeout continuation.** Reasoning models often reached the time limit before writing an answer: in baseline v2, 336 of the 339 empty answers had this cause. Since the time limit depends on server load rather than on the model, a timed-out request is continued once. The model receives the question and its reasoning so far, and is asked for its final answer.
+- **Timeout continuation.** Each request has a fixed time limit. Whether a model reaches it depends both on how long it reasons and on the server's throughput. In baseline v2, 336 of the 339 empty answers came from requests that hit the limit before the model had written anything. The continuation reduces the impact of this server-side constraint: a timed-out request is continued once with the question and the model's reasoning so far, and the model is asked for its final answer.
 - **Corrector.** The model under test answers first. A second request to the same model receives the question and this answer without its reasoning, checks it as an examiner would, and writes the final answer.
 - **Retrieval-augmented generation (RAG).** Before a run, five passages per question are retrieved from the course material of the ten courses (student summaries, exercise sheets and lecture material), using BM25 and multilingual embeddings. The passages are added to every request for that question.
 
@@ -59,25 +59,25 @@ All experiments after the evaluation of the continuation include it, so the cont
 
 ### Baseline performance and multimodal reasoning
 
-With a single request per question, DeepSeek V4.1 Flash scored highest in baseline v2 (278 questions, including the physics exam): 94% on the questions without figures and 67% overall. On the questions without figures, five of the eight models scored within 11 pp of each other. The questions with figures, which include almost all calculations, were much harder. Kimi K2.7 and GLM-5.3 Flash lost more points to timeouts than to wrong answers, while Qwen 3.6 35B and the weaker models lost their points mainly on wrong answers. When the figures were removed, DeepSeek's and Qwen's answers to these questions scored 15–20 pp lower, so the models do use the visual information. Details: [baselines](docs/results/baseline.md), [failure modes](docs/results/failure-modes.md).
+With a single request per question, DeepSeek V4.1 Flash scored highest in baseline v2 (278 questions, including the physics exam): 94% on the questions without figures and 67% overall. On the questions without figures, five of the eight models scored within 11 pp of each other. The questions with figures, which include almost all calculations, were much harder. Kimi K2.7 and GLM-5.3 Flash lost more points to timeouts than to wrong answers, while Qwen 3.6 35B and the weaker models lost their points mainly on wrong answers. When the figures were removed, DeepSeek's and Qwen's written answers to these questions scored 15–20 pp lower, so the models use the visual information. Details: [baselines](docs/results/baseline.md), [failure modes](docs/results/failure-modes.md).
 
 ### Automated grader reliability
 
-We compared six candidate graders with reference grades on 75 answers. On 50 randomly sampled answers, DeepSeek V4.1 Flash with figures awarded about 3% of a question's points less than the reference, so the scores are slightly conservative. On the 25 answers with the most disagreement between graders, every grader deviated substantially from the reference. Depending on the grader, a model's score changed by up to 11 pp. Large differences between models are therefore robust to the choice of grader, but the ranking of models with similar scores is not. Details: [grader validation](docs/results/graders.md).
+We compared six candidate graders with reference grades on 75 answers. On 50 randomly sampled answers, DeepSeek V4.1 Flash with figures awarded on average about 3% of a question's points less than the reference. On the 25 answers with the most disagreement between graders, every grader deviated substantially from the reference. Across the evaluated graders that graded every answer, a model's score varied by up to 11 pp: large differences between models held under all of them, while the ranking of models with similar scores depended on the grader. Details: [grader validation](docs/results/graders.md).
 
 ### Impact of timeout continuation
 
 ![Change in score with the timeout continuation, per model](docs/results/figures/harness-1/continuation_change.png)
 
-<sub><i>The same answers with and without one continuation, on the 241 questions of the ten exams, with 95% confidence intervals over the 86 problems.</i></sub>
+<sub><i>The same initial model responses, scored without and with one continuation, on the 241 questions of the ten exams. 95% confidence intervals over the 86 problems.</i></sub>
 
-One continuation of each timed-out request raised the scores of Kimi K2.7 by 34.1 pp, GLM-5.3 Flash by 22.7 pp, DeepSeek V4.1 Flash by 14.9 pp and Qwen 3.6 35B by 4.6 pp, all statistically significant. Both sides of the comparison use the same answers, so the differences come only from the continued requests. Gemma's and Apertus's scores changed by 0.1 pp; their timed-out answers already contained text that was graded. Details: [timeout continuation](docs/results/continuation.md).
+One continuation of each timed-out request raised the scores of Kimi K2.7 by 34.1 pp, GLM-5.3 Flash by 22.7 pp, DeepSeek V4.1 Flash by 14.9 pp and Qwen 3.6 35B by 4.6 pp, all statistically significant. Both configurations use the same initial model responses, so the differences come only from the continued requests. Gemma's and Apertus's scores changed by 0.1 pp; their timed-out responses already contained gradable text. Details: [timeout continuation](docs/results/continuation.md#without-the-physics-exam).
 
 ### Effect of the combined harness
 
 ![Change in score with RAG, the corrector or both, against the continuation only](docs/results/figures/2x2/harness_comparison.png)
 
-<sub><i>Changes against the continuation-only configuration on the 241 questions, three runs, with 95% confidence intervals over the 86 problems. The corrector was applied to the saved first answers, so its intervals are narrower by design.</i></sub>
+<sub><i>Changes against the continuation-only configuration on the 241 questions, three runs, with 95% confidence intervals over the 86 problems. The corrector row reuses the saved initial responses of the continuation-only configuration, which controls for variability in the first inference request; the two RAG rows compare separately generated responses.</i></sub>
 
 Combining RAG and the corrector raised every model's score by 3.3–5.1 pp over the continuation-only configuration, all statistically significant. DeepSeek V4.1 Flash reached 88.3% and Qwen 3.6 35B 71.4%. On its own, the corrector raised all four scores significantly, by 1.3–6.6 pp. RAG alone added 1.1–2.8 pp, significant only for Apertus in these runs. Details: [combined harness](docs/results/combined.md), [corrector](docs/results/corrector.md).
 
@@ -101,7 +101,7 @@ uv run pytest -q
 
 ### Synthetic example exam
 
-[`examples/`](examples/README.md) contains a synthetic exam in the database format, with three questions and planted answers for testing a grader. With `--fake`, mock model responses replace the API calls:
+[`examples/`](examples/README.md) contains a synthetic exam in the database format, with three questions and sample answers with known scores for testing a grader. With `--fake`, mock model responses replace the API calls:
 
 ```bash
 uv run python pipeline.py --fake --results /tmp/example solve examples/synthetic-ml/2026_hs --models fake/solver
@@ -155,7 +155,7 @@ retrieval.py    retrieval of the RAG passages, run before an experiment
 problemdb/      question database: format, conversion rules, validation and sync
 runs/           one script per experiment, and the scripts that draw the figures
 docs/           methodology, results, reference and archive
-examples/       synthetic example exam with planted answers
+examples/       synthetic example exam and sample answers with known scores
 tests/          offline tests
 results/        answers, grades and reports (not in the repository)
 ```
