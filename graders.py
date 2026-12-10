@@ -2,7 +2,6 @@
 benchmark is chosen, and the answers that are graded by hand.
 
     uv run python graders.py results/v2/_reports/11-exams
-    uv run python graders.py results/v2/_reports/11-exams
     uv run python graders.py <report> --retest <report of a second grading of the same answers>
 
 Reads the report's items.csv (one row per grade) and writes into <report>/graders/:
@@ -418,7 +417,7 @@ def bias(g: Grades, rng: np.random.Generator) -> list[dict]:
     return rows
 
 
-def number(value: str) -> float:
+def parse_number(value: str) -> float:
     return float(value) if value not in ("", None) else float("nan")
 
 
@@ -426,10 +425,10 @@ def costs(g: Grades) -> list[dict]:
     rows = []
     for grader in g.graders:
         records = g.costs[grader]
-        attempts = np.array([number(r["attempts"]) for r in records])
+        attempts = np.array([parse_number(r["attempts"]) for r in records])
         asked = attempts > 0  # an old report has no attempts, so its grades count in neither column
-        seconds = np.array([number(r["seconds"]) for r in records])[asked]
-        tokens = np.array([number(r["tokens"]) for r in records])[asked]
+        seconds = np.array([parse_number(r["seconds"]) for r in records])[asked]
+        tokens = np.array([parse_number(r["tokens"]) for r in records])[asked]
         parts = {g.part(a) for a in g.points[grader]}
         runs = {g.answers[a]["run"] for a in g.points[grader]}
         scope = [a for a in g.answers if g.part(a) in parts and g.answers[a]["run"] in runs]

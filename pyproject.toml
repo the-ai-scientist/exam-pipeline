@@ -2,6 +2,7 @@
 name = "exam-pipeline"
 version = "0.1.0"
 description = "Benchmark of open language models on ETH exams: the problem database and the pipeline that solves and grades it"
+license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
     "huggingface-hub>=2.2.0",

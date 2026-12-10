@@ -284,6 +284,18 @@ class Helpers(unittest.TestCase):
         reply = "<think>first idea\nsecond idea</think>\nThe answer is 4.<think>check</think>"
         self.assertEqual(common.strip_thinking(reply), "The answer is 4.")
 
+    def test_unclosed_or_unopened_thinking_is_removed(self):
+        # cut off while still reasoning: nothing of the reasoning may reach the grader
+        self.assertEqual(common.strip_thinking("The answer is<think>let me check this again"), "The answer is")
+        # a server that leaves out the opening tag
+        self.assertEqual(common.strip_thinking("first idea\nsecond idea</think>\nThe answer is 4."), "The answer is 4.")
+
+    def test_limits_must_be_positive(self):
+        self.assertEqual(pipeline.positive(float)("1.5"), 1.5)
+        for text in ("0", "-3"):
+            with self.assertRaises(argparse.ArgumentTypeError):
+                pipeline.positive(int)(text)
+
     def test_grade_is_found_after_thinking_and_inside_a_fence(self):
         # the braces in the thinking would come first if it were not removed before parsing
         reply = '<think>the {first} step</think>The grade:\n```json\n{"total": 1, "steps": [{"index": 1}]}\n```\nDone.'

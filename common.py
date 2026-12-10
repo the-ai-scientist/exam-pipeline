@@ -105,8 +105,11 @@ def model_list(text: str) -> list[str]:
 
 
 def strip_thinking(text: str) -> str:
-    """Remove the <think>...</think> block that some reasoning models put before their answer."""
-    return re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
+    """Remove the reasoning that some models put in their reply before the answer: a <think>...</think> block, a
+    <think> block that was never closed, as in a reply cut off while the model was still reasoning, and everything
+    before a </think> whose opening tag the server left out."""
+    text = re.sub(r"<think>.*?(?:</think>|\Z)", "", text, flags=re.DOTALL)
+    return text.rsplit("</think>", 1)[-1].strip()
 
 
 def parse_json(text: str) -> dict:

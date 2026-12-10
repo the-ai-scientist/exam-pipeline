@@ -59,7 +59,7 @@ from analysis import (
     short,
     style,
 )
-from common import model_folder, read_json, slug
+from common import BARE_HARNESS, model_folder, read_json, slug
 from graders import draws, kind, percentile, write
 
 STRONG = 75.0  # a strong model scores at least this, in %, on the parts without figures
@@ -125,6 +125,7 @@ class Answers:
         self.order = sorted(r.models(), key=lambda m: -self.scores[m])
         self.strong = [m for m in self.order if self.scores[m] >= STRONG]
         self.db = database(r.selection)
+        self.harness = r.selection.get("harness", BARE_HARNESS)  # the grades of this report's harness only
         results = folder.resolve().parents[1]  # <results>/_reports/<report>
         rows: dict[tuple, dict] = {}
         self.parts: dict[tuple[str, str], dict] = {}
@@ -170,7 +171,7 @@ class Answers:
                                    "no points" if share == 0 else "some points")})
         if written:
             path = (results / exam / "grades" / model_folder(row["grader_model"], row["grader_images"] == "True")
-                    / model_folder(row["solver_model"], row["solver_images"] == "True") / f"run{run}"
+                    / model_folder(row["solver_model"], row["solver_images"] == "True", self.harness) / f"run{run}"
                     / f"{slug(item)}.json")
             grade = read_json(path)
             criteria = part["criteria"]

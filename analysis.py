@@ -105,6 +105,7 @@ class Report:
         self.graded: dict[str, dict[tuple[str, str], list[tuple[float, bool]]]] = defaultdict(lambda: defaultdict(list))
         self.graders, self.limits, self.grader_images = set(), set(), set()
         self.all_graders: dict[str, tuple[str, str]] = {}  # label: (grader_model, grader_images), for every grader
+        images: dict[str, set[str]] = defaultdict(set)  # model: whether its answers were given the figures
         with (folder / "items.csv").open(encoding="utf-8") as f:
             for row in csv.DictReader(f):
                 self.all_graders[label(row["grader_model"], row["grader_images"])] = (row["grader_model"],
@@ -118,10 +119,15 @@ class Report:
                 if row["stale"]:
                     continue
                 self.graded[short(row["solver_model"])][part].append((float(row["points"]), row["answer_chars"] == "0"))
+                images[short(row["solver_model"])].add(row["solver_images"])
                 self.graders.add(short(row["grader_model"]))
                 self.grader_images.add(row["grader_images"])
                 if row.get("max_tokens"):
                     self.limits.add(int(row["max_tokens"]))
+        both = sorted(model for model, seen in images.items() if len(seen) > 1)
+        if both:
+            sys.exit(f"{folder}: {', '.join(both)} answered both with and without the figures, and the charts would "
+                     "pool the two into one score. Make a report of each in its own results folder.")
         # the answers that arrived, graded or not, on the parts this grader graded: model: part: answers
         self.answered: dict[str, dict[tuple[str, str], int]] = defaultdict(lambda: defaultdict(int))
         self.has_answers = (folder / "answers.csv").exists()
@@ -132,6 +138,10 @@ class Report:
                         self.answered[short(row["solver_model"])][(row["exam_id"], row["item_id"])] += 1
         self.runs = max([len(runs) for model in self.graded.values() for runs in model.values()]
                         + [n for model in self.answered.values() for n in model.values()], default=1)
+        runs = {model: max(len(runs) for runs in parts.values()) for model, parts in self.graded.items()}
+        if len(set(runs.values())) > 1:
+            print(f"Warning: the models have different numbers of runs ({', '.join(f'{m} {n}' for m, n in sorted(runs.items()))}), "
+                  f"and a run a model does not have counts as never received.", file=sys.stderr)
         # what a run without a grade counts as: never received, or (without answers.csv) possibly not graded
         self.missing_label = "never received" + (" or not graded" if not self.has_answers else "")
         selection = folder / "selection.json"
