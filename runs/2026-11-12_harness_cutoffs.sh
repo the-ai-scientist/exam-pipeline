@@ -1,6 +1,6 @@
 #!/bin/zsh
 # The first harness tool on the whole benchmark, night of 12 to 13 Nov 2026: every answer of baseline v2 that was cut
-# off at the time limit is asked again, in the same run, with the continuation tool (docs/harness-1.md). Each model gets
+# off at the time limit is asked again, in the same run, with the continuation tool (docs/results/continuation.md). Each model gets
 # a time limit just under the one of its server and, when it reaches it, one continuation in mode conclude: Kimi K2.7
 # 590 s (CSCS ends requests after 10 min), Gemma 4 31B and Apertus v1.5 70B 290 s (5 min), and the RCP models
 # GLM-5.3 Flash, DeepSeek V4.1 Flash and Qwen 3.6 35B 880 s, since two GLM answers of the pilot suggest that RCP now

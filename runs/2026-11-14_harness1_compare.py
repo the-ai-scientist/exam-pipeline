@@ -1,6 +1,6 @@
 """Harness 1 before and after: the scores of baseline v2 against v2 with the continuation tool, model by model.
 
-    uv run python runs/2026-11-14_harness1_compare.py [--charts docs/figures/harness-1]
+    uv run python runs/2026-11-14_harness1_compare.py [--charts docs/archive/figures/harness-1]
 
 The night run of 12 Nov (runs/2026-11-12_harness_cutoffs.sh, results/harness-1/full) asked again, with one
 continuation in mode conclude, the 429 answers of v2 that were cut off at the time limit. Every other answer of v2 is

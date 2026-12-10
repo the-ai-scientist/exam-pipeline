@@ -5,7 +5,7 @@
 # Kimi K2.7 and on RCP, 290 s for Gemma 4 31B and Apertus v1.5 70B, which CSCS ends after five minutes). "Before" is
 # that first request graded on its own, "after" the answer once continued, so both come from the same sample, server
 # load and grader; the run on 12 Nov (runs/2026-11-12_harness_cutoffs.sh) asked again only v2's cut-off answers, which
-# gave them a second try that fast answers never had, at another time of day than v2 (docs/harness-1.md).
+# gave them a second try that fast answers never had, at another time of day than v2 (docs/results/continuation.md).
 #
 # Models: the three that the next harnesses are evaluated on, Gemma 4 31B, Apertus v1.5 70B and Qwen 3.6 35B, in both
 # runs (this is also their baseline with harness 1 switched on), and Kimi K2.7, GLM-5.3 Flash and DeepSeek V4.1 Flash

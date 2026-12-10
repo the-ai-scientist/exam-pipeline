@@ -15,7 +15,7 @@ raise the token budget.
 
 Without the sandbox, agent.respond continues the agent's request up to `count` times. With the sandbox, the agent's
 closing request (agent._close) takes the handover and this budget instead of its small allowance, once; it always
-concludes, since the closing request asks for the final answer. Measured as harness 1 in docs/results/harness-1.md.
+concludes, since the closing request asks for the final answer. Measured as harness 1 in docs/results/continuation.md.
 """
 
 from __future__ import annotations

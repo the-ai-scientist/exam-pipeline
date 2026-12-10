@@ -818,7 +818,7 @@ def main(argv: list[str] | None = None) -> None:
             write(out / f"{name}.csv", rows)
     summary(g, tables, complete)
     style()
-    unchecked = "agreement between graders, not correctness (checked in docs/results/graders-v2.md)"
+    unchecked = "agreement between graders, not correctness (checked in docs/results/graders.md)"
     written = (f"written answers only: an empty answer gets 0 without a request · {unchecked} · 95% intervals: which "
                f"problems happen to be in the benchmark ({DRAWS:,} draws)")
     charts = [ranking_chart(tables["leaderboard"], "every answer counts, an empty one as 0; an answer a grader failed "

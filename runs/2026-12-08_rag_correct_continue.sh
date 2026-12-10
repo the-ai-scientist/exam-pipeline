@@ -2,7 +2,7 @@
 # The whole harness on the full bench: the correct strategy with the continuation and the excerpts of course material,
 # built on the answers of the RAG run.
 #
-# The correct strategy asks a proposer, then a corrector (docs/harnesses/strategies/correct.md). Its proposer sends the
+# The correct strategy asks a proposer, then a corrector (docs/harnesses.md). Its proposer sends the
 # same requests as the bare strategy's one agent, so the answers of the RAG run's arm bare+continue+rag-courses
 # (runs/2026-11-27_rag_full.sh, five runs, results/rag-full/) serve as the proposals: solve --proposals replays each
 # one's requests, its continuation included, and only the corrector is asked, with the continuation and the same five

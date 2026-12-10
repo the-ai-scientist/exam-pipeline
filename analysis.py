@@ -254,7 +254,7 @@ class Report:
         seen = "with the figures" if self.grader_images == {"True"} else "text only"
         drafts = "problems are unreviewed drafts" if self.selection.get("allow_draft") else "reviewed problems"
         return (f"{self.runs} run{'s' * (self.runs != 1)} · {budget} · graded by {', '.join(sorted(self.graders))} "
-                f"({seen}; graders checked in docs/results/graders-v2.md) · {drafts} · the models are in the same order in "
+                f"({seen}; graders checked in docs/results/graders.md) · {drafts} · the models are in the same order in "
                 "every chart")
 
     def exam_label(self, exam: str, parts: int) -> str:

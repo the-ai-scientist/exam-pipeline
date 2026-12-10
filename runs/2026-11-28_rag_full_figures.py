@@ -1,4 +1,4 @@
-"""The charts of the full RAG run (docs/results/rag-full.md), drawn from the comparison's CSV.
+"""The charts of the full RAG run (docs/results/rag.md), drawn from the comparison's CSV.
 
     uv run python runs/2026-11-28_rag_full_figures.py results/rag-full
 
@@ -41,7 +41,7 @@ from analysis import (
 
 OUT = ROOT / "docs/results/figures/rag-full"
 MODELS = ("DeepSeek V4.1 Flash 1017", "Qwen 3.6 35B", "Gemma 4 31B", "Apertus v1.5 70B")
-# the courses as docs/results/rag-full.md names them
+# the courses as docs/results/rag.md names them
 COURSES = {"baustatik-i": "Baustatik I", "baustatik-ii": "Baustatik II",
            "geodaetische-messtechnik": "Geodätische Messtechnik", "geologie-und-petrographie": "Geologie und Petrographie",
            "grundbau": "Grundbau", "hydraulik": "Hydraulik", "hydrology": "Hydrology",

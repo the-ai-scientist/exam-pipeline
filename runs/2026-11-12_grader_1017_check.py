@@ -4,7 +4,7 @@ On the evening of 11 Nov 2026 the server stopped listing RCP-AIaaS/deepseek-ai/D
 RCP-AIaaS/deepseek-ai/DeepSeek-V4.1-Flash-1017; whether it is the same model under a new name or a new checkpoint is
 not stated. This script lets the new name grade, shown the figures, 60 answers of v2 that the old one graded the same
 way, and compares the points. Graded twice with the same request, the old DeepSeek gave the same points to 93-94% of
-the answers (docs/graders-v2.md), so a model that is the same should come close to that on the parts without figures,
+the answers (docs/results/graders.md), so a model that is the same should come close to that on the parts without figures,
 without moving the points in one direction.
 
     uv run python runs/2026-11-12_grader_1017_check.py draw
@@ -34,7 +34,7 @@ NEW = "RCP-AIaaS/deepseek-ai/DeepSeek-V4.1-Flash-1017"
 V2 = ROOT / "results/v2"
 OUT = ROOT / "results/harness-1/grader-check"
 PER_GROUP = 30
-SAME_TWICE = "93-94%"  # the old DeepSeek's own agreement with itself, docs/graders-v2.md
+SAME_TWICE = "93-94%"  # the old DeepSeek's own agreement with itself, docs/results/graders.md
 
 
 def sample() -> list[dict]:

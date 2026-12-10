@@ -1,8 +1,8 @@
 #!/bin/zsh
-# Rebuilds the report of baseline v3 (the concise harness) and every chart in docs/results/benchmark-v3.md, from the
+# Rebuilds the report of baseline v3 (the concise note) and its charts (docs/results/baseline.md), from the
 # answers and grades in results/v3 and, for the comparison, results/v2, without any request to a model. The charts of
 # the models use DeepSeek V4.1 Flash 1017 shown the figures, the grader of v3, over both runs. The charts are then
-# copied into docs/results/figures/baseline-v3/, those of the correct strategy into docs/results/figures/correct-v3/,
+# copied into docs/results/figures/baseline-v3/, those of the correct strategy into docs/archive/figures/correct-v3/,
 # and those of correct with the continuation (results/correct-continue) into docs/results/figures/correct-continue/.
 set -eu
 cd "${0:A:h}/.."  # the repository, wherever it is
@@ -31,13 +31,13 @@ done
 echo "Figures in $OUT that differ from the last commit:"
 git status --short $OUT
 
-# The correct strategy with concise on the same parts (docs/results/correct-v3.md): its report, its charts and the
+# The correct strategy with concise on the same parts (docs/archive/correct-v3.md): its report, its charts and the
 # comparison with concise by runs/2026-11-25_correct_vs_concise.py.
 CORRECT="$V/_reports/10-exams~correct+concise"
 uv run python pipeline.py --results $V report "${EXAMS[@]}" --allow-draft --harness correct --concise
 uv run python analysis.py $CORRECT --grader "DeepSeek V4.1 Flash 1017 with figures"
 uv run python runs/2026-11-25_correct_vs_concise.py
-OUT=docs/results/figures/correct-v3
+OUT=docs/archive/figures/correct-v3
 mkdir -p $OUT
 for name in coverage overall points figures types by_exam correct_vs_concise correct_by_exam; do
   cp "$CORRECT/analysis/RCP-AIaaS_deepseek-ai_DeepSeek-V4.1-Flash-1017-images/$name.png" $OUT/
@@ -45,7 +45,7 @@ done
 git status --short $OUT
 
 # The correct strategy with the continuation against bare with the continuation, same nights
-# (docs/results/correct-continue.md): both reports, the charts of the correct report and the comparison by
+# (docs/results/corrector.md): both reports, the charts of the correct report and the comparison by
 # runs/2026-12-09_correct_continue.py.
 CC=results/correct-continue
 for arm in bare correct; do

@@ -11,7 +11,7 @@ results folder, by default results/ in this repository (ignored by git):
 exams.py reads the exams from the question database, tools.py holds the helper commands models, vision and view, and
 common.py the helpers shared by them, and harnesses/ how a model answers (solve --harness and its modifiers). Console
 output never contains exam text. The points printed by grade and report are results and stay private. The commands
-are described in docs/system/pipeline.md, the harnesses in docs/harnesses/.
+are described in docs/reference/commands.md, the harnesses in docs/harnesses.md.
 """
 
 import argparse

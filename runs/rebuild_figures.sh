@@ -1,9 +1,11 @@
 #!/bin/zsh
-# Rebuilds the report of baseline v2 and every chart used in the docs, from the answers and grades in results/v2,
-# without any request to a model. The charts of the models use DeepSeek V4.1 Flash shown the figures, the chosen
+# Rebuilds the report of baseline v2 and the charts of the docs that come from it and from the continuation, from the
+# answers and grades in results/v2 and results/harness-1, without any request to a model. The other charts of the docs
+# are redrawn by the scripts listed in runs/README.md. The charts of the models use DeepSeek V4.1 Flash shown the figures, the chosen
 # grader, over both runs; the charts of the graders compare them on run 1, the only run they all graded, and against
 # the checked reference grades (leo.json) of both samples; the failure-modes charts use the chosen grader as well.
-# The charts are then copied into docs/results/figures/.
+# The charts are then copied into docs/results/figures/ and, for the archived first run of the continuation,
+# docs/archive/figures/harness-1/.
 set -eu
 cd "${0:A:h}/.."  # the repository, wherever it is
 V=results/v2
@@ -42,8 +44,8 @@ for name in ways_types ways_exams; do
 done
 # harness 1, from results/harness-1: v2 before and after the continuation tool (first run, archived), and the run on
 # every answer with the first request alone against the continued answer
-uv run python runs/2026-11-14_harness1_compare.py --charts docs/results/figures/harness-1
+uv run python runs/2026-11-14_harness1_compare.py --charts docs/archive/figures/harness-1
 uv run python runs/2026-11-15_harness1_rerun_compare.py --charts docs/results/figures/harness-1
 echo "Figures in docs/results/figures that differ from the last commit:"
 git status --short docs/results/figures/baseline-v2 docs/results/figures/graders-v2 docs/results/figures/failure-modes \
-  docs/results/figures/harness-1
+  docs/results/figures/harness-1 docs/archive/figures/harness-1
