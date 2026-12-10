@@ -458,7 +458,7 @@ class Streaming(unittest.TestCase):
 
     def test_stream_that_stops_without_a_finish_reason_is_not_a_reply(self):
         chunks = [self.chunk(reasoning="let me think"), self.chunk(content="The answer is\nSECRET")]  # no finish
-        client, create = self.client(chunks)
+        client, _ = self.client(chunks)
 
         with self.assertRaises(llm.IncompleteReply) as caught:
             client.chat("some-model", [], "solve")
@@ -470,7 +470,7 @@ class Streaming(unittest.TestCase):
         usage = {"prompt_tokens": 10, "completion_tokens": 5}
         chunks = [self.chunk(content="partial", finish="abort"),
                   SimpleNamespace(choices=[], usage=SimpleNamespace(model_dump=lambda: usage))]
-        client, create = self.client(chunks)
+        client, _ = self.client(chunks)
 
         with self.assertRaises(llm.IncompleteReply) as caught:
             client.chat("some-model", [], "solve")
@@ -1845,10 +1845,10 @@ class Continuations(PipelineTest):
 class GraderPanel(PipelineTest):
     """graders.py and analysis.py --grader: several graders of the same answers."""
 
-    COLUMNS = ["grader_model", "grader_images", "solver_model", "solver_images", "run", "exam_id", "item_id",
+    COLUMNS = ("grader_model", "grader_images", "solver_model", "solver_images", "run", "exam_id", "item_id",
                "problem", "answer_type", "figures", "question_figures", "solution_figures", "points", "max_points",
                "max_tokens", "finish_reason", "answer_chars", "flag_for_review", "stale", "grade_attempts",
-               "grade_seconds", "grade_tokens"]
+               "grade_seconds", "grade_tokens")
 
     def handmade_report(self, tmp, grades):
         """A report folder whose items.csv holds the grades, each a dict with grader, item and points, and where they
@@ -1984,8 +1984,8 @@ class GraderPanel(PipelineTest):
             self.run_pipeline(results, "solve", str(SYNTHETIC), "--models", "fake/a,fake/b")
             for grader in ("fake/one", "fake/two"):
                 self.run_pipeline(results, "grade", str(SYNTHETIC), "--model", grader)
-            failed = sorted((results / EXAM_ID / "grades" / common.model_folder("fake/two", False)
-                             / common.model_folder("fake/a", False) / "run1").glob("*.json"))[0]
+            failed = min((results / EXAM_ID / "grades" / common.model_folder("fake/two", False)
+                          / common.model_folder("fake/a", False) / "run1").glob("*.json"))
             failed.unlink()  # as if every request for this grade had failed
             self.run_pipeline(results, "report", str(SYNTHETIC))
             report = results / "_reports" / EXAM_ID

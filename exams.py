@@ -19,8 +19,8 @@ from exam_items import Criterion, ExamItem, Grading, Question
 # the same way. Without this line, `import problemdb` would import the folder problemdb/ next to this file as an
 # empty package.
 sys.path.insert(0, str(Path(__file__).resolve().parent / "problemdb" / "scripts"))
-import problemdb as db  # noqa: E402
-import validate  # noqa: E402
+import problemdb as db
+import validate
 
 PATHS_HELP = ("exam folders, subject folders or the whole data folder of the question database, such as "
               "problemdb/data/hydrology/2019_hs, problemdb/data/hydrology or problemdb/data")

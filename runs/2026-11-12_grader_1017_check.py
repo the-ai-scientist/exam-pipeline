@@ -27,7 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from common import model_folder, slug  # noqa: E402
+from common import model_folder, slug
 
 OLD = "RCP-AIaaS/deepseek-ai/DeepSeek-V4.1-Flash"
 NEW = "RCP-AIaaS/deepseek-ai/DeepSeek-V4.1-Flash-1017"

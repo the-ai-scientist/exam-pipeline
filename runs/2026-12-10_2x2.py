@@ -35,7 +35,7 @@ from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.patches import Rectangle
 
 import analysis
-from analysis import BLUE, GRID, INK, LABEL, MUTED, NUMBER, SECONDARY, SMALL, Report, frame, short, style
+from analysis import BLUE, INK, LABEL, MUTED, SECONDARY, SMALL, Report, frame, short, style
 
 
 def load(name: str, file: str):

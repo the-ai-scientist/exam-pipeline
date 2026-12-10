@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Charts and statistics of a report: what was measured, and how the models compare overall and per kind of question.
 
     uv run python analysis.py results/v2/_reports/11-exams --grader "DeepSeek V4.1 Flash with figures"
@@ -45,12 +44,12 @@ from pathlib import Path
 import matplotlib
 
 matplotlib.use("Agg")  # files only, no window
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-from matplotlib.colors import LinearSegmentedColormap, to_rgb  # noqa: E402
-from matplotlib.patches import Rectangle  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib.colors import LinearSegmentedColormap, to_rgb
+from matplotlib.patches import Rectangle
 
-from common import model_folder  # noqa: E402
+from common import model_folder
 
 DRAWS = 2000  # bootstrap draws
 SEED = 0  # so that the intervals are the same every time

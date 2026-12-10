@@ -28,14 +28,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-import numpy as np  # noqa: E402
+import numpy as np
 
-import exam_items  # noqa: E402
-import exams  # noqa: E402
-import images  # noqa: E402
-import prompts  # noqa: E402
-from analysis import DRAWS, short  # noqa: E402
-from common import read_json, slug, write_csv, write_json  # noqa: E402
+import exam_items
+import exams
+import images
+import prompts
+from analysis import DRAWS, short
+from common import read_json, slug, write_csv, write_json
 
 V = ROOT / "results" / "v2"
 DATA = ROOT / "problemdb" / "data"

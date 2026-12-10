@@ -36,8 +36,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-import analysis  # noqa: E402
-from analysis import Report  # noqa: E402
+import analysis
+from analysis import Report
 
 OLD = "RCP-AIaaS/deepseek-ai/DeepSeek-V4.1-Flash"  # the grader of v2, and DeepSeek's name in v2
 NEW = "RCP-AIaaS/deepseek-ai/DeepSeek-V4.1-Flash-1017"  # the same model's name on the server since 11 Nov

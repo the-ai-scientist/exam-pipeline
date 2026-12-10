@@ -57,9 +57,9 @@ def _number_drawing(number: int, scale: int, margin: int) -> tuple[int, int, Pix
     def pixel(x: int, y: int) -> tuple[int, int, int]:
         column, line = x // scale - margin, y // scale - margin
         digit, offset = divmod(column, 6)
-        if 0 <= line < 7 and 0 <= column and offset < 5 and digit < len(text):
-            if DIGITS[text[digit]][line][offset] == "#":
-                return (0, 0, 0)
+        if (0 <= line < 7 and 0 <= column and offset < 5 and digit < len(text)
+                and DIGITS[text[digit]][line][offset] == "#"):
+            return (0, 0, 0)
         return (255, 255, 255)
 
     return columns * scale, lines * scale, pixel

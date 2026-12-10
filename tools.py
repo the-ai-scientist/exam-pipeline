@@ -62,7 +62,7 @@ def ask_vision(llm: LLM, model: str, system: str | None, urls: list[str], questi
         reply, info = llm.chat(model, messages, "vision", {"numbers": numbers}, max_tokens=2000, thinking=False)
     except IncompleteReply as error:  # the model may read images; its reply just did not arrive whole
         return f"reply stopped early ({error})", False
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001  any other error means the model cannot read images
         return f"no images ({type(error).__name__}: {str(error)[:150]})", False
     answer = strip_thinking(reply)
     expected = " ".join(map(str, numbers))

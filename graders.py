@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """How far the graders agree, when several graded the same answers: the comparison from which the grader of the
 benchmark is chosen, and the answers that are graded by hand.
 
@@ -40,16 +39,16 @@ import json
 import sys
 from collections import Counter, defaultdict
 from collections.abc import Callable
-from itertools import combinations
+from itertools import combinations, pairwise
 from pathlib import Path
 
 import numpy as np
 
 from analysis import (BLUE, DRAWS, GRID, INK, LABEL, MUTED, NUMBER, SECONDARY, SEED, SURFACE, frame, ink_for, label,
                       listing, short, style)
-import matplotlib.pyplot as plt  # noqa: E402  (after analysis, which chooses the backend that writes files only)
-from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
-from matplotlib.patches import Patch, Rectangle  # noqa: E402
+import matplotlib.pyplot as plt  # after analysis, which chooses the backend that writes files only
+from matplotlib.colors import LinearSegmentedColormap
+from matplotlib.patches import Patch, Rectangle
 
 KINDS = ("no figures", "question figures", "solution figures")
 TEXT_KINDS = ("no figures", "question figures")  # the parts a grader without the figures grades
@@ -257,7 +256,7 @@ def alpha_table(g: Grades, rng: np.random.Generator) -> list[dict]:
             continue
         given = {a: [g.share(x, a) for x in graders if a in g.points[x]] for a in written}
 
-        def contested(a: tuple) -> bool:  # the answers on which the graders' median is neither nothing nor full marks
+        def contested(a: tuple, given: dict = given) -> bool:  # the answers on which the graders' median is neither nothing nor full marks
             return len(given[a]) >= 2 and 0 < float(np.median(given[a])) < 1
 
         for name, keep in subsets(g) + [("contested", contested)]:
@@ -647,7 +646,7 @@ def ranking_chart(rows: list[dict], footer: str, out: Path) -> str | None:
         order = sorted(scores, key=lambda m: -np.median(list(scores[m].values())))
         same = Counter(tuple(sorted(scores, key=lambda m: -scores[m].get(x, -1))) for x in graders).most_common(1)
         orders.append((title.lower(), same[0][1], len(graders)))
-        for a, b in zip(order, order[1:]):
+        for a, b in pairwise(order):
             between = [scores[a][x] - scores[b][x] for x in graders if x in scores[a] and x in scores[b]]
             gaps.append(float(np.median(between)))
             moves.append(max(between) - min(between))

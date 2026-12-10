@@ -42,8 +42,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-import analysis  # noqa: E402
-from analysis import Report  # noqa: E402
+import analysis
+from analysis import Report
 
 GRADER = "RCP-AIaaS/deepseek-ai/DeepSeek-V4.1-Flash-1017"
 # DeepSeek answered under the name the server gave it on 11 Nov; it is listed under its name of v2

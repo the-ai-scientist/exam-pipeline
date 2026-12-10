@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Where the models lose their points, one level below the charts of analysis.py: on which parts, at which step of
 the rubric, in both runs or only in one, and which features of a part go with a lower score.
 
@@ -34,6 +33,7 @@ import csv
 import io
 import sys
 from collections import Counter, defaultdict
+from itertools import pairwise
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -290,7 +290,7 @@ def chain_table(a: Answers, rng: np.random.Generator) -> list[dict]:
         before, after, clusters = [], [], []
         for (exam, problem), items in order.items():
             items.sort()
-            for (_, first), (_, second) in zip(items, items[1:]):
+            for (_, first), (_, second) in pairwise(items):
                 for model in models:
                     for run in map(str, range(1, a.report.runs + 1)):
                         one, two = share.get((model, run, exam, first)), share.get((model, run, exam, second))

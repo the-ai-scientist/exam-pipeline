@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Let models answer exams of the question database (problemdb/) and grade their answers with another model.
 
 Each step takes exam folders, subject folders or the whole data folder of the question database, and writes into a
@@ -127,7 +126,7 @@ def solve_one(llm: LLM, args: argparse.Namespace, harness: harnesses.Harness, mo
     try:
         try:
             answer = harness.answer(item["item_id"], question, files, session)
-        except Exception as error:  # keep going; a rerun retries what is missing
+        except Exception as error:  # noqa: BLE001  keep going; a rerun retries what is missing
             say(f"{label}: request failed ({type(error).__name__}: {error})")
             return False
         figures = []
@@ -262,7 +261,7 @@ def ask_grader(llm: LLM, args: argparse.Namespace, item: exam_items.ExamItem, an
         try:
             reply, info = llm.chat(args.model, messages, "grade", meta, temperature=args.temperature,
                                    max_tokens=args.max_tokens, response_format=schema)
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001  any failure is recorded and the request tried again
             problems = [f"request failed ({type(error).__name__}: {error})"]
             continue
         try:

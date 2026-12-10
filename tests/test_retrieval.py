@@ -12,7 +12,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-import retrieval
+import retrieval  # noqa: E402  (after the repository is on sys.path)
 
 HAS_RAG = all(importlib.util.find_spec(name) for name in ("pymupdf", "langchain_text_splitters", "langchain_core",
                                                          "rank_bm25", "langchain_huggingface"))
