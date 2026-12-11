@@ -2,7 +2,7 @@
 
 This page asks whether passages from a course's study material raise the models' scores, and on which questions. Each model answered every question of the ten exams in two configurations that differ in one thing only: in one, the question comes alone, and in the other, five short passages of the course's material come with it, retrieved by searching that material with the question. [harnesses.md](../harnesses.md#retrieval-augmented-generation-rag) describes the corpus and the retrieval. Students prepare for these exams with the same kind of material, so the passages give the models part of what a student would have studied.
 
-**In short.** Over all ten exams, every model scores a little higher with RAG, by 1.4 to 3.2 pp, but the difference is statistically significant only for Qwen and Apertus: DeepSeek's interval only just includes zero, and Gemma's is wide. In an exploratory split, on the questions without a figure in the prompt the gain is statistically significant for every model, from 4.5 pp (DeepSeek) to 21.7 pp (Gemma), while on the questions with a figure, which include almost all calculations, no model gains measurably and Gemma loses. In an exploratory review of 30 selected answer pairs, the answer with RAG was better in substance in 13 of the 24 pairs the grader scored higher and gave the course's own list or definition in 6, while in 5 the grader may have rewarded wording; these draft verdicts are not checked by hand yet. With the passages, the median prompt per answer was 1,600 to 2,100 tokens longer, Apertus timed out more often, and Gemma's answers were garbled more often.
+**In short.** Over all ten exams, every model scores a little higher with RAG, by 1.4 to 3.2 pp, but the difference is statistically significant only for Qwen and Apertus: DeepSeek's interval only just includes zero, and Gemma's is wide. In an exploratory split, on the questions without a figure in the prompt the gain is statistically significant for every model, from 4.5 pp (DeepSeek) to 21.7 pp (Gemma), while on the questions with a figure, which include almost all calculations, no model gains measurably and Gemma loses. In an exploratory review of 30 selected answer pairs, the answer with RAG was better in substance in 13 of the 24 pairs the grader scored higher and gave the course's own list or definition in 6, while in 5 the grader may have rewarded wording; every draft verdict was then checked by hand and confirmed. With the passages, the median prompt per answer was 1,600 to 2,100 tokens longer, Apertus timed out more often, and Gemma's answers were garbled more often.
 
 ## Setup
 
@@ -59,7 +59,7 @@ On the explanations, the grader compares the answer with a solution that often u
 
 <sub><i>Better on substance: more correct or complete in a way any expert would accept. The course's own list or definition: where the other answer gives a defensible one that is not what the course teaches.</i></sub>
 
-In 13 of the 24 pairs that the grader scored higher, the answer with RAG named a correct item where the other named a wrong one, or covered a point the other missed. In 6 it gave the course's own list or definition, and in 5 the comparison found no difference, so there the grader may have rewarded wording. The verdicts are unverified drafts until they are checked by hand on a review sheet that shows each pair with its question, solution and rubric.
+In 13 of the 24 pairs that the grader scored higher, the answer with RAG named a correct item where the other named a wrong one, or covered a point the other missed. In 6 it gave the course's own list or definition, and in 5 the comparison found no difference, so there the grader may have rewarded wording. Each draft verdict was then checked by hand on a review sheet that shows the pair with its question, solution, rubric and the draft verdict, and all 30 were confirmed.
 
 ## By exam
 
@@ -98,7 +98,7 @@ Before the full run, a pilot on 27 November tested RAG on the 35 questions of Ba
 
 - **Post-hoc groupings.** The question types and the split by figure were chosen after seeing the results per exam. They follow fields of the question database and were not tuned, but other exams are needed to confirm them.
 - **Many intervals.** The page reports more than 80 intervals, none adjusted for the number of comparisons, so the analysis by group and by exam is exploratory, and a single interval near zero, such as DeepSeek's or Qwen's over all questions, is weak evidence on its own.
-- **The review of 30 pairs** is exploratory: the pairs were selected by the grader's gain, the masking was incomplete, and the verdicts are unchecked drafts.
+- **The review of 30 pairs** is exploratory: the pairs were selected by the grader's gain, the masking was incomplete, and the check by hand confirmed draft verdicts rather than judging the pairs independently.
 - **The material.** Tables, formulas and scans are lost when the documents are converted to text, and the prompt introduces the passages as students' summaries although many come from exercise sheets and lectures.
 - **The grader** is DeepSeek, which also grades its own answers, and the converted problems have not yet been reviewed against the original exams ([benchmark.md](../benchmark.md#limits)).
 
