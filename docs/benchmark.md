@@ -4,7 +4,7 @@ This page describes what the benchmark measures and the choices behind it: the e
 
 ## The exams
 
-The benchmark uses past written exams of D-BAUG, ETH Zurich's Department of Civil, Environmental and Geomatic Engineering. Each exam was converted, together with its official solution, into the JSON format of the question database ([`problemdb/`](../problemdb/README.md)). An exam consists of problems, and a problem of one or more questions (called parts in the database). Every question has a rubric of criteria with the points each criterion can earn. Since the concise-prompt experiment (v3) of 23 November, the benchmark has ten exams:
+The benchmark uses past written exams of D-BAUG, ETH Zurich's Department of Civil, Environmental and Geomatic Engineering. Each exam was converted, together with its official solution, into the JSON format of the question database ([`problemdb/`](../problemdb/README.md)). An exam consists of problems, and a problem of one or more questions (called parts in the database). Every question has a rubric of criteria with the points each criterion can earn. The benchmark has the ten exams below; baselines v1 and v2 also included a physics exam ([benchmark versions](#benchmark-versions-and-experiments)).
 
 | Exam | Language | Problems | Questions | Points | Calculations | Explanations | Choices | Drawings | Figure in the question |
 |---|---|---|---|---|---|---|---|---|---|
