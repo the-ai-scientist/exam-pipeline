@@ -11,7 +11,7 @@ difference depends on which problems are in the benchmark, not the variation bet
 
 The proposer of correct gets the same messages as a bare answer, so bare's answers stand in for the proposals, which
 are not graded: the difference is what the corrector adds, plus the variation between runs. Both arms ran at the same
-time, so the server's speed is the same for both.
+time, which helps control broad differences in server load, but each arm generated its own initial responses.
 
 Writes into the correct report's analysis folder: correct_vs_bare.png (the score of each run), correct_by_exam.png
 (the difference per exam), correct_vs_bare.csv (the numbers behind them) and correct_answers.csv (per model, harness
@@ -231,10 +231,10 @@ def runs_chart(rows: list[dict], diffs: dict, count: int, top: float) -> None:
     handles = [plt.Line2D([], [], marker="o", linestyle="-", markersize=8, color=MUTED, markerfacecolor=SURFACE,
                           markeredgecolor=MUTED, markeredgewidth=1.8, linewidth=2),
                plt.Line2D([], [], marker="o", linestyle="-", markersize=8, color=BLUE, linewidth=2)]
-    fig.legend(handles, ["bare + continue, one request: runs 1 to 3",
-                         "correct + continue, proposer and corrector: runs 1 to 3"], ncol=2, frameon=False,
+    fig.legend(handles, ["continuation only: runs 1 to 3",
+                         "continuation + corrector: runs 1 to 3"], ncol=2, frameon=False,
                fontsize=LABEL, loc="upper left", bbox_to_anchor=(0.005, 1 - 1.35 / fig.get_figheight()))
-    frame(fig, "Score with the correct strategy and with one request, both with the continuation",
+    frame(fig, "Continuation + corrector vs. continuation only",
           f"The same {count} questions ({top:.0f} points) for every model and run. Each dot is one run; the line spans a "
           "model's three runs.\nThe interval of the difference shows which problems happen to be in the benchmark, not "
           "the variation between runs.", FOOTER, top=2.0, bottom=0.95, left=0.2, right=0.78)
@@ -266,9 +266,9 @@ def exams_chart(by_exam: dict, exams: list[str], counts: dict) -> None:
     ax.set_yticks(np.arange(-0.5, len(labels)), minor=True)
     ax.grid(which="minor", color=SURFACE, linewidth=2.5)
     ax.tick_params(which="minor", length=0)
-    frame(fig, "Change in score per exam with the correct strategy, correct − bare, both with the continuation",
-          "Mean of correct's three runs minus the mean of bare's, in % of the exam's maximum points. Blue: higher "
-          "with correct; red: lower.\nRows sorted by the mean change over the models. One exam's change rests on few "
+    frame(fig, "Change in score per exam, continuation + corrector − continuation only",
+          "Mean of the corrector arm's three runs minus the continuation-only arm's, in % of the exam's maximum points. "
+          "Blue: higher with the corrector; red: lower.\nRows sorted by the mean change over the models. One exam's change rests on few "
           "problems, so single cells move a lot from run to run.", FOOTER, top=2.35, bottom=0.6, left=0.33, right=0.99)
     fig.savefig(OUT / "correct_by_exam.png", dpi=200, bbox_inches="tight")
     plt.close(fig)

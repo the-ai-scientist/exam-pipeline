@@ -218,7 +218,7 @@ def group_chart(rows: dict, counts: dict, runs: int) -> None:
                     fontweight="bold")
     frame(fig, "Change in score with RAG (five passages of course material), by question type and by figure",
           f"Score with RAG minus score without, in percentage points, over {runs} runs, and below it the 95% "
-          f"interval from resampling the {len(counts['all exams']['problems'])} exam problems.\nBlue: higher with "
+          "interval from resampling the problems that have questions in that row.\nBlue: higher with "
           "RAG; red: lower. Framed and bold: the interval excludes zero (each cell "
           "on its own, without correction for the number of cells).", footer(runs), top=2.3, bottom=0.6, left=0.36, right=0.99)
     fig.savefig(OUT / "rag_by_group.png", dpi=200, bbox_inches="tight")
