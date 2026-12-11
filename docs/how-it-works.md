@@ -189,7 +189,7 @@ The grader replies in a JSON schema that the server enforces, and the pipeline c
 }
 ```
 
-The synthetic exam has three such test answers, each with one deliberate mistake and the points a correct grader should give. DeepSeek gave 2 of 3, 1 of 2 and 2 of 3, exactly the expected 5 of 8 points, and full marks to Qwen's three correct answers. A grade file also records the grader, its settings and the fingerprints of the answer and of the grading half, so a grade becomes stale when either changes. Only models run by CSCS or EPFL's RCP may grade, since only these may receive the solutions ([benchmark.md](benchmark.md#data-protection)).
+The synthetic exam has three such test answers, each with one deliberate mistake and the points a correct grader should give. DeepSeek gave 2 of 3, 1 of 2 and 2 of 3, exactly the expected 5 of 8 points, and full marks to Qwen's three correct answers. A grade file also records the grader, its settings and the fingerprints of the answer and of the grading half, so a grade becomes stale when either changes. Only models hosted by CSCS or EPFL's RCP, or run locally on the same computer, may grade, since only these may receive the solutions ([benchmark.md](benchmark.md#data-protection)).
 
 ## 6. report: from grades to scores
 

@@ -30,7 +30,7 @@ The models answer each question separately, with the exam's instructions and the
 
 ## Benchmark versions and experiments
 
-The benchmark changed twice during the project, and each experiment was compared with a reference of its own. Results from different versions are compared only through differences measured within one version.
+The benchmark changed twice during the project, and each experiment was compared with a reference of its own. Baseline v3 is compared with baseline v2 on the 235 questions graded in every compared run, but several settings changed between the two versions, so that difference cannot be attributed to the concise note alone ([results/baseline.md](results/baseline.md#against-v2)).
 
 | Setup | Date (2026) | Questions | Models | What the models ran | Compared with |
 |---|---|---|---|---|---|
