@@ -71,7 +71,7 @@ We compared six candidate graders with reference grades on 75 answers of baselin
 
 ![Change in score with the timeout continuation, per model](docs/results/figures/harness-1/continuation_change.png)
 
-<sub><i>The intervals show how much each change depends on which exam problems are in the benchmark ([scores and statistics](docs/benchmark.md#scores-and-statistics)).</i></sub>
+<sub><i>The 95% confidence intervals come from resampling the 86 exam problems. They show how much each change depends on which exam problems are in the benchmark ([scores and statistics](docs/benchmark.md#scores-and-statistics)).</i></sub>
 
 The gains of Kimi, GLM, DeepSeek and Qwen are statistically significant. These models reason before they answer, so a request that times out usually has no answer text yet and scores 0. Gemma and Apertus write their working directly into the answer, so their timed-out responses already contained text the grader could score, and the continuation changed their scores by only 0.1 pp. Details: [timeout continuation](docs/results/continuation.md#without-the-physics-exam).
 
