@@ -22,6 +22,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
+from matplotlib.transforms import blended_transform_factory
 
 from analysis import BLUE, GRID, INK, LABEL, MUTED, NUMBER, ORANGE, SECONDARY, SURFACE, frame, style
 
@@ -44,12 +46,14 @@ def name(model: str) -> str:
     return model.removesuffix(" 1017")
 
 
-def interval(ax: plt.Axes, y: float, change: float, low: float, high: float, color: str) -> plt.Annotation:
-    """A change with its interval: the line, the dot, and the value right of the line."""
+def interval(ax: plt.Axes, y: float, change: float, low: float, high: float, color: str, value: bool = True,
+             size: float = 55) -> None:
+    """A change with its interval: the line, the dot and, with value, the change right of the line."""
     ax.plot([low, high], [y, y], color=color, linewidth=3, solid_capstyle="round", zorder=2)
-    ax.scatter([change], [y], s=55, color=color, edgecolor=SURFACE, linewidth=1, zorder=3)
-    return ax.annotate(f"{change:+.1f}", xy=(high, y), xytext=(7, 0), textcoords="offset points", va="center",
-                       fontsize=NUMBER, color=INK)
+    ax.scatter([change], [y], s=size, color=color, edgecolor=SURFACE, linewidth=1, zorder=3)
+    if value:
+        ax.annotate(f"{change:+.1f}", xy=(high, y), xytext=(7, 0), textcoords="offset points", va="center",
+                    fontsize=NUMBER, color=INK)
 
 
 def axis(ax: plt.Axes, xlim: tuple, ticks: range, xlabel: str) -> None:
@@ -73,57 +77,83 @@ def save(fig: plt.Figure, path: Path) -> None:
     print(f"-> {path.with_suffix('.png')}")
 
 
+COLUMN = 1.14  # the right edge of the value column, as a share of the plot's width
+
+
+def readme_chrome(fig: plt.Figure, ax: plt.Axes, key_color: str, key_at: float) -> None:
+    """What both README charts share: a darker zero line labelled No change, the header of the value column, and a
+    key to the dots and lines, key_at inches below the top of the figure."""
+    ax.axvline(0, color=SECONDARY, linewidth=1.2, zorder=1.5)  # darker than the grid: no change
+    above = blended_transform_factory(ax.transData, ax.transAxes)  # x in points of score, y above the plot
+    ax.text(0, 1.01, "No change", transform=above, ha="center", va="bottom", fontsize=LABEL, color=SECONDARY)
+    ax.text(COLUMN, 1.01, "Change (pp)", transform=ax.transAxes, ha="right", va="bottom", fontsize=LABEL,
+            color=SECONDARY)
+    ax.tick_params(axis="x", labelsize=LABEL + 1)
+    ax.xaxis.label.set_fontsize(LABEL + 2)
+    fig.legend(handles=[Line2D([], [], linestyle="none", marker="o", markersize=9, color=key_color,
+                               markeredgecolor=SURFACE),
+                        Line2D([], [], color=key_color, linewidth=3, solid_capstyle="round")],
+               labels=["change in score", "95% confidence interval"], loc="upper left",
+               bbox_to_anchor=(0.01, 1 - key_at / fig.get_figheight()), ncol=2, frameon=False, fontsize=LABEL,
+               borderpad=0, borderaxespad=0, handlelength=1.8, handletextpad=0.6, columnspacing=1.8)
+
+
+def value(ax: plt.Axes, y: float, change: float) -> None:
+    """The change in the value column right of the plot."""
+    ax.text(COLUMN, y, f"{change:+.1f}", transform=ax.get_yaxis_transform(), ha="right", va="center",
+            fontsize=NUMBER + 3, color=INK)
+
+
 def continuation_chart() -> None:
     """Only the changes: the scores before and after come from another night and prompt than those of the harness
     chart, so they would contradict its continuation-only scores."""
     rows = sorted((r for r in read(CONTINUATION) if r["parts"] == "all parts"), key=lambda r: -float(r["difference"]))
-    fig, ax = plt.subplots(figsize=(9.5, 5.6))
-    axis(ax, (-5, 48), range(0, 50, 10), "Change in score with the continuation, in percentage points")
+    fig, ax = plt.subplots(figsize=(10.5, 6.4))
+    axis(ax, (-4, 44), range(0, 50, 10), "Change in exam score (percentage points)")
     for y, r in enumerate(rows):
-        interval(ax, y, float(r["difference"]), float(r["difference_low"]), float(r["difference_high"]), BLUE)
-    ax.set_yticks(range(len(rows)), [name(r["model"]) for r in rows], fontsize=LABEL + 1, color=INK)
+        change = float(r["difference"])
+        interval(ax, y, change, float(r["difference_low"]), float(r["difference_high"]), BLUE, value=False, size=80)
+        value(ax, y, change)
+    ax.set_yticks(range(len(rows)), [name(r["model"]) for r in rows], fontsize=LABEL + 3, color=INK)
     ax.set_ylim(len(rows) - 0.4, -0.6)
-    runs = {name(r["model"]): r["runs"] for r in rows}
-    one = [m.split()[0].split("-")[0] for m, n in runs.items() if n == "1"]  # Kimi, GLM, DeepSeek
-    frame(fig, "Change in score with the timeout continuation",
-          "The same initial responses scored twice: alone, and continued once where the request hit the time limit.\n"
-          "All 241 questions of the ten exams. Line: 95% interval from resampling the 86 exam problems.",
-          f"Responses of 14 November with baseline v2's prompt and limits · one run for {', '.join(one[:-1])} and "
-          f"{one[-1]}, two for the\nothers · graded by DeepSeek V4.1 Flash",
-          top=1.25, bottom=1.25, left=0.2, right=0.97)
+    frame(fig, "A second chance after a timeout produced clear score gains for four of six models",
+          "We scored the same initial responses in both conditions across 241 questions from 10 exams.\n"
+          "When a response timed out, the model got one more request to finish it.",
+          "Graded by DeepSeek V4.1 Flash",
+          top=1.95, bottom=1.2, left=0.23, right=0.85, footer_size=LABEL)
+    readme_chrome(fig, ax, BLUE, 1.33)
     save(fig, ROOT / "docs/results/figures/harness-1/continuation_change")
 
 
 def harness_chart() -> None:
+    """Each model's change with RAG, the corrector or both against the continuation only; the scores, the replay
+    design and the dates are in docs/results/combined.md."""
     effects = {(r["model"], r["effect"]): r for r in read(TWO_BY_TWO / "effects.csv") if r["parts"] == "all exams"}
     scores = {r["model"]: r for r in read(TWO_BY_TWO / "scores.csv") if r["parts"] == "all exams"}
     models = [m for m in scores if name(m) in MODELS]
-    fig, ax = plt.subplots(figsize=(9.5, 8.6))
-    axis(ax, (-4, 12), range(-4, 13, 2), "Change in score against the continuation only, in percentage points")
+    fig, ax = plt.subplots(figsize=(10.5, 10.4))
+    axis(ax, (-4, 12), range(-4, 13, 2), "Score change vs. timeout continuation alone (pp)")
     ticks, labels = [], []
     for m, model in enumerate(models):
-        top = m * (len(CONFIGURATIONS) + 1.3)
-        header = ax.text(-0.36, top - 0.9, name(model), transform=ax.get_yaxis_transform(), ha="left", va="center",
-                         fontsize=LABEL + 1, color=INK, fontweight="bold")
-        ax.annotate(f"{float(scores[model]['continue']):.1f}% with the continuation only", xy=(1, 0.5),
-                    xycoords=header, xytext=(10, 0), textcoords="offset points", ha="left", va="center",
-                    fontsize=NUMBER, color=SECONDARY, bbox={"facecolor": SURFACE, "edgecolor": "none", "pad": 1})
+        top = m * (len(CONFIGURATIONS) + 1.6)
+        ax.text(-0.4, top - 1.0, name(model), transform=ax.get_yaxis_transform(), ha="left", va="center",
+                fontsize=LABEL + 3, color=INK, fontweight="bold")
         for k, (effect, label, color) in enumerate(CONFIGURATIONS):
             e = effects[(model, effect)]
-            interval(ax, top + k, float(e["difference"]), float(e["low"]), float(e["high"]), color)
+            interval(ax, top + k, float(e["difference"]), float(e["low"]), float(e["high"]), color, value=False,
+                     size=80)
+            value(ax, top + k, float(e["difference"]))
             ticks.append(top + k)
             labels.append(label)
-    ax.set_yticks(ticks, labels, fontsize=LABEL, color=SECONDARY)
-    ax.set_ylim(ticks[-1] + 0.7, -1.5)
-    frame(fig, "Change in score with RAG, the corrector or both",
-          "All 241 questions of the ten exams, three runs, every configuration with the timeout continuation.\n"
-          "RAG: five passages of course material in each request. Corrector: the model checks its first answer\n"
-          "and writes the final answer. Line: 95% interval from resampling the 86 exam problems.",
-          "Initial responses of 27-28 November, corrector run on 8-9 December · graded by DeepSeek V4.1 Flash\n"
-          "+ corrector reuses the saved initial responses of the continuation only, which controls for variability in "
-          "the\nfirst request; the two RAG rows compare separately generated responses. Each interval compares one\n"
-          "configuration with the continuation only.",
-          top=1.75, bottom=1.9, left=0.27, right=0.97)
+    ax.set_yticks(ticks, labels, fontsize=LABEL + 1, color=SECONDARY)
+    ax.set_ylim(ticks[-1] + 0.7, -1.6)
+    frame(fig, "Adding retrieval and a corrector together improved scores for all four models",
+          "Every setup used the timeout continuation. The chart shows the score change from adding retrieval,\n"
+          "a corrector, or both. Retrieval (RAG) adds relevant course excerpts to each request, and the\n"
+          "corrector checks and revises the model's first answer.",
+          "Graded by DeepSeek V4.1 Flash",
+          top=2.35, bottom=1.2, left=0.27, right=0.85, footer_size=LABEL)
+    readme_chrome(fig, ax, SECONDARY, 1.68)
     save(fig, ROOT / "docs/results/figures/2x2/harness_comparison")
 
 

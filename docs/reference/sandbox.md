@@ -1,6 +1,6 @@
 # The sandbox
 
-The sandbox lets every agent of an answer run Python, for calculations and plots (`--sandbox`, with any strategy and modifier). It is implemented in [`harnesses/sandbox/`](../../harnesses/sandbox/) with its loop in [`harnesses/agent.py`](../../harnesses/agent.py), at version 8, and was tried on three questions in November but never evaluated on the benchmark ([harnesses.md](../harnesses.md#implemented-but-not-evaluated-the-judge-and-the-sandbox)). This page describes it in full for anyone who wants to evaluate it.
+The sandbox lets every agent of an answer run Python, for calculations and plots (`--sandbox`, with any strategy and modifier). It is implemented in [`harnesses/sandbox/`](../../harnesses/sandbox/) with its loop in [`harnesses/agent.py`](../../harnesses/agent.py), at version 8, and did not improve the answers in first tests in November, so it was not evaluated on the benchmark ([harnesses.md](../harnesses.md#implemented-but-not-pursued-the-judge-and-the-sandbox)). This page describes it in full for anyone who wants to evaluate it.
 
 Each answer gets its own Python process. Every agent's system message gets `TOOLS_NOTE` ([`prompts.py`](../../prompts.py)), which gives it the sandbox's specification, so that it does not write code the sandbox cannot run, and tells it how to use it.
 

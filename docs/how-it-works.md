@@ -11,7 +11,7 @@ This page follows one exam question through the pipeline, from the question data
 | Grader | A separate language model that scores an answer against the official solution, one rubric criterion at a time. |
 | Run | One independent inference run: one answer of every model to every question. Runs are repeated because the same model gives different answers each time. |
 | Harness, component, configuration | The harness turns a question into one or more requests to the model under test and returns the final answer. It is built from components, such as the timeout continuation, the corrector and retrieval-augmented generation (RAG). A configuration is one combination of components, such as `bare+continue` (a single request with the continuation). [harnesses.md](harnesses.md) describes them. |
-| Truncated, timed out, empty | An answer is truncated when its request reached the token limit or the time limit (it timed out). It keeps what the model had written. It is empty when the model had not written any answer text yet. |
+| Truncated, timed out, empty, never received | An answer is truncated when its request reached the token limit or the time limit (it timed out). It keeps what the model had written. It is empty when the model had not written any answer text yet, and never received when the server ended the request and returned nothing. |
 | Score, difference | A score is the points earned as a percentage of the maximum points. A difference between two configurations is given in percentage points (pp). |
 
 ## The steps
@@ -64,7 +64,7 @@ The question database ([`problemdb/`](../problemdb/README.md)), built by Théo, 
 }
 ```
 
-The `context` is the problem's introduction, shared by its questions, and `prompt` is the question itself. `answer_type` gives the question type: an explanation, a choice (multiple choice or true/false), a derivation (a calculation) or a drawing. The `rubric` splits the question's points into criteria, here three of one point each. The real exams were converted into this format from the PDFs of past ETH exams and their official solutions. Their status is still `draft`, because the conversions have not been reviewed against the original exams yet ([benchmark.md](benchmark.md#the-exams)).
+The `context` is the problem's introduction, shared by its questions, and `prompt` is the question itself. `answer_type` gives the question type: an explanation, a choice (multiple choice or true/false), a derivation (a calculation) or a drawing. The `rubric` splits the question's points into criteria, here three of one point each. The real exams were converted into this format from the PDFs of past ETH exams and their official solutions. The database marks their status as `draft`, which is why the commands for them use `--allow-draft`.
 
 ## 2. What the model sees, and what only the grader sees
 
@@ -131,7 +131,7 @@ When a question has figures, they are sent as images before the text, with a lin
 
 <sub><i>`results/synthetic-ml_2026_hs/answers/RCP-AIaaS_Qwen_Qwen3.6-35B-A3B~bare+continue-images/run1/1.a.json`, shortened. The folder name holds the model, the harness and whether the model was shown the figures.</i></sub>
 
-`finish_reason` says how the answer ended: `stop` when the model finished, `length` at the token limit and `time` at the time limit. The `trace` keeps every request with the messages as sent and the model's reasoning, which the grader never sees. The experiments use inference constraints of 48,000 tokens per request, reasoning included, and 590 seconds (290 for Gemma and Apertus, whose server ends requests after five minutes; [benchmark.md](benchmark.md#inference-constraints)). A truncated answer is graded on what it contains, and an empty answer scores 0.
+`finish_reason` says how the answer ended: `stop` when the model finished, `length` at the token limit and `time` at the time limit. The `trace` keeps every request with the messages as sent and the model's reasoning, which the grader never sees. In the experiments, each agent of an answer may use 48,000 tokens, reasoning included, and 590 seconds across its requests (290 for Gemma and Apertus, whose server ends requests after five minutes), and a continuation has a budget of the same size ([benchmark.md](benchmark.md#inference-constraints)). A truncated answer is graded on what it contains, and an empty answer scores 0.
 
 ## 4. A harness changes the requests
 
@@ -189,7 +189,7 @@ The grader replies in a JSON schema that the server enforces, and the pipeline c
 }
 ```
 
-The synthetic exam has three such test answers, each with one deliberate mistake and the points a correct grader should give. DeepSeek gave 2 of 3, 1 of 2 and 2 of 3, exactly the expected 5 of 8 points, and full marks to Qwen's three correct answers. A grade file also records the grader, its settings and the fingerprints of the answer and of the grading half, so a grade becomes stale when either changes. Only models run by CSCS or EPFL's RCP may grade, since only these may receive the solutions ([benchmark.md](benchmark.md#data-protection)).
+The synthetic exam has three such test answers, each with one deliberate mistake and the points a correct grader should give. DeepSeek gave 2 of 3, 1 of 2 and 2 of 3, exactly the expected 5 of 8 points, and full marks to Qwen's three correct answers. A grade file also records the grader, its settings and the fingerprints of the answer and of the grading half, so a grade becomes stale when either changes. Only models hosted by CSCS or EPFL's RCP, or run locally on the same computer, may grade, since only these may receive the solutions ([benchmark.md](benchmark.md#data-protection)).
 
 ## 6. report: from grades to scores
 
@@ -203,23 +203,8 @@ The synthetic exam has three such test answers, each with one deliberate mistake
 
 <sub><i>Some of the 22 columns of `items.csv`. `summary.csv` adds up the points per grader, model and run: here 8 of 8 points, 100%.</i></sub>
 
-A model's score is the points it earned as a percentage of the maximum, over all questions and runs. An empty answer scores 0, and an answer that the grader failed to grade is left out and reported separately.
-
-Uncertainty comes from a bootstrap over the problems. The problems are resampled with replacement 2,000 times, and the score is recomputed on each sample; the 2.5th and 97.5th percentiles give a 95% confidence interval. Whole problems are resampled rather than questions, because the questions of a problem share its introduction and often build on each other, so they are not independent. A difference between two configurations is computed on the same resampled problems for both (a paired bootstrap), which removes the variation that comes from the problems themselves. We call a difference statistically significant when its 95% interval excludes zero, without correcting for multiple comparisons. The interval shows how much a result depends on the choice of problems. It does not include the variation between independent runs or between graders, which is why the results pages also report each run separately.
+A model's score is the points it earned as a percentage of the maximum, over all questions and runs. An empty answer, or one never received from the server, scores 0, and an answer that the grader failed to grade is left out and reported separately. `summary.csv` gives a run's percentage only when every selected question has a valid grade, so that an incomplete grading does not look like a low score. The confidence intervals come from a bootstrap over the problems, which [benchmark.md](benchmark.md#scores-and-statistics) describes together with the rule for calling a difference statistically significant.
 
 ## 7. Charts and comparisons
 
-[`analysis.py`](../analysis.py) draws the charts of one report, such as each model's score with its confidence interval and where its points were lost. [`graders.py`](../graders.py) compares several graders on the same answers, and [`failures.py`](../failures.py) splits the lost points by question type and exam. Each experiment's comparison is a script in [`runs/`](../runs/README.md), which reads the reports and grade files of the configurations it compares and draws the figures of the [results pages](results/).
-
-## Where the files are
-
-```text
-problemdb/data/<subject>/<exam>/          the exams (private, ignored by Git)
-    exam.json, problems/<n>.json, figures/
-results/                                  everything the pipeline writes (ignored by Git)
-    <exam_id>/answers/<model>[~<harness>][-images]/run<k>/<item>.json
-    <exam_id>/grades/<grader>[-images]/<model>[~<harness>][-images]/run<k>/<item>.json
-    _reports/<exams>[~<harness>]/items.csv, answers.csv, summary.csv, by_type.csv, selection.json
-```
-
-Grades are filed by grader first, so several graders can grade the same answers, and every configuration writes into folders of its own, so a report never mixes two configurations.
+[`analysis.py`](../analysis.py) draws the charts of one report, such as each model's score with its confidence interval and where its points were lost. [`graders.py`](../graders.py) compares several graders on the same answers, and [`failures.py`](../failures.py) splits the lost points by question type and exam. Each experiment's comparison is a script in [`runs/`](../runs/README.md), which reads the reports and grade files of the configurations it compares and draws the figures of the [results pages](results/). The [code map](reference/commands.md#code-map) shows where each step writes its files.

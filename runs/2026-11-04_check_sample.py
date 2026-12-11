@@ -244,7 +244,7 @@ def charts(reference: str) -> None:
     difference (accuracy.png) and mean signed difference (bias.png), the drawn sample left and the disputed set right,
     in results/v2/samples/."""
     from graders import BLUE, MUTED, SCORE, SOME, dot, reach, rows_axis, save
-    from analysis import style
+    from analysis import NUMBER, SECONDARY, SURFACE, style
     import matplotlib.pyplot as plt
 
     style()
@@ -273,10 +273,12 @@ def charts(reference: str) -> None:
         signed = name == "bias.png"
         values = [float(r[k]) for _, rows in sets for r in rows.values() for k in (low_key, high_key)]
         low, high = (-reach(values), reach(values)) if signed else (0, reach(values))
+        room = 0 if signed else 0.15 * high  # for the count after an interval near the right edge
         fig, axes = plt.subplots(1, len(sets), figsize=(6.4 * len(sets) + 1.5, 0.5 * len(order) + 3.6),
                                  sharey=True, squeeze=False)
         for ax, (title, rows) in zip(axes[0], sets):
-            rows_axis(ax, order, low, high, zero=signed)
+            rows_axis(ax, order, low, high + room, zero=signed)
+            answers = max(int(r["answers"]) for r in rows.values())
             for y, grader in enumerate(order):
                 r = rows.get(grader)
                 if r is None:
@@ -285,26 +287,32 @@ def charts(reference: str) -> None:
                 color = MUTED if grader == "median of the graders" else BLUE
                 dot(ax, y, float(r[key]), float(r[low_key]), float(r[high_key]), color=color,
                     hollow=grader in partial)
+                if int(r["answers"]) < answers:  # a text grader, or one that graded only some of the answers
+                    # after the interval, or for a difference in a column on the right, clear of the line at 0
+                    at = 0.7 * high if signed else float(r[high_key]) + 0.012 * (high - low)
+                    ax.text(at, y, f"{r['answers']} of {answers}", va="center", fontsize=NUMBER, color=SECONDARY,
+                            bbox={"facecolor": SURFACE, "edgecolor": "none", "pad": 1.5}, zorder=5)
             ax.axhline(len(complete) + 0.5, color=MUTED, linewidth=1)
-            answers = max(int(r["answers"]) for r in rows.values())
             ax.set_title(f"{title} ({answers} answers)")
-            ax.set_xlabel("← fewer points   grader minus reference, % of the part   more points →" if signed
-                          else "mean difference from the reference, % of the part")
+            ax.set_xlabel("← fewer   grader minus reference, % of a question's points   more →" if signed
+                          else "mean difference from the reference, % of a question's points")
         fig.subplots_adjust(wspace=0.15)
         if signed:
-            subtitle = ("How many points a grader gives on average compared with the reference, in % of the part: left of "
-                        "0 it is\nharsher, right of 0 more lenient. Left: answers drawn at random, weighted to the "
-                        f"{SAMPLE_OF:,} written answers\nthat every complete grader graded. Right: the answers on which the graders disagreed most, "
-                        "each counted once.")
+            subtitle = ("How many points a grader gives on average compared with the reference, in % of a question's points: left"
+                        " of 0 it is\nharsher, right of 0 more lenient. Left: answers drawn at random, weighted to the "
+                        f"{SAMPLE_OF:,} written answers that every\ncomplete grader in the relevant panel graded. Right: the answers on which "
+                        "the graders disagreed most, each counted once.\nA count on the right: how many of the 50 or 25 answers that grader "
+                        "graded; no count means all of them.")
             title = "Whether each grader gives more or fewer points than the reference grades"
         else:
             subtitle = ("The mean absolute difference between a grader's points and the reference grade, in % of "
-                        "the part (lower: closer). Left: answers\ndrawn at random, weighted to the "
-                        f"{SAMPLE_OF:,} written answers of run 1 that every complete grader graded. Right: the answers\n"
-                        "on which the graders disagreed most (largest spread in points), each counted once. Text graders skip the parts whose solution "
-                        "is a figure.")
+                        "a question's points (lower: closer). Left: answers\ndrawn at random, weighted to the "
+                        f"{SAMPLE_OF:,} written answers of run 1 that every complete grader in the relevant panel graded. Right:\n"
+                        "the answers on which the graders disagreed most (largest spread in points), each counted once. A count after an\n"
+                        "interval says how many of the 50 or 25 answers that grader graded; no count means all of them. Text-only passes skip "
+                        "the questions whose solution is a figure.")
             title = "Each grader's mean distance from the reference grades"
-        legend = [(SCORE, "grader, with its 95% interval"), (SOME, "graded only some of the answers"),
+        legend = [(SCORE, "grader, with its 95% interval"), (SOME, "not a complete grader: a sample or unfinished"),
                   (plt.Line2D([], [], marker="o", linestyle="-", markersize=8, color=MUTED, linewidth=2),
                    "median of the graders' points, as one grader")]
         save(fig, title, subtitle, footer, legend, out, f"{name[:-4]}_vs_{stem}.png", 0.24)

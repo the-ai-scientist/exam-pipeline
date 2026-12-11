@@ -8,24 +8,24 @@ The shell scripts that send requests can be started again: each one skips the an
 
 | Charts | Redrawn by | From |
 |---|---|---|
-| `docs/results/figures/baseline-v2/`, `graders-v2/`, `failure-modes/`, `harness-1/`, and `docs/archive/figures/harness-1/` | [`rebuild_figures.sh`](rebuild_figures.sh) | `results/v2/`, `results/harness-1/` |
-| `docs/results/figures/baseline-v3/`, `correct-continue/`, and `docs/archive/figures/correct-v3/` | [`rebuild_figures_v3.sh`](rebuild_figures_v3.sh) | `results/v3/`, `results/correct-continue/`, `results/v2/` |
+| `docs/results/figures/baseline-v2/`, `graders-v2/`, `failure-modes/` and `harness-1/` | [`rebuild_figures.sh`](rebuild_figures.sh) | `results/v2/`, `results/harness-1/` |
+| `docs/results/figures/baseline-v3/` and `correct-continue/` | [`rebuild_figures_v3.sh`](rebuild_figures_v3.sh) | `results/v3/`, `results/correct-continue/`, `results/v2/` |
 | `docs/results/figures/rag-full/` | [`2026-11-28_rag_full_figures.py`](2026-11-28_rag_full_figures.py), given `results/rag-full` | `rag_compare.csv` of [`2026-11-26_rag_pilot_compare.py`](2026-11-26_rag_pilot_compare.py) |
 | `docs/results/figures/2x2/` | [`2026-12-10_2x2.py`](2026-12-10_2x2.py) | `results/rag-full/`, `results/correct-replayed/`, `results/rag-correct/` |
 | the README's two charts, `continuation_change` in `harness-1/` and `harness_comparison` in `2x2/` | [`2026-12-10_readme_figures.py`](2026-12-10_readme_figures.py) | the tables of `2026-11-15_harness1_rerun_compare.py --exclude-exam physik-bauing` and of `2026-12-10_2x2.py` |
 
-None of them sends a request to a model. The data of v3 and of the corrector's December runs are on Théo's computer, so `rebuild_figures_v3.sh` runs there.
+None of them sends a request to a model. The two shell scripts also redraw the charts of earlier reports into `docs/archive/figures/`, which Git ignores. The data of v3 and of the corrector's December runs are on Théo's computer, so `rebuild_figures_v3.sh` runs there.
 
 ## Baselines ([baseline.md](../docs/results/baseline.md))
 
 | Script | What it does | Output |
 |---|---|---|
-| [`2026-10-23_night.sh`](2026-10-23_night.sh) | Baseline v1, now in the [archive](../docs/archive/baseline-v1.md): seven models answer all 278 questions twice at 16,000 tokens and gpt-oss-120b the 108 without figures, Nemotron grades the questions without solution figures | `results/v1/` |
+| [`2026-10-23_night.sh`](2026-10-23_night.sh) | Baseline v1: seven models answer all 278 questions twice at 16,000 tokens and gpt-oss-120b the 108 without figures, Nemotron grades the questions without solution figures | `results/v1/` |
 | [`2026-10-24_budget_pilot.sh`](2026-10-24_budget_pilot.sh) | Re-sends the questions that the reasoning models left empty in v1, at 32,000 and 48,000 tokens, to choose the limit of v2 (run on 1 November) | `results/_archive/pilot_budget/` |
 | [`2026-11-02_v2.sh`](2026-11-02_v2.sh) | Baseline v2: the same models answer the questions twice at 48,000 tokens or 590 seconds | `results/v2/` (answers) |
 | [`2026-11-04_run2_grades.sh`](2026-11-04_run2_grades.sh) | Grades run 2 of v2 with the chosen grader, DeepSeek V4.1 Flash given the figures | `results/v2/` (grades) |
-| [`2026-11-23_v3_concise.sh`](2026-11-23_v3_concise.sh) | Baseline v3: the four models answer the 241 questions of the ten exams (physics left out) with the concise note, run 1 and then run 2 with `RUNS=2`, graded by DeepSeek V4.1 Flash | `results/v3/` |
-| [`2026-11-24_v3_vs_v2.py`](2026-11-24_v3_vs_v2.py) | Baseline v3 against v2 on the same 235 questions: the score of each run and the change per exam, with a paired bootstrap over the problems | `results/v3/_reports/10-exams~bare+concise/analysis/…/concise_*` |
+| [`2026-11-23_v3_concise.sh`](2026-11-23_v3_concise.sh) | Concise-prompt experiment (v3): the four models answer the 241 questions of the ten exams (physics left out) with the concise note, run 1 and then run 2 with `RUNS=2`, graded by DeepSeek V4.1 Flash | `results/v3/` |
+| [`2026-11-24_v3_vs_v2.py`](2026-11-24_v3_vs_v2.py) | The concise-prompt experiment (v3) against baseline v2 on the same 235 questions: the score of each run and the change per exam, with a paired bootstrap over the problems | `results/v3/_reports/10-exams~bare+concise/analysis/…/concise_*` |
 
 ## The grader ([graders.md](../docs/results/graders.md))
 
@@ -51,7 +51,7 @@ The tables and charts of the failure modes come from `failures.py` itself.
 | [`2026-11-14_harness1_rerun.sh`](2026-11-14_harness1_rerun.sh) | Every answer with one continuation: Gemma, Apertus 70B and Qwen in both runs, Kimi, GLM and DeepSeek in run 1; "before" is request 1 graded on its own, "after" the continued answer | `results/harness-1/rerun/`, `rerun-request1/` |
 | [`2026-11-15_harness1_rerun_compare.py`](2026-11-15_harness1_rerun_compare.py) | Before and after on the same answers, and how the answers ended; `--exclude-exam physik-bauing` gives the same on the 241 questions of v3 | `results/harness-1/rerun-compare/` (`rerun-compare-without-physik-bauing/`), `docs/results/figures/harness-1/` |
 
-The pilot and the first run, now in the [archive](../docs/archive/harness-1-first-run.md):
+The pilot and the first run, summarised in [continuation.md](../docs/results/continuation.md#the-first-measurement):
 
 | Script | What it does | Output |
 |---|---|---|
@@ -61,7 +61,7 @@ The pilot and the first run, now in the [archive](../docs/archive/harness-1-firs
 | [`2026-11-12_conclude_590.sh`](2026-11-12_conclude_590.sh) | The pilot's mode conclude again, with 590 seconds for the continuation | `results/harness-1/pilot/conclude-590/` |
 | [`2026-11-12_harness_cutoffs.sh`](2026-11-12_harness_cutoffs.sh) | The 429 answers of v2 that timed out, re-sent with one continuation in mode conclude, and graded | `results/harness-1/full/` |
 | [`2026-11-14_harness1_before.sh`](2026-11-14_harness1_before.sh) | Grades the same 429 answers of v2 again under the grader's new name, so that before and after come from the same grader | `results/harness-1/before/` |
-| [`2026-11-14_harness1_compare.py`](2026-11-14_harness1_compare.py) | v2 against v2 with the continuation, per model, and what became of each re-sent answer | `results/harness-1/compare/`, `docs/archive/figures/harness-1/` |
+| [`2026-11-14_harness1_compare.py`](2026-11-14_harness1_compare.py) | v2 against v2 with the continuation, per model, and what became of each re-sent answer | `results/harness-1/compare/` |
 
 The scripts of 11 to 14 November that send requests ran on the branch `continuation` (commits `aebf1e1` to `1fd74cf`), before the continuation became a component of the harnesses. Their answers are filed like v2's, in the model's own folder, and record the requests in `rounds`. On `main`, `--continuations` saves the answers under `<model>~bare+continue[-images]` with a `trace` instead, so these scripts run only on that branch. The comparison scripts read the saved answers and still run on `main`.
 
@@ -87,7 +87,7 @@ The scripts of 11 to 14 November that send requests ran on the branch `continuat
 | [`2026-11-28_rag_full_figures.py`](2026-11-28_rag_full_figures.py) | The charts of the full run, from `rag_compare.csv` | `docs/results/figures/rag-full/` |
 | [`2026-11-29_rag_hand_check.py`](2026-11-29_rag_hand_check.py) | The blind comparison: 30 pairs of answers to explanation and multiple-choice questions, without and with RAG, shown in a random order; records the verdicts, counts them once unblinded and writes a local review sheet | `results/rag-full/hand-check/` (exam text, local) |
 | [`2026-11-26_gemma_sampling.py`](2026-11-26_gemma_sampling.py) | Gemma's garbled answers: `check` counts them in the saved answers of v1, v2 and the continuation against Apertus 70B and Qwen; `select` and `compare` belong to a sampling pilot that ran on the branch `sampling-settings` (`7e10331`, not merged) and found that no sampling setting made the garbling rarer | `results/gemma-check/`, `results/gemma-sampling-pilot/` |
-| [`2026-11-26_rag_pilot.sh`](2026-11-26_rag_pilot.sh) | The pilot, now in the [archive](../docs/archive/rag-pilot.md): the 35 questions of Baustatik I and II three times, without and with RAG | `results/rag-pilot/` |
+| [`2026-11-26_rag_pilot.sh`](2026-11-26_rag_pilot.sh) | The pilot, summarised in [rag.md](../docs/results/rag.md#the-pilot): the 35 questions of Structural Analysis I and II three times, without and with RAG | `results/rag-pilot/` |
 | [`2026-11-27_rag_pilot_details.py`](2026-11-27_rag_pilot_details.py) | The pilot in detail: timeouts, time and tokens of each configuration, Gemma's garbled answers, and where the passages came from | printed only |
 
 The full run's runs 1 to 3 ran on `93bb3e1`, its grading was restarted on `0168949`, and runs 4 and 5 ran on `7a3dacc`. The pilot ran on `5d9b25d`.

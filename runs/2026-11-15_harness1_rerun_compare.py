@@ -300,7 +300,7 @@ def charts(summary_rows: list[dict], finish_rows: list[dict], folder: Path) -> N
     folder.mkdir(parents=True, exist_ok=True)
     summary = {r["model"]: r for r in summary_rows}
     names = [f"{m}  ({summary[m]['runs']} run{'s' * (summary[m]['runs'] > 1)})" for m in ORDER]
-    footer = ("Night of 14 Nov · 278 questions in each run · problems not yet reviewed · first request under v2's "
+    footer = ("Night of 14 Nov · 278 questions in each run · first request under v2's "
               "conditions: 48,000 tokens, 590 s\n(290 s for Gemma and Apertus), then, if the request timed out, one "
               "continuation that asks for the final answer, with the same time limit")
 

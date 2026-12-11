@@ -195,15 +195,18 @@ def square(ax: plt.Axes, model: str, score: np.ndarray, effects: dict, headers: 
 
 def footer(problems: int, scores: bool) -> str:
     """The caveats under a chart; scores: the 2x2 of scores, whose vertical arrows are the changes from RAG."""
-    first = (f"Runs 1-3 · intervals from resampling the {problems} exam problems · changes computed from unrounded "
-             "scores · graded by DeepSeek V4.1 Flash · the converted problems are not yet reviewed\n")
+    sampled = (f"intervals from resampling the {problems} exam problems" if scores
+               else "each row's intervals from resampling the problems with questions in that row")
+    first = (f"Runs 1-3 · {sampled}, with the observed responses held fixed · changes computed from unrounded "
+             "scores · graded by DeepSeek V4.1 Flash\n")
     if not scores:
         return (first + "Both columns compare each corrected answer with the saved initial response it corrects, which "
                 "controls for the variability of the first request.")
     return (first + "Horizontal arrows (corrector): each corrected answer is compared with the saved initial response it "
             "corrects, which controls for the variability of the first request.\nVertical arrows (RAG): responses "
-            "generated separately, so their intervals include that variability and are wider. Over all 5 runs of the "
-            "RAG run, the change from RAG without the corrector differs slightly.")
+            "generated separately. Their intervals were wider in this experiment; the bootstrap does not isolate how much "
+            "the variability between responses contributes.\nOver all 5 runs of the RAG run, the change from RAG "
+            "without the corrector differs slightly.")
 
 
 def save(fig: plt.Figure, name: str) -> None:

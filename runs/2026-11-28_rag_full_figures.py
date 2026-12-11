@@ -26,6 +26,7 @@ from matplotlib.patches import Rectangle
 
 from analysis import (
     BLUE,
+    COURSES,
     GRID,
     INK,
     LABEL,
@@ -41,12 +42,6 @@ from analysis import (
 
 OUT = ROOT / "docs/results/figures/rag-full"
 MODELS = ("DeepSeek V4.1 Flash 1017", "Qwen 3.6 35B", "Gemma 4 31B", "Apertus v1.5 70B")
-# the courses as docs/results/rag.md names them
-COURSES = {"baustatik-i": "Baustatik I", "baustatik-ii": "Baustatik II",
-           "geodaetische-messtechnik": "Geodätische Messtechnik", "geologie-und-petrographie": "Geologie und Petrographie",
-           "grundbau": "Grundbau", "hydraulik": "Hydraulik", "hydrology": "Hydrology",
-           "stahlbeton-i-ii": "Stahlbeton I und II", "verkehrsplanung-verkehr-i": "Verkehrsplanung",
-           "wasserbau": "Wasserbau"}
 DIVERGING = ["#b83434", "#e34948", "#f0efec", "#5598e7", "#256abf"]  # as in the chart per exam of correct-v3
 # the groups of rag_compare.csv in the order of the charts: (header above the group or None, group, label)
 GROUPS = [(None, "all exams", "All questions"),
@@ -100,8 +95,7 @@ def bench(results: Path) -> dict:
 
 
 def footer(runs: int) -> str:
-    return (f"{runs} runs, both configurations at the same time on the same servers · graded by DeepSeek V4.1 Flash · "
-            "the converted problems are not yet reviewed against the original exams")
+    return (f"{runs} runs, both configurations at the same time on the same servers · graded by DeepSeek V4.1 Flash")
 
 
 def score_chart(rows: dict, counts: dict, runs: int) -> None:
@@ -218,7 +212,7 @@ def group_chart(rows: dict, counts: dict, runs: int) -> None:
                     fontweight="bold")
     frame(fig, "Change in score with RAG (five passages of course material), by question type and by figure",
           f"Score with RAG minus score without, in percentage points, over {runs} runs, and below it the 95% "
-          f"interval from resampling the {len(counts['all exams']['problems'])} exam problems.\nBlue: higher with "
+          "interval from resampling the problems that have questions in that row.\nBlue: higher with "
           "RAG; red: lower. Framed and bold: the interval excludes zero (each cell "
           "on its own, without correction for the number of cells).", footer(runs), top=2.3, bottom=0.6, left=0.36, right=0.99)
     fig.savefig(OUT / "rag_by_group.png", dpi=200, bbox_inches="tight")

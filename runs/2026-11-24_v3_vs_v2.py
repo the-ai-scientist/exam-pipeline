@@ -1,4 +1,4 @@
-"""Baseline v3 (the concise note) against baseline v2 (a single request), part by part: the same four models on the same
+"""The concise-prompt experiment (v3) against baseline v2 (a single request), part by part: the same four models on the same
 parts, two runs each, every answer graded by DeepSeek V4.1 Flash shown the figures (V4.1 Flash in v2, its 1017
 version in v3).
 
@@ -35,6 +35,7 @@ from analysis import (
     SECONDARY,
     SMALL,
     SURFACE,
+    exam_name,
     frame,
     ink_for,
     style,
@@ -58,7 +59,7 @@ DRAWS, SEED = 2000, 0
 # the diverging pair of the dataviz guide: red for a loss, blue for a gain, the neutral grey between them
 DIVERGING = ["#b83434", "#e34948", "#f0efec", "#5598e7", "#256abf"]
 FOOTER = ("2 runs each · same parts in both · graded by DeepSeek V4.1 Flash with the figures (v2) and its 1017 version "
-          "(v3) · problems are unreviewed drafts")
+          "(v3)")
 
 
 def points(baseline: str, folder: str, run: str) -> dict[tuple[str, str], tuple[float, float]]:
@@ -68,13 +69,6 @@ def points(baseline: str, folder: str, run: str) -> dict[tuple[str, str], tuple[
         grade = json.loads(path.read_text())
         found[(grade["exam_id"], grade["item_id"])] = (grade["points"] or 0.0, grade["max_points"])
     return found
-
-
-def exam_name(exam: str) -> str:
-    course, session = exam.rsplit("_", 2)[0], exam.split("_", 1)[1]
-    meta = json.loads(next((ROOT / "problemdb/data").glob(f"{course}/{session}/exam.json")).read_text())
-    year, term = session.split("_") if "_" in session else (session, "")
-    return f"{meta['course']} · {term.upper()} {year}".strip() if term else f"{meta['course']} · {session}"
 
 
 def main() -> None:
@@ -163,9 +157,9 @@ def runs_chart(rows: list[dict], diffs: dict, count: int, top: float) -> None:
     handles = [plt.Line2D([], [], marker="o", linestyle="-", markersize=8, color=MUTED, markerfacecolor=SURFACE,
                           markeredgecolor=MUTED, markeredgewidth=1.8, linewidth=2),
                plt.Line2D([], [], marker="o", linestyle="-", markersize=8, color=BLUE, linewidth=2)]
-    fig.legend(handles, ["v2, single request: run 1 and run 2", "v3, concise note: run 1 and run 2"], ncol=2, frameon=False,
+    fig.legend(handles, ["baseline v2: run 1 and run 2", "concise-prompt experiment (v3): run 1 and run 2"], ncol=2, frameon=False,
                fontsize=LABEL, loc="upper left", bbox_to_anchor=(0.005, 1 - 1.35 / fig.get_figheight()))
-    frame(fig, "Score with the concise note (v3) and without it (v2)",
+    frame(fig, f"Concise-prompt experiment (v3) vs. baseline v2 on {count} shared questions",
           f"The same {count} questions ({top:.0f} points) for every model and run. Each dot is one run; the line joins a "
           "model's two runs.\nThe interval of the difference shows which problems happen to be in the benchmark, not "
           "the variation between runs.", FOOTER, top=2.0, bottom=0.95, left=0.16, right=0.8)
@@ -197,8 +191,8 @@ def exams_chart(by_exam: dict, exams: list[str], counts: dict) -> None:
     ax.set_yticks(np.arange(-0.5, len(labels)), minor=True)
     ax.grid(which="minor", color=SURFACE, linewidth=2.5)
     ax.tick_params(which="minor", length=0)
-    frame(fig, "Change in score per exam with the concise note, v3 − v2",
-          "Mean of v3's two runs minus the mean of v2's, in % of the exam's maximum points. Blue: higher with concise; "
+    frame(fig, "Change in score per exam, concise-prompt experiment (v3) − baseline v2",
+          "Mean of v3's two runs minus the mean of v2's, in % of the exam's maximum points. Blue: higher in v3; "
           "red: lower.\nRows sorted by the mean change over the models. One exam's change rests on few problems, so "
           "single cells move a lot from run to run.", FOOTER, top=2.35, bottom=0.6, left=0.33, right=0.99)
     fig.savefig(OUT / "concise_by_exam.png", dpi=200, bbox_inches="tight")

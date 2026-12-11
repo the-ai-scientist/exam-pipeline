@@ -45,8 +45,8 @@ failures.py          where the models fail: question types, empty and wrong answ
 tools.py             helper commands: models, vision, view
 common.py, images.py shared helpers: files, names, images
 runs/                one script per experiment, and the scripts that redraw the charts of the docs
-docs/                how-it-works, benchmark and harnesses, then results/ (one page per experiment), reference/
-                     (commands and code) and archive/ (earlier reports)
+docs/                how-it-works, benchmark and harnesses, then results/ (one page per experiment) and reference/
+                     (commands and code)
 examples/            the synthetic example exam with test answers of known scores, for the tests and the examples in the docs
 tests/               offline tests of the pipeline
 problemdb/           the question database: format, conversion rules, checks and sync, with its own README and tests
@@ -125,7 +125,7 @@ The 95% intervals come from a bootstrap over the problems, because the questions
 
 ## Comparing graders: graders.py
 
-`uv run python graders.py <report folder>` compares the graders that graded the same answers and writes tables and charts into `<report folder>/graders/`. A grader is a model together with whether it was given the figures, and it is complete when it graded at least 90% of the answers that graders of its kind (text-only or with figures) graded. Grades are compared as shares of the question's maximum points, and empty answers are left out, since every grader gives them 0.
+`uv run python graders.py <report folder>` compares the graders that graded the same answers and writes tables and charts into `<report folder>/graders/`. A grader is a model together with whether it was given the figures, and a grading pass is complete when it graded at least 90% as many different questions as the pass that graded the most in the same panel (text-only or with figures). Grades are compared as shares of the question's maximum points, and empty answers are left out, since every grader gives them 0.
 
 | File | Shows |
 |---|---|
@@ -148,7 +148,7 @@ The 95% intervals come from a bootstrap over the problems, because the questions
 
 All requests go through `LLM.chat` in [`llm.py`](../../llm.py), which reads the server address and key from `~/dslab-private/.env` (`--env` changes it) and receives the reply as a stream. A reply that stops before the model has finished, other than at the token limit, raises `IncompleteReply`: `grade` asks again, and `solve` leaves the item for its next start. A request that receives nothing for `API_TIMEOUT_SECONDS` of the `.env` file (600 if it is not set) is given up and counts as failed; `--timeout` sets another value for one command, which helps when a server stops replying without closing the connection.
 
-The Swiss AI server accepts at most 15 requests per minute per key, over all models together, and counts refused requests too. `--rate N` spreads a command's requests evenly, one every 60/N seconds; we use `--rate 13` with one command at a time. A request refused all the same is sent again after the wait the server asks for, or a minute, for up to five attempts in all. The time recorded for an answer starts once the server has accepted it, so waiting for the rate limit does not count as the model's time.
+The Swiss AI server accepts at most 15 requests per minute per key, over all models together, and counts refused requests too. `--rate N` spreads a command's requests evenly, one every 60/N seconds; we use `--rate 13` with one command at a time. A request refused all the same is sent again after the wait the server asks for, or a minute, for up to five attempts in all. The time recorded for an answer starts once the server has accepted it, so waiting for the rate limit does not count as the model's time. At this limit, one run of two configurations on the four models, 1,928 answers, took about five and a half hours of inference and three hours of grading.
 
 No temperature is sent unless one is given, so each model runs with its recommended settings. Answers and grades record the prompt version (`PROMPT_VERSION` in `prompts.py`), and results made with different versions are not comparable.
 
@@ -156,7 +156,7 @@ No temperature is sent unless one is given, so each model runs with its recommen
 
 - `models` lists the models on the server. Those starting with `CSCS-Inference/` run at CSCS and those starting with `RCP-AIaaS/` at EPFL's RCP.
 - `vision` checks which models read images, with a generated picture of a random number; `--detailed` tries five variants, such as three images in one request. Models that pass can be used with `--images`.
-- `view <exam> --solver <model>` writes one model's answers to one exam as a web page, with the solution and rubric folded underneath, for checking by hand. The graders' points are added only with `--grades`, so the answers can be checked blind first. Open the page in a browser, not in an editor that shares open files with an AI assistant.
+- `view <exam> --solver <model>` writes one model's answers to one exam as a web page, with the solution and rubric folded underneath, for checking by hand. It reads the answers of the bare harness, so it does not find those of a run with the continuation or another harness. The graders' points are added only with `--grades`, so the answers can be checked blind first. Open the page in a browser, not in an editor that shares open files with an AI assistant.
 
 To use a model in Ollama instead of the Swiss AI server, start it with `OLLAMA_CONTEXT_LENGTH=32768 ollama serve` and put `--env ollama.env` before the command.
 
