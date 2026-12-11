@@ -53,7 +53,7 @@ The original baseline sends a single request per question. We developed three co
 - **Corrector.** The model under test answers first. A second request to the same model receives the question and this answer without its reasoning, checks it as an examiner would, and writes the final answer.
 - **Retrieval-augmented generation (RAG).** Before a run, five passages per question are retrieved from the course material of the ten courses (student summaries, exercise sheets and lecture material), using BM25 and multilingual embeddings. The passages are added to every request for that question.
 
-All experiments after the evaluation of the continuation include it, so the continuation-only configuration is the reference for RAG and the corrector. A judge strategy and a Python sandbox are also implemented, but were tested on only three questions.
+All experiments after the evaluation of the continuation include it, so the continuation-only configuration is the reference for RAG and the corrector. A judge strategy and a Python sandbox are also implemented, but in our first tests they did not improve the answers, so we did not pursue them.
 
 ## Main results and findings
 

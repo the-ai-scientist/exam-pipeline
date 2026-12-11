@@ -8,8 +8,8 @@ A harness determines how a model under test answers a question: what it is sent,
 | Corrector (`correct`) | a second request to the same model checks the first answer and writes the final answer | `--harness correct` | [corrector](results/corrector.md), [combined](results/combined.md) |
 | Retrieval-augmented generation (`rag-<name>`) | adds five passages of the course material, retrieved for each question beforehand, to every request | `--rag passages.json` | [rag](results/rag.md), [combined](results/combined.md) |
 | Concise note (`concise`) | asks the model in its system message to reason only as far as needed | `--concise` | [baseline v3](results/baseline.md#baseline-v3-the-concise-note) |
-| Judge (`judge`) | three answers and a judge that picks and corrects the best one | `--harness judge` | implemented, tried on three questions only |
-| Sandbox (`sandbox`) | lets every agent run Python, for calculations and plots | `--sandbox` | implemented, tried on three questions only |
+| Judge (`judge`) | three answers and a judge that picks and corrects the best one | `--harness judge` | implemented; did not improve the answers in first tests |
+| Sandbox (`sandbox`) | lets every agent run Python, for calculations and plots | `--sandbox` | implemented; did not improve the answers in first tests |
 
 A configuration combines one strategy (`bare`, `correct` or `judge`) with any of the other components, and is named after them, such as `bare+continue` or `correct+continue+rag-courses`. Its answers go into a folder of their own, so that a report never mixes two configurations.
 
@@ -84,13 +84,13 @@ The concise modifier adds a paragraph to the system message of every request:
 
 It was meant to prevent the empty answers caused by timeouts. In baseline v3 it made the answers a fifth to a third shorter but did not make timeouts rarer, so the later experiments use the continuation instead ([results/baseline.md](results/baseline.md#baseline-v3-the-concise-note)).
 
-## Implemented but not evaluated: the judge and the sandbox
+## Implemented but not pursued: the judge and the sandbox
 
 **The judge strategy** has three agents answer the question independently. A fourth, the judge, then receives the three answers without their reasoning, works out the step where they disagree and writes the final answer. It takes about four times as long as one answer.
 
 **The sandbox** lets every agent run Python by ending a message with a code block. The block runs in a Docker container without network (60 seconds, 2 GB of memory, at most 8 runs per agent), and the next message gives back what it printed and up to four images it saved. It has numpy, scipy, sympy, matplotlib, pandas, Pillow and OpenCV, and on purpose no engineering solvers, which would do the work for the model. A final answer can include the plots it saved as figures, which the grader then sees.
 
-Both were tried on three questions in November (`runs/2026-11-22_multiagent-debug.sh`), which led to the fallback rules of the corrector, but neither was evaluated on the benchmark. The sandbox is described in full in [reference/sandbox.md](reference/sandbox.md).
+Théo tested both in November (`runs/2026-11-22_multiagent-debug.sh`). Neither improved the answers in these first tests, so we did not evaluate them on the benchmark, but the tests led to the fallback rules of the corrector. The sandbox is described in full in [reference/sandbox.md](reference/sandbox.md).
 
 ## How a harness is built
 
