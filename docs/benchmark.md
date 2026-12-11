@@ -4,7 +4,7 @@ This page describes what the benchmark measures and the choices behind it: the e
 
 ## The exams
 
-The benchmark uses past written exams of D-BAUG, ETH Zurich's Department of Civil, Environmental and Geomatic Engineering. Each exam was converted, together with its official solution, into the JSON format of the question database ([`problemdb/`](../problemdb/README.md)). An exam consists of problems, and a problem of one or more questions (called parts in the database). Every question has a rubric of criteria with the points each criterion can earn. Since baseline v3, the benchmark has ten exams:
+The benchmark uses past written exams of D-BAUG, ETH Zurich's Department of Civil, Environmental and Geomatic Engineering. Each exam was converted, together with its official solution, into the JSON format of the question database ([`problemdb/`](../problemdb/README.md)). An exam consists of problems, and a problem of one or more questions (called parts in the database). Every question has a rubric of criteria with the points each criterion can earn. Since the concise-prompt experiment (v3) of 23 November, the benchmark has ten exams:
 
 | Exam | Language | Problems | Questions | Points | Calculations | Explanations | Choices | Drawings | Figure in the question |
 |---|---|---|---|---|---|---|---|---|---|
@@ -30,18 +30,18 @@ The models answer each question separately, with the exam's instructions and the
 
 ## Benchmark versions and experiments
 
-The benchmark changed twice during the project, and each experiment was compared with a reference of its own. Baseline v3 is compared with baseline v2 on the 235 questions graded in every compared run, but several settings changed between the two versions, so that difference cannot be attributed to the concise note alone ([results/baseline.md](results/baseline.md#against-v2)).
+The benchmark changed twice during the project, and each experiment was compared with a reference of its own. The concise-prompt experiment (v3) is compared with baseline v2 on the 235 questions graded in every compared run, but several settings changed between the two, so the difference cannot be attributed to the concise note alone ([results/baseline.md](results/baseline.md#the-concise-prompt-experiment-v3)).
 
 | Setup | Date (2026) | Questions | Models | What the models ran | Compared with |
 |---|---|---|---|---|---|
 | Baseline v1 | 23–24 Oct | 278 of 11 exams (the ten and a physics exam) | 8 | a single request, 16,000 tokens; graded by Nemotron 3 Super | – |
 | Baseline v2 | 1 Nov | the same 278 | 8 | a single request, 48,000 tokens and 590 seconds (290 for Gemma and both Apertus models); graded by DeepSeek V4.1 Flash, like every later setup | – |
 | Continuation | 14 Nov | the 278, and separately the 241 of the ten exams | 6 | a single request, continued once if it timed out | the same initial responses without the continuation, that is, a single request |
-| Baseline v3 | 23 Nov | 241 of the ten exams | 4 | a single request with the concise note ([harnesses.md](harnesses.md#the-concise-note)) | baseline v2, run on another night |
-| Corrector, first run | 24 Nov | 241, of which the 235 graded in every run were compared | 4 | the corrector with the concise note, without the continuation | baseline v3, run the night before |
+| Concise-prompt experiment (v3) | 23 Nov | 241 of the ten exams | 4 | a single request with the concise note ([harnesses.md](harnesses.md#the-concise-note)) | baseline v2, run on another night |
+| Corrector, first run | 24 Nov | 241, of which the 235 graded in every run were compared | 4 | the corrector with the concise note, without the continuation | the concise-prompt experiment, run the night before |
 | Corrector, RAG and combined | 27 Nov – 9 Dec | 241 | 4 | the continuation in every configuration, with the corrector, RAG or both | the continuation alone (`bare+continue`), run at the same time or scored on the same initial responses |
 
-<sub><i>From baseline v3 on, the time limit is 590 seconds, or 290 for Gemma and Apertus v1.5 70B. The physics exam (16 problems, 37 questions) was left out from baseline v3 on because it is not specific to civil engineering. [results/baseline.md](results/baseline.md) reports baselines v2 and v3, and each experiment has a results page of its own.</i></sub>
+<sub><i>From v3 on, the time limit is 590 seconds, or 290 for Gemma and Apertus v1.5 70B. The physics exam (16 problems, 37 questions) was left out from v3 on because it is not specific to civil engineering. [results/baseline.md](results/baseline.md) reports baseline v2 and the concise-prompt experiment, and each experiment has a results page of its own.</i></sub>
 
 ## The models
 

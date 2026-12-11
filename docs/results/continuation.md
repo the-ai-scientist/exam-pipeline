@@ -52,7 +52,7 @@ Not every continued answer finishes. Kimi finished half of its 84 continued answ
 
 ## Without the physics exam
 
-From baseline v3 on, the benchmark leaves out the physics exam ([benchmark.md](../benchmark.md#the-exams)). On the remaining 241 questions, which every later experiment uses, the comparison becomes:
+From v3 on (23 November), the benchmark leaves out the physics exam ([benchmark.md](../benchmark.md#the-exams)). On the remaining 241 questions, which every later experiment uses, the comparison becomes:
 
 ![Change in score with the continuation on the 241 questions, per model](figures/harness-1/continuation_change.png)
 
@@ -79,7 +79,7 @@ Every model scores a little lower than on all 278 questions, with and without th
 
 ## What came next
 
-Since 25 November the continuation is a harness component that any strategy can use (`--continuations 1`, named `continue`). From v3 on, the harness work kept four models and left out Kimi and GLM ([benchmark.md](../benchmark.md#the-models)). Baseline v3, which ran two days earlier, tried the concise note instead of the continuation, and the note did not prevent the empty answers ([baseline.md](baseline.md#baseline-v3-the-concise-note)). Every experiment from 25 November on uses the continuation in all its configurations. In December, DeepSeek scored about 19 pp more with the continuation than it had with the concise note in v3, but this compares runs on different nights rather than the same responses ([corrector.md](corrector.md#against-the-other-experiments)).
+Since 25 November the continuation is a harness component that any strategy can use (`--continuations 1`, named `continue`). From v3 on, the harness work kept four models and left out Kimi and GLM ([benchmark.md](../benchmark.md#the-models)). The concise-prompt experiment (v3), which ran two days earlier, tried the concise note instead of the continuation, and the note did not prevent the empty answers ([baseline.md](baseline.md#the-concise-prompt-experiment-v3)). Every experiment from 25 November on uses the continuation in all its configurations. In December, DeepSeek scored about 19 pp more with the continuation than it had with the concise note in v3, but this compares runs on different nights rather than the same responses ([corrector.md](corrector.md#against-the-other-experiments)).
 
 ## The first measurement
 

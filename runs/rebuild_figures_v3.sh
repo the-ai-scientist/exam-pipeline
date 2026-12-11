@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Rebuilds the report of baseline v3 (the concise note) and its charts (docs/results/baseline.md), from the
+# Rebuilds the report of the concise-prompt experiment (v3) and its charts (docs/results/baseline.md), from the
 # answers and grades in results/v3 and, for the comparison, results/v2, without any request to a model. The charts of
 # the models use DeepSeek V4.1 Flash 1017 shown the figures, the grader of v3, over both runs. The charts are then
 # copied into docs/results/figures/baseline-v3/, those of the correct strategy into docs/archive/figures/correct-v3/,

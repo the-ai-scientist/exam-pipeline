@@ -24,8 +24,8 @@ None of them sends a request to a model. The two shell scripts also redraw the c
 | [`2026-10-24_budget_pilot.sh`](2026-10-24_budget_pilot.sh) | Re-sends the questions that the reasoning models left empty in v1, at 32,000 and 48,000 tokens, to choose the limit of v2 (run on 1 November) | `results/_archive/pilot_budget/` |
 | [`2026-11-02_v2.sh`](2026-11-02_v2.sh) | Baseline v2: the same models answer the questions twice at 48,000 tokens or 590 seconds | `results/v2/` (answers) |
 | [`2026-11-04_run2_grades.sh`](2026-11-04_run2_grades.sh) | Grades run 2 of v2 with the chosen grader, DeepSeek V4.1 Flash given the figures | `results/v2/` (grades) |
-| [`2026-11-23_v3_concise.sh`](2026-11-23_v3_concise.sh) | Baseline v3: the four models answer the 241 questions of the ten exams (physics left out) with the concise note, run 1 and then run 2 with `RUNS=2`, graded by DeepSeek V4.1 Flash | `results/v3/` |
-| [`2026-11-24_v3_vs_v2.py`](2026-11-24_v3_vs_v2.py) | Baseline v3 against v2 on the same 235 questions: the score of each run and the change per exam, with a paired bootstrap over the problems | `results/v3/_reports/10-exams~bare+concise/analysis/…/concise_*` |
+| [`2026-11-23_v3_concise.sh`](2026-11-23_v3_concise.sh) | Concise-prompt experiment (v3): the four models answer the 241 questions of the ten exams (physics left out) with the concise note, run 1 and then run 2 with `RUNS=2`, graded by DeepSeek V4.1 Flash | `results/v3/` |
+| [`2026-11-24_v3_vs_v2.py`](2026-11-24_v3_vs_v2.py) | The concise-prompt experiment (v3) against baseline v2 on the same 235 questions: the score of each run and the change per exam, with a paired bootstrap over the problems | `results/v3/_reports/10-exams~bare+concise/analysis/…/concise_*` |
 
 ## The grader ([graders.md](../docs/results/graders.md))
 

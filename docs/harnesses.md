@@ -7,7 +7,7 @@ A harness determines how a model under test answers a question: what it is sent,
 | Timeout continuation (`continue`) | continues a timed-out request with the model's own reasoning so far | `--continuations 1` | [continuation](results/continuation.md), and in every later experiment |
 | Corrector (`correct`) | a second request to the same model checks the first answer and writes the final answer | `--harness correct` | [corrector](results/corrector.md), [combined](results/combined.md) |
 | Retrieval-augmented generation (`rag-<name>`) | adds five passages of the course material, retrieved for each question beforehand, to every request | `--rag passages.json` | [rag](results/rag.md), [combined](results/combined.md) |
-| Concise note (`concise`) | asks the model in its system message to reason only as far as needed | `--concise` | [baseline v3](results/baseline.md#baseline-v3-the-concise-note) |
+| Concise note (`concise`) | asks the model in its system message to reason only as far as needed | `--concise` | [concise-prompt experiment (v3)](results/baseline.md#the-concise-prompt-experiment-v3) |
 | Judge (`judge`) | three answers and a judge that picks and corrects the best one | `--harness judge` | implemented; did not improve the answers in first tests |
 | Sandbox (`sandbox`) | lets every agent run Python, for calculations and plots | `--sandbox` | implemented; did not improve the answers in first tests |
 
@@ -82,7 +82,7 @@ The concise modifier adds a paragraph to the system message of every request:
 
 > Your time for this question is limited: an answer still unfinished after a few minutes is lost, and only your final answer is graded. Work efficiently. Reason only as far as the question needs, check each intermediate result once, do not re-derive results you already have, and do not try other methods once one works. Write your final answer as soon as you are confident in it.
 
-It was meant to prevent the empty answers caused by timeouts. In baseline v3 the answers were a fifth to a third shorter than in v2, but timeouts were not rarer, so the later experiments handle timeouts with the continuation. Since v3 also changed the grader version and ran on another night, this is not a controlled measurement of the note ([results/baseline.md](results/baseline.md#baseline-v3-the-concise-note)).
+It was meant to prevent the empty answers caused by timeouts. In the concise-prompt experiment (v3) the answers were a fifth to a third shorter than in v2, but timeouts were not rarer, so the later experiments handle timeouts with the continuation. Since v3 also changed the grader version and ran on another night, this is not a controlled measurement of the note ([results/baseline.md](results/baseline.md#the-concise-prompt-experiment-v3)).
 
 ## Implemented but not pursued: the judge and the sandbox
 

@@ -1,4 +1,4 @@
-"""Baseline v3 (the concise note) against baseline v2 (a single request), part by part: the same four models on the same
+"""The concise-prompt experiment (v3) against baseline v2 (a single request), part by part: the same four models on the same
 parts, two runs each, every answer graded by DeepSeek V4.1 Flash shown the figures (V4.1 Flash in v2, its 1017
 version in v3).
 
@@ -163,9 +163,9 @@ def runs_chart(rows: list[dict], diffs: dict, count: int, top: float) -> None:
     handles = [plt.Line2D([], [], marker="o", linestyle="-", markersize=8, color=MUTED, markerfacecolor=SURFACE,
                           markeredgecolor=MUTED, markeredgewidth=1.8, linewidth=2),
                plt.Line2D([], [], marker="o", linestyle="-", markersize=8, color=BLUE, linewidth=2)]
-    fig.legend(handles, ["v2: run 1 and run 2", "v3, with the concise note: run 1 and run 2"], ncol=2, frameon=False,
+    fig.legend(handles, ["baseline v2: run 1 and run 2", "concise-prompt experiment (v3): run 1 and run 2"], ncol=2, frameon=False,
                fontsize=LABEL, loc="upper left", bbox_to_anchor=(0.005, 1 - 1.35 / fig.get_figheight()))
-    frame(fig, f"Baseline v2 vs. v3 on {count} shared questions",
+    frame(fig, f"Concise-prompt experiment (v3) vs. baseline v2 on {count} shared questions",
           f"The same {count} questions ({top:.0f} points) for every model and run. Each dot is one run; the line joins a "
           "model's two runs.\nThe interval of the difference shows which problems happen to be in the benchmark, not "
           "the variation between runs.", FOOTER, top=2.0, bottom=0.95, left=0.16, right=0.8)
@@ -197,7 +197,7 @@ def exams_chart(by_exam: dict, exams: list[str], counts: dict) -> None:
     ax.set_yticks(np.arange(-0.5, len(labels)), minor=True)
     ax.grid(which="minor", color=SURFACE, linewidth=2.5)
     ax.tick_params(which="minor", length=0)
-    frame(fig, "Change in score per exam from baseline v2 to v3",
+    frame(fig, "Change in score per exam, concise-prompt experiment (v3) − baseline v2",
           "Mean of v3's two runs minus the mean of v2's, in % of the exam's maximum points. Blue: higher in v3; "
           "red: lower.\nRows sorted by the mean change over the models. One exam's change rests on few problems, so "
           "single cells move a lot from run to run.", FOOTER, top=2.35, bottom=0.6, left=0.33, right=0.99)
