@@ -4,7 +4,7 @@ A baseline measures the models without any harness component: each model answers
 
 This page reports two baselines on two benchmark versions ([benchmark.md](../benchmark.md#benchmark-versions-and-experiments)). Baseline v2, on 1 November, measured eight models on 278 questions from eleven exams and is our comparison of the models. Baseline v3, on 23 November, measured the four models of the harness experiments on the 241 questions of the ten exams, with the concise note, a prompt instruction meant to prevent timeouts within a single request. A first baseline in October gave the models only 16,000 tokens per answer, and DeepSeek, Qwen and GLM used them all for reasoning on about a third of their answers, so v2 raised the budget to 48,000 ([benchmark.md](../benchmark.md#inference-constraints)).
 
-**In short.** Averaged over its two runs, DeepSeek V4.1 Flash scored highest in v2: 94% on the questions without figures and 67% over all questions. On the questions without figures, five models lie within 11 pp of each other, far ahead of Gemma and the two Apertus models. On the questions with figures, timeouts decide much of the ranking: Kimi and GLM lost more points to answers that timed out before any answer text was written than to wrong answers. In v3, the concise note made the answers a fifth to a third shorter but did not make timeouts rarer. Compared with v2, Qwen's score rose by 4.4 pp and Apertus's by 3.6 pp, Gemma's fell by 8.3 pp, and DeepSeek's did not change measurably. These differences come from a comparison across two nights, two grader versions and, for DeepSeek, two model versions, so they are not a controlled measurement of the concise note.
+**In short.** Averaged over its two runs, DeepSeek V4.1 Flash scored highest in v2: 94% on the questions without figures and 67% over all questions. On the questions without figures, five models lie within 11 pp of each other, far ahead of Gemma and the two Apertus models. On the questions with figures, timeouts decide much of the ranking: Kimi and GLM lost more points to answers that timed out before any answer text was written than to wrong answers. Baseline v3 added the concise note to the prompt. Its answers were a fifth to a third shorter than in v2, but timeouts were not rarer. On the 235 questions graded in both setups, Qwen scored 4.4 pp and Apertus 3.6 pp higher than in v2, Gemma 8.3 pp lower, and DeepSeek's score did not change measurably. The two setups ran on different nights, with different grader versions and, for DeepSeek, different model versions, so these differences are not a controlled measurement of the concise note.
 
 ## Baseline v2
 
@@ -30,7 +30,7 @@ On the 170 questions with figures, DeepSeek (60%) and Qwen (59%) lead, GLM score
 
 ![Score of each model per exam](figures/baseline-v2/by_exam.png)
 
-<sub><i>Score per exam in % of its maximum points, both runs. Hatched cells are those where at least a quarter of the model's answers were empty.</i></sub>
+<sub><i>Score per exam in % of its maximum points, both runs. Hatched cells are those where at least a quarter of the model's answers were empty or never received.</i></sub>
 
 DeepSeek, GLM, Qwen and Kimi score above 90% on Geologie und Petrographie, Hydrology and physics, while on Baustatik I and II, Stahlbeton and Grundbau even the best model stays below 60%. On those four exams, Kimi and GLM, and DeepSeek on Baustatik I and II, left many answers empty, and the two Apertus models score at most 15%. Two more charts give the answers per model ([coverage](figures/baseline-v2/coverage.png)) and the score per question type ([types](figures/baseline-v2/types.png)).
 
@@ -78,11 +78,11 @@ On the 90 questions without any figure, in the question or the solution, DeepSee
 
 ### Against v2
 
-The comparison uses the 235 questions graded in all sixteen runs (four models, two runs, two baselines), and the differences come from a paired bootstrap over the problems.
+This section compares the two setups on the 235 questions graded in all sixteen runs (four models, two runs, two baselines). The differences come from a paired bootstrap over the problems.
 
-![Score with the concise note (v3) and without it (v2)](figures/baseline-v3/concise_vs_v2.png)
+![Baseline v2 vs. v3 on 235 shared questions](figures/baseline-v3/concise_vs_v2.png)
 
-<sub><i>Each dot is one run, and where two runs score almost the same, their dots overlap. The line joins a model's two runs: grey for v2, blue for v3 with the concise note. On the right, the difference of the means and its 95% confidence interval.</i></sub>
+<sub><i>Each dot is one run, and where two runs score almost the same, their dots overlap. The line joins a model's two runs: grey for v2, blue for v3. On the right, the difference of the means and its 95% confidence interval.</i></sub>
 
 | Model | v2, runs 1 / 2 | v3, runs 1 / 2 | v3 − v2 (pp) | 95% CI |
 |---|---|---|---|---|
@@ -95,15 +95,15 @@ Qwen and Apertus score higher in v3. For Apertus this is the clearest result, si
 
 Since v2 and v3 differ in more than the concise note, these differences cannot be attributed to the note alone. The grader version changed, DeepSeek's model version changed, the runs took place on different nights with different throughput, and Apertus's deployment appears to have changed (next section).
 
-### What the concise note changed in the answers
+### How the answers changed
 
-Every model wrote answers a fifth to a third shorter, and DeepSeek reasoned 35% to 65% less on the questions it finished. On the hardest questions, though, DeepSeek still reasoned until the limit, and more often than in v2 (43 and 36 timed-out answers against 31 and 9), because its server had a lower throughput than in v2's run 2 (43 and 51 tokens per second against 44 and 69). Apertus reached the limit far more often, 30 and 42 times against 3 and 15, with answers of about 60,000 characters that it was still writing. At that time the server started to list a model named `Apertus-v1.5-70B-fixed-nov23`, which suggests that its deployment changed. The concise note therefore helped the models that lost points on long answers more than it reduced the timeouts it was written for, and the later experiments use the timeout continuation instead.
+In v3, every model's answers were a fifth to a third shorter than in v2, and DeepSeek's reasoning on the questions it finished was 35% to 65% shorter. DeepSeek still timed out more often than in v2 (43 and 36 timed-out answers against 31 and 9), while its server generated 43 and 51 tokens per second, against 44 and 69 in v2. Apertus reached the limit far more often, 30 and 42 times against 3 and 15, with answers of about 60,000 characters that it was still writing. At that time the server started to list a model named `Apertus-v1.5-70B-fixed-nov23`, which suggests that its deployment changed. Since timeouts were not rarer in v3, the later experiments handle them with the timeout continuation.
 
-Why Gemma did worse is not settled. Its degenerate answers, which repeat a phrase until they time out, were not more frequent than in v2, and its finished answers also scored lower. Gemma has no separate reasoning, so all its working is in the answer, and shortening it may remove steps. Apertus has no separate reasoning either and gained, however, so this remains a hypothesis.
+Why Gemma scored lower in v3 is not settled. Its degenerate answers, which repeat a phrase until they time out, were not more frequent than in v2, and its finished answers also scored lower. Gemma has no separate reasoning, so all its working is in the answer, and shortening it may remove steps. Apertus has no separate reasoning either and gained, however, so this remains a hypothesis.
 
 ## From the baselines to the harness experiments
 
-The baselines showed two ways in which a single request loses points. On the questions with figures, which need long reasoning, the reasoning models often timed out before writing any answer text: in v2, 336 of the 339 empty answers came from requests that reached the time limit, and Kimi and GLM lost far more points to these empty answers than to wrong ones. How often a model timed out depended on the server's throughput as well as on the model, and the concise note of v3 shortened the answers without making timeouts rarer. The first harness component therefore lets a timed-out request finish in a second request: the [timeout continuation](continuation.md) raised the scores of Kimi, GLM, DeepSeek and Qwen by 4.6 to 34.1 pp on the 241 questions. The other losses are wrong answers, which dominate for Qwen, Gemma and Apertus and which the [corrector](corrector.md) and [RAG](rag.md) address. The [failure-mode analysis](failure-modes.md) breaks both kinds of loss down by question type and exam, and its figure ablation tests whether the models use the figures.
+The baselines showed two ways in which a single request loses points. On the questions with figures, which need long reasoning, the reasoning models often timed out before writing any answer text: in v2, 336 of the 339 empty answers came from requests that reached the time limit, and Kimi and GLM lost far more points to these empty answers than to wrong ones. How often a model timed out depended on the server's throughput as well as on the model, and in v3, with the concise note, the answers were shorter but timeouts were not rarer. The first harness component therefore lets a timed-out request finish in a second request: the [timeout continuation](continuation.md) raised the scores of Kimi, GLM, DeepSeek and Qwen by 4.6 to 34.1 pp on the 241 questions. The other losses are wrong answers, which dominate for Qwen, Gemma and Apertus and which the [corrector](corrector.md) and [RAG](rag.md) address. The [failure-mode analysis](failure-modes.md) breaks both kinds of loss down by question type and exam, and its figure ablation tests whether the models use the figures.
 
 ## Limits
 

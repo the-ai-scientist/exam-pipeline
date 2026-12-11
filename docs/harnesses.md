@@ -82,7 +82,7 @@ The concise modifier adds a paragraph to the system message of every request:
 
 > Your time for this question is limited: an answer still unfinished after a few minutes is lost, and only your final answer is graded. Work efficiently. Reason only as far as the question needs, check each intermediate result once, do not re-derive results you already have, and do not try other methods once one works. Write your final answer as soon as you are confident in it.
 
-It was meant to prevent the empty answers caused by timeouts. In baseline v3 it made the answers a fifth to a third shorter but did not make timeouts rarer, so the later experiments use the continuation instead ([results/baseline.md](results/baseline.md#baseline-v3-the-concise-note)).
+It was meant to prevent the empty answers caused by timeouts. In baseline v3 the answers were a fifth to a third shorter than in v2, but timeouts were not rarer, so the later experiments handle timeouts with the continuation. Since v3 also changed the grader version and ran on another night, this is not a controlled measurement of the note ([results/baseline.md](results/baseline.md#baseline-v3-the-concise-note)).
 
 ## Implemented but not pursued: the judge and the sandbox
 
