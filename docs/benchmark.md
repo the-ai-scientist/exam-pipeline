@@ -20,7 +20,7 @@ The benchmark uses past written exams of D-BAUG, ETH Zurich's Department of Civi
 | Hydraulic Engineering (*Wasserbau*), autumn 2024 | de | 17 | 25 | 84 | 11 | 10 | 1 | 3 | 19 |
 | **All ten exams** | | **86** | **241** | **832.5** | **123** | **77** | **22** | **19** | **146** |
 
-<sub><i>The German course names are in brackets. The database names the exam folders after them, with hs and fs for the autumn and spring semesters, such as baustatik-i_2022_hs. A question that asks for several things counts as a calculation if one of them is a calculation, and otherwise as a drawing if one of them is a drawing. Choices are multiple-choice and true/false questions.</i></sub>
+<sub><i>The German course names are in brackets. In the database and the results, each exam is named after its German course and semester, such as baustatik-i_2022_hs, where hs and fs stand for the autumn and spring semesters. A question that asks for several things counts as a calculation if one of them is a calculation, and otherwise as a drawing if one of them is a drawing. Choices are multiple-choice and true/false questions.</i></sub>
 
 The structural and geotechnical exams (Structural Analysis, Foundation Engineering, Hydraulics, Reinforced Concrete) consist almost entirely of calculations on a figure, with few problems of many questions each. Geology, Hydrology and Transport Planning have many short explanation and choice questions.
 
