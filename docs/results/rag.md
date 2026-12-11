@@ -59,7 +59,7 @@ On the explanations, the grader compares the answer with a solution that often u
 
 <sub><i>Better on substance: more correct or complete in a way any expert would accept. The course's own list or definition: where the other answer gives a defensible one that is not what the course teaches.</i></sub>
 
-In 13 of the 24 pairs that the grader scored higher, the answer with RAG named a correct item where the other named a wrong one, or covered a point the other missed. In 2 of these 13, both Gemma's, the answer without RAG had run into a phrase repeated hundreds of times, which the filter for garbled answers had missed, so there the answer with RAG was better because the other one broke down. In 6 it gave the course's own list or definition, and in 5 the comparison found no difference, so there the grader may have rewarded wording. Each draft verdict was then checked by hand on a review sheet that shows the pair with its question, solution, rubric and the draft verdict, and all 30 were confirmed.
+In 13 of the 24 pairs that the grader scored higher, the answer with RAG named a correct item where the other named a wrong one, or covered a point the other missed. In 6 it gave the course's own list or definition, and in 5 the comparison found no difference, so there the grader may have rewarded wording. Each draft verdict was then checked by hand on a review sheet that shows the pair with its question, solution, rubric and the draft verdict, and all 30 were confirmed.
 
 ## By exam
 
