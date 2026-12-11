@@ -2,16 +2,16 @@
 
 The [corrector](../harnesses.md#the-corrector) addresses wrong answers rather than missing ones. This page asks whether a second agent that checks the first answer raises the scores once the timeouts are handled by the continuation. With the corrector, a proposer answers the question, then a corrector checks that answer and writes the final answer. Théo compared two arms on 8 and 9 December: continuation only, in which a single request is continued if it times out, and continuation + corrector, in which the proposer and the corrector can each be continued. The two arms ran at the same time, which helps control broad differences in server load, but each arm generated its own initial responses. This design differs from the [combined experiment](combined.md), where the corrector checks the saved initial responses of the continuation-only arm, and the two designs give different estimates: for Gemma, −3.0 pp here against +6.6 pp without RAG there. An earlier run in November, without the continuation and against the concise-prompt experiment of the night before, is summarised [at the end](#the-first-run-in-november).
 
-**In short.** With the continuation almost every answer of DeepSeek and Qwen finishes, so the difference between the arms measures what the corrector adds rather than what it recovers from timeouts. The corrector raises DeepSeek's score by 3.0 pp (from 82.9% to 85.9%, 95% CI +0.9 to +5.2) and Apertus's by 1.2 pp (+0.1 to +2.4), both statistically significant and both positive in each of the three runs. Qwen gains 1.5 pp, but one of its three runs went the other way and the interval includes zero. Gemma's score is 3.0 pp lower with the corrector, which is not statistically significant either, and its answers were garbled for whole exams at a time in both arms, a plausible contributor to its scattered results. The corrector takes about twice as long per answer for DeepSeek and Qwen, about three times as long for Apertus and about four times for Gemma.
+**In short.** The comparison is between two full configurations, which both use the continuation and generate their initial responses separately, so it does not isolate the corrector's checking step. With the continuation almost every answer of DeepSeek and Qwen finishes, so little of the difference comes from recovering timeouts. The corrector configuration raises DeepSeek's score by 3.0 pp (from 82.9% to 85.9%, 95% CI +0.9 to +5.2) and Apertus's by 1.2 pp (+0.1 to +2.4), both statistically significant and both positive in each of the three runs. Qwen gains 1.5 pp, but one of its three runs went the other way and the interval includes zero. Gemma's score is 3.0 pp lower with the corrector, which is not statistically significant either, and its answers were garbled for whole exams at a time in both arms, a plausible contributor to its scattered results. The corrector takes about twice as long per answer for DeepSeek and Qwen, about three times as long for Apertus and about four times for Gemma.
 
 ## Setup
 
-The benchmark is the one of every other harness experiment ([benchmark.md](../benchmark.md)): the 241 questions of the ten exams (832.5 points), the four models given the question's figures, 48,000 tokens and 590 seconds per request (290 for Gemma and Apertus), and DeepSeek V4.1 Flash, given the figures, as grader.
+The benchmark is the one of every other harness experiment ([benchmark.md](../benchmark.md)): the 241 questions of the ten exams (832.5 points), the four models given the question's figures, and DeepSeek V4.1 Flash, given the figures, as grader. Each agent may use 48,000 tokens and 590 seconds across its requests (290 for Gemma and Apertus), and each continuation has a separate allowance of the same size ([benchmark.md](../benchmark.md#inference-constraints)).
 
 | Configuration | What it sends |
 |---|---|
 | Continuation only (`bare+continue`) | one request per question, continued once if it times out |
-| Continuation + corrector (`correct+continue`) | a proposer with the same messages as the continuation-only arm, then a corrector; each agent has its own full budget and its own continuation |
+| Continuation + corrector (`correct+continue`) | a proposer with the same messages as the continuation-only arm, then a corrector; each agent has the standard budget, and each continuation a separate allowance |
 
 Each launch of [`runs/2026-12-08_correct_continue.sh`](../../runs/2026-12-08_correct_continue.sh) ran one run of both arms, in parallel streams at 12 requests a minute in total: runs 1 and 3 in the nights of 8 and 9 December, run 2 during the day of 8 December.
 
@@ -42,9 +42,9 @@ DeepSeek scores higher with the corrector in every run, by 1.6 to 4.2 pp, and Ap
 
 DeepSeek gains most on Baustatik II (+10), Geodätische Messtechnik (+6) and Baustatik I (+5), and loses only on Verkehrsplanung (−3), where Qwen loses too (−4). Gemma's column goes from +28 on Hydrology to −15 on Wasserbau, which more likely reflects when its answers were garbled than the corrector. Seven of the exams have only three to five problems, so their cells vary a lot from run to run.
 
-## What the corrector adds
+## On the answers that finished on their own
 
-The continuation finishes timed-out answers in both arms, so the difference should come from the corrector's checking rather than from more answers being finished. As a sensitivity check, selected after the answers were generated, the table keeps only the answers for which both the continuation-only answer and the proposal finished on their own, without timing out and without repeating themselves.
+The continuation finishes timed-out answers in both arms, so more answers being finished should explain little of the difference. The two arms still generate their initial responses separately, so the comparison remains one of two full configurations rather than of the checking step alone. As a sensitivity check, selected after the answers were generated, the table keeps only the answers for which both the continuation-only answer and the proposal finished on their own, without timing out and without repeating themselves.
 
 | Model | Answers kept (of 723) | Continuation only | Continuation + corrector | Difference (pp) | 95% CI |
 |---|---|---|---|---|---|
