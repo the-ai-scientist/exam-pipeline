@@ -96,12 +96,10 @@ def continuation_chart() -> None:
         ax.text(1.14, y, f"{change:+.1f}", transform=column, ha="right", va="center", fontsize=NUMBER + 3, color=INK)
     ax.set_yticks(range(len(rows)), [name(r["model"]) for r in rows], fontsize=LABEL + 3, color=INK)
     ax.set_ylim(len(rows) - 0.4, -0.6)
-    runs = {name(r["model"]): r["runs"] for r in rows}
-    one = [m.split()[0].split("-")[0] for m, n in runs.items() if n == "1"]  # Kimi, GLM, DeepSeek
     frame(fig, "A second chance after a timeout produced clear score gains for four of six models",
           "We scored the same initial responses in both conditions across 241 questions from 10 exams.\n"
           "When a response timed out, the model got one more request to finish it.",
-          f"{', '.join(one[:-1])} and {one[-1]}: one run; the other models: two runs · graded by DeepSeek V4.1 Flash",
+          "Graded by DeepSeek V4.1 Flash",
           top=1.95, bottom=1.2, left=0.23, right=0.85, footer_size=LABEL)
     height = fig.get_figheight()
     fig.legend(handles=[Line2D([], [], linestyle="none", marker="o", markersize=9, color=BLUE,
