@@ -71,7 +71,7 @@ We compared six candidate graders with reference grades on 75 answers of baselin
 
 <sub><i>The same initial model responses, scored without and with one continuation, on the 241 questions of the ten exams. 95% confidence intervals over the 86 problems.</i></sub>
 
-One continuation of each timed-out request raised the scores of Kimi K2.7 by 34.1 pp, GLM-5.3 Flash by 22.7 pp, DeepSeek V4.1 Flash by 14.9 pp and Qwen 3.6 35B by 4.6 pp, all statistically significant. Both configurations use the same initial model responses, so the differences come only from the continued requests. Gemma's and Apertus's scores changed by 0.1 pp; their timed-out responses already contained gradable text. Details: [timeout continuation](docs/results/continuation.md#without-the-physics-exam).
+One continuation of each timed-out request raised the scores of Kimi K2.7 by 34.1 pp, GLM-5.3 Flash by 22.7 pp, DeepSeek V4.1 Flash by 14.9 pp and Qwen 3.6 35B by 4.6 pp, all statistically significant. Both configurations use the same initial model responses. Gemma's and Apertus's scores changed by 0.1 pp; their timed-out responses already contained gradable text. Details: [timeout continuation](docs/results/continuation.md#without-the-physics-exam).
 
 ### Effect of the combined harness
 
