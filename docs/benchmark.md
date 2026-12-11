@@ -28,14 +28,14 @@ The models answer each question separately, with the exam's instructions and the
 
 ## Benchmark versions and experiments
 
-The benchmark changed twice during the project, and each experiment was compared with a reference of its own. The concise-prompt experiment (v3) is compared with baseline v2, but several settings changed between the two, so the difference cannot be attributed to the concise note alone ([results/baseline.md](results/baseline.md#the-concise-prompt-experiment-v3)).
+The benchmark changed twice during the project, and each experiment was compared with a reference of its own.
 
 | Experiment | Date (2026) | Questions | Models | Setup | Compared with |
 |---|---|---|---|---|---|
 | Baseline v1 | 23–24 Oct | 278 across 11 exams | 8 | a single request, 16,000 tokens, graded by Nemotron 3 Super | – |
 | [Baseline v2](results/baseline.md#baseline-v2) | 1 Nov | 278 across 11 exams | 8 | a single request, 48,000 tokens | – |
 | [Continuation](results/continuation.md) | 14 Nov | 278 overall, 241 without physics | 6 | a single request, continued once if it timed out | the same initial responses without the continuation |
-| [Concise-prompt experiment (v3)](results/baseline.md#the-concise-prompt-experiment-v3) | 23 Nov | 241 across 10 exams | 4 | a single request with the [concise note](harnesses.md#the-concise-note) | baseline v2 on 235 shared graded questions |
+| [Concise-prompt experiment (v3)](results/baseline.md#the-concise-prompt-experiment-v3) | 23 Nov | 241 across 10 exams | 4 | a single request with the [concise note](harnesses.md#the-concise-note) | baseline v2 on 235 shared graded questions, with several other settings also changed |
 | [Corrector, first run](results/corrector.md#the-first-run-in-november) | 24 Nov | 241 across 10 exams | 4 | the corrector with the concise note, without the continuation | the concise-prompt experiment of the night before, on 235 shared graded questions |
 | [RAG](results/rag.md) | 27–29 Nov | 241 across 10 exams | 4 | the continuation, with five passages of course material in each request | the continuation alone, run at the same time; initial responses generated separately |
 | [Corrector](results/corrector.md) | 8–9 Dec | 241 across 10 exams | 4 | the continuation and the corrector | the continuation alone, run at the same time; initial responses generated separately |
