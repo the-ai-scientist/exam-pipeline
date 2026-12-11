@@ -43,7 +43,7 @@ flowchart LR
 
 [`pipeline.py`](pipeline.py) implements the three steps. `solve` runs the model under test on each question through a harness, which controls the requests sent to the model and returns the final answer. `grade` sends the question, the final answer, the official solution and the rubric to the grader, which scores each rubric criterion. `report` aggregates the points into scores per model, exam and question type. A score is the percentage of the maximum points. Differences between configurations are reported in percentage points (pp), with 95% confidence intervals from a paired bootstrap over the 86 problems. We call a difference statistically significant when its interval excludes zero, without correcting for multiple comparisons.
 
-The models run under inference constraints set by the servers: 48,000 tokens and 590 seconds per request, or 290 seconds for Gemma and Apertus. [How the pipeline works](docs/how-it-works.md) follows one question of the synthetic example exam through every step.
+A single request may use 48,000 tokens and 590 seconds, or 290 seconds for Gemma and Apertus, whose server ends requests after five minutes. In the harnesses, each agent of an answer and each continuation has a budget of this size ([inference constraints](docs/benchmark.md#inference-constraints)). [How the pipeline works](docs/how-it-works.md) follows one question of the synthetic example exam through every step.
 
 ## Harness development
 
@@ -63,7 +63,7 @@ With a single request per question, DeepSeek V4.1 Flash scored highest in baseli
 
 ### Automated grader reliability
 
-We compared six candidate graders with reference grades on 75 answers. On 50 randomly sampled answers, DeepSeek V4.1 Flash with figures awarded on average about 3% of a question's points less than the reference. On the 25 answers with the most disagreement between graders, every grader deviated substantially from the reference. Across the evaluated graders that graded nearly every answer, a model's score varied by up to 11 pp: large differences between models held under all of them, while the ranking of models with similar scores depended on the grader. Details: [grader validation](docs/results/graders.md).
+We compared six candidate graders with reference grades on 75 answers of baseline v2: 50 sampled at random within six strata, and the 25 on which the graders disagreed most. On the 50 sampled answers, DeepSeek V4.1 Flash with figures awarded on average about 3% of a question's points less than the reference. On the 25 answers with the most disagreement between graders, every grader deviated substantially from the reference. Across the evaluated graders that graded nearly every answer, a model's score varied by up to 11 pp: large differences between models held under all of them, while the ranking of models with similar scores depended on the grader. Details: [grader validation](docs/results/graders.md).
 
 ### Impact of timeout continuation
 
@@ -174,6 +174,7 @@ Without private data or infrastructure, a reader can run the tests and the full 
 
 The main limitations of the results ([details](docs/benchmark.md#limits)):
 
-- **One grader.** A single model grades every answer, including its own, and was validated on 75 answers.
+- **Unreviewed conversions.** The converted exams have not yet been checked against the original exams, so every score is preliminary.
+- **One grader.** A single model grades every answer, including its own, and was validated against reference grades on 75 answers of baseline v2.
 - **Server load.** Inference speed varies between nights and affects the models that reach the time limit. Compared configurations therefore ran at the same time or on the same saved answers.
 - **No held-out exams.** The harnesses were developed and evaluated on the same ten exams, so their gains may be smaller on new exams.

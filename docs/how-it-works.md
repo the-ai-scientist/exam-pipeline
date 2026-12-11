@@ -11,7 +11,7 @@ This page follows one exam question through the pipeline, from the question data
 | Grader | A separate language model that scores an answer against the official solution, one rubric criterion at a time. |
 | Run | One independent inference run: one answer of every model to every question. Runs are repeated because the same model gives different answers each time. |
 | Harness, component, configuration | The harness turns a question into one or more requests to the model under test and returns the final answer. It is built from components, such as the timeout continuation, the corrector and retrieval-augmented generation (RAG). A configuration is one combination of components, such as `bare+continue` (a single request with the continuation). [harnesses.md](harnesses.md) describes them. |
-| Truncated, timed out, empty | An answer is truncated when its request reached the token limit or the time limit (it timed out). It keeps what the model had written. It is empty when the model had not written any answer text yet. |
+| Truncated, timed out, empty, never received | An answer is truncated when its request reached the token limit or the time limit (it timed out). It keeps what the model had written. It is empty when the model had not written any answer text yet, and never received when the server ended the request and returned nothing. |
 | Score, difference | A score is the points earned as a percentage of the maximum points. A difference between two configurations is given in percentage points (pp). |
 
 ## The steps
@@ -131,7 +131,7 @@ When a question has figures, they are sent as images before the text, with a lin
 
 <sub><i>`results/synthetic-ml_2026_hs/answers/RCP-AIaaS_Qwen_Qwen3.6-35B-A3B~bare+continue-images/run1/1.a.json`, shortened. The folder name holds the model, the harness and whether the model was shown the figures.</i></sub>
 
-`finish_reason` says how the answer ended: `stop` when the model finished, `length` at the token limit and `time` at the time limit. The `trace` keeps every request with the messages as sent and the model's reasoning, which the grader never sees. The experiments use inference constraints of 48,000 tokens per request, reasoning included, and 590 seconds (290 for Gemma and Apertus, whose server ends requests after five minutes; [benchmark.md](benchmark.md#inference-constraints)). A truncated answer is graded on what it contains, and an empty answer scores 0.
+`finish_reason` says how the answer ended: `stop` when the model finished, `length` at the token limit and `time` at the time limit. The `trace` keeps every request with the messages as sent and the model's reasoning, which the grader never sees. In the experiments, each agent of an answer may use 48,000 tokens, reasoning included, and 590 seconds across its requests (290 for Gemma and Apertus, whose server ends requests after five minutes), and a continuation has a budget of the same size ([benchmark.md](benchmark.md#inference-constraints)). A truncated answer is graded on what it contains, and an empty answer scores 0.
 
 ## 4. A harness changes the requests
 
@@ -203,7 +203,7 @@ The synthetic exam has three such test answers, each with one deliberate mistake
 
 <sub><i>Some of the 22 columns of `items.csv`. `summary.csv` adds up the points per grader, model and run: here 8 of 8 points, 100%.</i></sub>
 
-A model's score is the points it earned as a percentage of the maximum, over all questions and runs. An empty answer scores 0, and an answer that the grader failed to grade is left out and reported separately. The confidence intervals come from a bootstrap over the problems, which [benchmark.md](benchmark.md#scores-and-statistics) describes together with the rule for calling a difference statistically significant.
+A model's score is the points it earned as a percentage of the maximum, over all questions and runs. An empty answer, or one never received from the server, scores 0, and an answer that the grader failed to grade is left out and reported separately. `summary.csv` gives a run's percentage only when every selected question has a valid grade, so that an incomplete grading does not look like a low score. The confidence intervals come from a bootstrap over the problems, which [benchmark.md](benchmark.md#scores-and-statistics) describes together with the rule for calling a difference statistically significant.
 
 ## 7. Charts and comparisons
 

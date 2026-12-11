@@ -1,6 +1,6 @@
 # The benchmark
 
-This page describes what the benchmark measures and the choices behind it: the exams, the benchmark versions, the models, the inference constraints, the grader, the statistics and the rules on data. [how-it-works.md](how-it-works.md) shows the files of each step on an example, and the [results pages](results/) report the experiments.
+This page describes what the benchmark measures and the choices behind it: the exams, the benchmark versions and experiments, the models, the inference constraints, the grader, the statistics and the rules on data. [how-it-works.md](how-it-works.md) shows the files of each step on an example, and the [results pages](results/) report the experiments.
 
 ## The exams
 
@@ -28,18 +28,20 @@ The models answer each question separately, with the exam's instructions and the
 
 **The problems are not yet reviewed.** The conversions have not been checked against the original exams yet, so every score is preliminary. Two questions need a value from an earlier question that their text does not give, and three questions were failed in baseline v2 by every strong model that answered them ([results/failure-modes.md](results/failure-modes.md)), which may point to an error in the conversion.
 
-## Benchmark versions
+## Benchmark versions and experiments
 
-The benchmark changed twice during the project. Results from different versions are compared only through differences measured within one version.
+The benchmark changed twice during the project, and each experiment was compared with a reference of its own. Results from different versions are compared only through differences measured within one version.
 
-| Version | Date (2026) | Exams and questions | Models | Settings |
-|---|---|---|---|---|
-| Baseline v1 | 23–24 Oct | 11 exams (the ten and a physics exam), 278 questions | 8 | single request, 16,000 tokens, graded by Nemotron 3 Super |
-| Baseline v2 | 1 Nov | the same 278 questions | 8 | single request, 48,000 tokens and 590 seconds, graded by DeepSeek V4.1 Flash |
-| Baseline v3 | 23 Nov | 10 exams, 241 questions | 4 | single request with the concise note ([harnesses.md](harnesses.md#the-concise-note)) |
-| Harness experiments | 14 Nov – 9 Dec | 241 questions (the continuation also on the 278) | 4 (the continuation: 6) | the continuation, the corrector and RAG, compared with a single request |
+| Setup | Date (2026) | Questions | Models | What the models ran | Compared with |
+|---|---|---|---|---|---|
+| Baseline v1 | 23–24 Oct | 278 of 11 exams (the ten and a physics exam) | 8 | a single request, 16,000 tokens; graded by Nemotron 3 Super | – |
+| Baseline v2 | 1 Nov | the same 278 | 8 | a single request, 48,000 tokens and 590 seconds (290 for Gemma and both Apertus models); graded by DeepSeek V4.1 Flash, like every later setup | – |
+| Continuation | 14 Nov | the 278, and separately the 241 of the ten exams | 6 | a single request, continued once if it timed out | the same initial responses without the continuation, that is, a single request |
+| Baseline v3 | 23 Nov | 241 of the ten exams | 4 | a single request with the concise note ([harnesses.md](harnesses.md#the-concise-note)) | baseline v2, run on another night |
+| Corrector, first run | 24 Nov | 241, of which the 235 graded in every run were compared | 4 | the corrector with the concise note, without the continuation | baseline v3, run the night before |
+| Corrector, RAG and combined | 27 Nov – 9 Dec | 241 | 4 | the continuation in every configuration, with the corrector, RAG or both | the continuation alone (`bare+continue`), run at the same time or scored on the same initial responses |
 
-<sub><i>The physics exam (16 problems, 37 questions) was left out from baseline v3 on because it is not specific to civil engineering. [results/baseline.md](results/baseline.md) reports baselines v2 and v3.</i></sub>
+<sub><i>From baseline v3 on, the time limit is 590 seconds, or 290 for Gemma and Apertus v1.5 70B. The physics exam (16 problems, 37 questions) was left out from baseline v3 on because it is not specific to civil engineering. [results/baseline.md](results/baseline.md) reports baselines v2 and v3, and each experiment has a results page of its own.</i></sub>
 
 ## The models
 
@@ -62,23 +64,31 @@ DeepSeek and Qwen reason before they answer, and the server returns their reason
 
 ## Inference constraints
 
-Each request may use 48,000 tokens, reasoning included, and 590 seconds, or 290 seconds for Gemma and Apertus. The time limits come from the servers: CSCS ends every request after ten minutes, five for Gemma and Apertus 70B, and returns nothing of it, so the pipeline stops the request just before and keeps what was written. On RCP, 590 seconds is our own limit, set to match. In baseline v1, with 16,000 tokens per answer, DeepSeek, Qwen and GLM used all their tokens for reasoning on about a third of their answers without writing an answer, so baseline v2 raised the budget to 48,000.
+Each agent of an answer may use 48,000 tokens, reasoning included, and 590 seconds across its requests, or 290 seconds for Gemma and Apertus. With a single request, as in the baselines, this is the budget of that request. In the harnesses every agent has a budget of this size, so the corrector strategy's proposer and corrector have one each, and a continuation has one of its own on top of the agent's ([harnesses.md](harnesses.md)). The time limits come from the servers: CSCS ends every request after ten minutes, five for Gemma and Apertus 70B, and returns nothing of it, so the pipeline stops the request just before and keeps what was written. On RCP, 590 seconds is our own limit, set to match. Baseline v2 also gave Apertus v1.5 8B 290 seconds, since its server's limit was not known. In baseline v1, with 16,000 tokens per answer, DeepSeek, Qwen and GLM used all their tokens for reasoning on about a third of their answers without writing an answer, so baseline v2 raised the budget to 48,000.
 
-The time limit is fixed, but whether a model reaches it depends both on how long the model reasons and on the server's throughput, which changes with its load. In baseline v2, DeepSeek generated about 50% more tokens per second in its second run than in its first, and far fewer of its answers reached the time limit (9 against 31; [results/baseline.md](results/baseline.md#server-throughput-and-the-time-limit)). The later comparisons therefore ran both configurations at the same time, or had the corrector work on the same saved initial responses. The timeout continuation reduces the impact of this server-side constraint by letting a timed-out request finish in a second request ([results/continuation.md](results/continuation.md)).
+The time limit is fixed, but whether a model reaches it depends both on how long the model reasons and on the server's throughput, which changes with its load. In baseline v2, DeepSeek generated about 50% more tokens per second in its second run than in its first, and far fewer of its answers reached the time limit (9 against 31; [results/baseline.md](results/baseline.md#server-throughput-and-the-time-limit)). The later comparisons therefore ran both configurations at the same time, or scored the same initial responses. The timeout continuation reduces the impact of this server-side constraint by letting a timed-out request finish in a second request ([results/continuation.md](results/continuation.md)).
 
-The service accepts 15 requests per minute per API key, over all models together. One run of two configurations on the four models, 1,928 answers, took about five and a half hours of inference and three hours of grading.
+The service's rate limit, and how long a run takes under it, are in the [command reference](reference/commands.md#requests-and-limits).
 
 ## The grader
 
-DeepSeek V4.1 Flash grades every answer, given the figures of the question and of the solution. We chose it after six candidate models graded the same answers of baseline v2 and were compared with reference grades on 75 answers ([results/graders.md](results/graders.md)). On 50 randomly sampled answers of baseline v2 it awarded on average about 3% of a question's points less than the reference (95% CI −5.4 to −0.7). This indicates a slight negative bias on the answers that the sample represents, but it does not establish that every later score, which grades other answers, is conservative to the same degree. DeepSeek also grades its own answers, and we found no measurable preference for them.
+DeepSeek V4.1 Flash grades every answer, given the figures of the question and of the solution. We chose it after six candidate models graded the same answers of baseline v2 and were compared with reference grades on 75 of them ([results/graders.md](results/graders.md)). Of these, 50 were sampled at random within six strata and weighted so that they represent the 1,872 written answers that every complete grader graded. The other 25 are the answers on which the graders disagreed most, and they describe only themselves. On the 50 sampled answers, DeepSeek awarded on average about 3% of a question's points less than the reference (95% CI −5.4 to −0.7). This indicates a slight negative bias on the written answers of baseline v2. The later experiments grade other answers, so it does not establish that their scores are conservative to the same degree. On the 25 disputed answers, every grader deviated much more from the reference.
+
+DeepSeek also grades its own model's answers. On baseline v2, given the figures, it awarded them about as much as the other graders did: 0.8% of a question's points less, within the spread of the other graders. This was measured on baseline v2 only.
 
 ## Scores and statistics
 
-A score is the points earned as a percentage of the maximum points, over all questions and runs. An empty answer scores 0, and an answer that the grader failed to grade is left out and reported separately. [how-it-works.md](how-it-works.md#6-report-from-grades-to-scores) shows the computation on the synthetic example exam.
+A score is the points earned as a percentage of the maximum points, over all questions and runs. The maximum counts every question the model was given, in every run, except the answers that the grader failed to grade. Three cases are treated differently:
 
-Uncertainty comes from a bootstrap over the problems. The problems are resampled with replacement 2,000 times, and the score is recomputed on each sample; the 2.5th and 97.5th percentiles give a 95% confidence interval. Whole problems are resampled rather than questions, because the questions of a problem share its introduction and often build on each other, so they are not independent. A difference between two configurations is given in percentage points (pp) and computed on the same resampled problems for both (a paired bootstrap), which removes the variation that comes from the problems themselves. We call a difference statistically significant when its 95% interval excludes zero, without correcting for multiple comparisons.
+- An **empty** answer, cut off at the token or time limit before the model wrote any answer text, scores 0.
+- An answer **never received**, because the server ended the request and returned nothing, also scores 0, since the model delivered no answer.
+- An answer that arrived but that the grader **failed to grade**, because none of its attempts gave a valid grade, is the grader's failure rather than the model's. It is left out of the points and of the maximum, and the results pages give the number of such answers.
 
-The interval shows how much a result depends on the choice of problems. It does not include the variation between independent runs or between graders, which is why the results pages also report each run separately. Whether it includes the variability between model responses depends on the design of the comparison. When both configurations score the same initial responses, the variability of the first request is controlled for: this is the case in the [continuation](results/continuation.md) experiment and for the corrector's effect in the [combined](results/combined.md) experiment. When each configuration generates its own responses, as in the [corrector](results/corrector.md) and [RAG](results/rag.md) experiments, the difference also contains that variability and has a wider interval.
+`report` gives a run's percentage only when every selected question has a valid grade, so that an incomplete grading does not look like a low score, and the analysis scripts compute the scores from its files by the rules above. When several configurations are compared on the same initial responses, as in the [continuation](results/continuation.md) and [combined](results/combined.md) experiments, a question of a run whose answer was not graded in one configuration is left out of all of them. [how-it-works.md](how-it-works.md#6-report-from-grades-to-scores) shows the computation on the synthetic example exam.
+
+Uncertainty comes from a bootstrap over the problems. The problems are resampled with replacement 2,000 times, and on each sample the score is recomputed from the answers observed for those problems, in every run; the 2.5th and 97.5th percentiles give a 95% confidence interval. Whole problems are resampled rather than questions, because the questions of a problem share its introduction and often build on each other, so they are not independent. A difference between two configurations is given in percentage points (pp) and computed on the same resampled problems for both (a paired bootstrap), which keeps the answers of the two configurations paired by question. We call a difference statistically significant when its 95% interval excludes zero, without correcting for multiple comparisons.
+
+The interval therefore estimates how much a result depends on which problems are in the benchmark, given the answers that were observed. It does not estimate the variation between independent runs or between graders, which is why the results pages also report each run separately. What an observed difference contains depends on the design of the comparison. When both configurations score the same initial model responses, as in the [continuation](results/continuation.md) experiment and for the corrector's effect in the [combined](results/combined.md) experiment, the variability of the first request is controlled for by design: the configurations differ only in what came after it. When each configuration generates its own responses, as in the [corrector](results/corrector.md) and [RAG](results/rag.md) experiments, the variability between responses adds noise to the observed difference. The bootstrap does not estimate that variability, so the separate runs are the better guide to it.
 
 ## Data protection
 
