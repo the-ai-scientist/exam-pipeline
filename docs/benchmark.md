@@ -28,18 +28,20 @@ The models answer each question separately, with the exam's instructions and the
 
 ## Benchmark versions and experiments
 
-The benchmark changed twice during the project, and each experiment was compared with a reference of its own. The concise-prompt experiment (v3) is compared with baseline v2 on the 235 questions graded in every compared run, but several settings changed between the two, so the difference cannot be attributed to the concise note alone ([results/baseline.md](results/baseline.md#the-concise-prompt-experiment-v3)).
+The benchmark changed twice during the project, and each experiment was compared with a reference of its own. The concise-prompt experiment (v3) is compared with baseline v2, but several settings changed between the two, so the difference cannot be attributed to the concise note alone ([results/baseline.md](results/baseline.md#the-concise-prompt-experiment-v3)).
 
-| Setup | Date (2026) | Questions | Models | What the models ran | Compared with |
+| Experiment | Date (2026) | Questions | Models | Setup | Compared with |
 |---|---|---|---|---|---|
-| Baseline v1 | 23–24 Oct | 278 of 11 exams (the ten and a physics exam) | 8 | a single request, 16,000 tokens; graded by Nemotron 3 Super | – |
-| Baseline v2 | 1 Nov | the same 278 | 8 | a single request, 48,000 tokens and 590 seconds (290 for Gemma and both Apertus models); graded by DeepSeek V4.1 Flash, like every later setup | – |
-| Continuation | 14 Nov | the 278, and separately the 241 of the ten exams | 6 | a single request, continued once if it timed out | the same initial responses without the continuation, that is, a single request |
-| Concise-prompt experiment (v3) | 23 Nov | 241 of the ten exams | 4 | a single request with the concise note ([harnesses.md](harnesses.md#the-concise-note)) | baseline v2, run on another night |
-| Corrector, first run | 24 Nov | 241, of which the 235 graded in every run were compared | 4 | the corrector with the concise note, without the continuation | the concise-prompt experiment, run the night before |
-| Corrector, RAG and combined | 27 Nov – 9 Dec | 241 | 4 | the continuation in every configuration, with the corrector, RAG or both | the continuation alone (`bare+continue`), run at the same time or scored on the same initial responses |
+| Baseline v1 | 23–24 Oct | 278 across 11 exams | 8 | a single request, 16,000 tokens, graded by Nemotron 3 Super | – |
+| [Baseline v2](results/baseline.md#baseline-v2) | 1 Nov | 278 across 11 exams | 8 | a single request, 48,000 tokens | – |
+| [Continuation](results/continuation.md) | 14 Nov | 278 overall, 241 without physics | 6 | a single request, continued once if it timed out | the same initial responses without the continuation |
+| [Concise-prompt experiment (v3)](results/baseline.md#the-concise-prompt-experiment-v3) | 23 Nov | 241 across 10 exams | 4 | a single request with the [concise note](harnesses.md#the-concise-note) | baseline v2 on 235 shared graded questions |
+| [Corrector, first run](results/corrector.md#the-first-run-in-november) | 24 Nov | 241 across 10 exams | 4 | the corrector with the concise note, without the continuation | the concise-prompt experiment of the night before, on 235 shared graded questions |
+| [RAG](results/rag.md) | 27–29 Nov | 241 across 10 exams | 4 | the continuation, with five passages of course material in each request | the continuation alone, run at the same time; initial responses generated separately |
+| [Corrector](results/corrector.md) | 8–9 Dec | 241 across 10 exams | 4 | the continuation and the corrector | the continuation alone, run at the same time; initial responses generated separately |
+| [Combined](results/combined.md) | 27 Nov – 9 Dec | 241 across 10 exams | 4 | the continuation with RAG, the corrector or both | the continuation alone; the corrector reused the saved initial responses within each RAG condition, while those with and without RAG were generated separately |
 
-<sub><i>From v3 on, the time limit is 590 seconds, or 290 for Gemma and Apertus v1.5 70B. The physics exam (16 problems, 37 questions) was left out from v3 on because it is not specific to civil engineering. [results/baseline.md](results/baseline.md) reports baseline v2 and the concise-prompt experiment, and each experiment has a results page of its own.</i></sub>
+<sub><i>From v2 on, a request may use 48,000 tokens and 590 seconds, or 290 for Gemma and Apertus ([inference constraints](#inference-constraints)), and every experiment is graded by DeepSeek V4.1 Flash ([the grader](#the-grader)). The physics exam (16 problems, 37 questions) was left out from v3 on because it is not specific to civil engineering.</i></sub>
 
 ## The models
 
