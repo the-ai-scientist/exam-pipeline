@@ -75,7 +75,7 @@ On 11 November the server stopped listing DeepSeek V4.1 Flash and began listing 
 
 - **One checker.** Every reference grade was checked by one person. A second checker would show how much two people agree on the same answers.
 - **Small samples.** 50 answers point to the worse graders but cannot rank the best three, and the 25 disputed answers describe only the hardest cases. The new name was checked on 60 answers only.
-- **Questions that need an earlier result.** Each question is sent on its own, so a question that uses a value computed in an earlier question does not contain it. In Hydraulik FS 2022 4.b and Geodätische Messtechnik HS 2015 2.c the models invent the missing values, and the carry-forward rule becomes ambiguous. Adding the values to these questions' context in the database would fix this.
+- **Questions that need an earlier result.** Each question is sent on its own, so a question that uses a value computed in an earlier question does not contain it. In question 4.b of Hydraulics I (spring 2022) and 2.c of Geodetic Metrology (autumn 2015) the models invent the missing values, and the carry-forward rule becomes ambiguous. Adding the values to these questions' context in the database would fix this.
 - **One run, one grading.** The comparison uses run 1, and each pass graded each answer once.
 - **Possible improvements.** The disputed answers show that graders ignore the exam's grading conventions although the prompt contains them, so the prompt could ask for them explicitly. Taking the median of several graders on the questions where they disagree would also reduce the effect of a single lenient or strict grader, at the cost of more requests.
 

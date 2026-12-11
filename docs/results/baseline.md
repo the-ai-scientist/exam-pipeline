@@ -32,7 +32,7 @@ On the 170 questions with figures, DeepSeek (60%) and Qwen (59%) lead, GLM score
 
 <sub><i>Score per exam in % of its maximum points, both runs. Hatched cells are those where at least a quarter of the model's answers were empty or never received.</i></sub>
 
-DeepSeek, GLM, Qwen and Kimi score above 90% on Geologie und Petrographie, Hydrology and physics, while on Baustatik I and II, Stahlbeton and Grundbau even the best model stays below 60%. On those four exams, Kimi and GLM, and DeepSeek on Baustatik I and II, left many answers empty, and the two Apertus models score at most 15%. Two more charts give the answers per model ([coverage](figures/baseline-v2/coverage.png)) and the score per question type ([types](figures/baseline-v2/types.png)).
+DeepSeek, GLM, Qwen and Kimi score above 90% on Geology and Petrography, Hydrology and Physics, while on Structural Analysis I and II, Reinforced Concrete and Foundation Engineering even the best model stays below 60%. On those four exams, Kimi and GLM, and DeepSeek on Structural Analysis I and II, left many answers empty, and the two Apertus models score at most 15%. Two more charts give the answers per model ([coverage](figures/baseline-v2/coverage.png)) and the score per question type ([types](figures/baseline-v2/types.png)).
 
 ### Run-to-run variation
 
@@ -96,7 +96,7 @@ On the 90 questions without any figure, in the question or the solution, DeepSee
 | Gemma 4 31B | 32.7 / 24.6 | 22.9 / 17.7 | −8.3 | −14.4 to −0.6 |
 | Apertus v1.5 70B | 15.2 / 15.6 | 18.8 / 19.2 | +3.6 | +1.6 to +5.7 |
 
-Qwen and Apertus score higher in v3. For Apertus this is the clearest result, since its runs differ by less than 0.5 pp within each setup and by 3.6 pp between them. For DeepSeek, the data show no detectable change, but its interval still allows a change of up to 5 pp in either direction; both runs of v3 lie between the two runs of v2, which differ by 9 pp. Gemma scores lower, and both runs of v3 are below both runs of v2, although its runs differ by 5 to 8 pp within each setup. Per exam ([chart](figures/baseline-v3/concise_by_exam.png)), Gemma is lower on seven exams, by up to 26 pp on Wasserbau, and 52 pp higher on Hydrology, where its v2 answers had scored unusually low.
+Qwen and Apertus score higher in v3. For Apertus this is the clearest result, since its runs differ by less than 0.5 pp within each setup and by 3.6 pp between them. For DeepSeek, the data show no detectable change, but its interval still allows a change of up to 5 pp in either direction; both runs of v3 lie between the two runs of v2, which differ by 9 pp. Gemma scores lower, and both runs of v3 are below both runs of v2, although its runs differ by 5 to 8 pp within each setup. Per exam ([chart](figures/baseline-v3/concise_by_exam.png)), Gemma is lower on seven exams, by up to 26 pp on Hydraulic Engineering, and 52 pp higher on Hydrology, where its v2 answers had scored unusually low.
 
 **How the answers changed.** DeepSeek's reasoning on the questions it finished was 35% to 65% shorter than in v2, while its server generated 43 and 51 tokens per second, against 44 and 69 in v2. The answers with which Apertus reached the limit were about 60,000 characters long and still being written. At that time the server started to list a model named `Apertus-v1.5-70B-fixed-nov23`, which suggests that its deployment changed.
 

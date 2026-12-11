@@ -40,7 +40,7 @@ DeepSeek scores higher with the corrector in every run, by 1.6 to 4.2 pp, and Ap
 
 <sub><i>Mean of the continuation + corrector arm's three runs minus the mean of the continuation-only arm's, in % of the exam's maximum points. Blue cells are higher with the corrector, red cells lower.</i></sub>
 
-DeepSeek gains most on Baustatik II (+10), Geodätische Messtechnik (+6) and Baustatik I (+5), and loses only on Verkehrsplanung (−3), where Qwen loses too (−4). Gemma's column goes from +28 on Hydrology to −15 on Wasserbau, which more likely reflects when its answers were garbled than the corrector. Seven of the exams have only three to five problems, so their cells vary a lot from run to run.
+DeepSeek gains most on Structural Analysis II (+10), Geodetic Metrology (+6) and Structural Analysis I (+5), and loses only on Transport Planning (−3), where Qwen loses too (−4). Gemma's column goes from +28 on Hydrology to −15 on Hydraulic Engineering, which more likely reflects when its answers were garbled than the corrector. Seven of the exams have only three to five problems, so their cells vary a lot from run to run.
 
 ## On the answers that finished on their own
 
@@ -70,7 +70,7 @@ Every model needed more continuations in run 2, which ran during the day on slow
 
 ## Gemma's garbled answers
 
-Gemma's replies are often garbled in both arms: they start with or drift into fragments such as `ownload ownload ownload`, characters of other scripts or HTML entities. The questions are answered roughly exam by exam, so a period of garbled output affects most of one exam in one arm and run. On Hydrology, Gemma's continuation-only runs score 1.6%, 5.6% and 50.0% and its corrector runs 47.6%, 18.1% and 74.2%, while in the concise-prompt experiment (v3) it scored 89.5% and 74.6% there. On Wasserbau the dip falls on the corrector instead, with 36%, 44% and 48% for the continuation-only runs against 14%, 46% and 21%.
+Gemma's replies are often garbled in both arms: they start with or drift into fragments such as `ownload ownload ownload`, characters of other scripts or HTML entities. The questions are answered roughly exam by exam, so a period of garbled output affects most of one exam in one arm and run. On Hydrology, Gemma's continuation-only runs score 1.6%, 5.6% and 50.0% and its corrector runs 47.6%, 18.1% and 74.2%, while in the concise-prompt experiment (v3) it scored 89.5% and 74.6% there. On Hydraulic Engineering the dip falls on the corrector instead, with 36%, 44% and 48% for the continuation-only runs against 14%, 46% and 21%.
 
 The garbling is a plausible contributor to Gemma's per-exam changes and its overall −3.0 pp, since it struck different exams in each arm and run. In the [combined experiment](combined.md), where both arms share the same initial model responses, the corrector raised Gemma's score by 6.6 pp. A pilot found no sampling setting that made the garbling rarer ([runs/README.md](../../runs/README.md)); that it comes from the server's deployment is a hypothesis ([rag.md](rag.md#gemmas-garbled-answers)).
 

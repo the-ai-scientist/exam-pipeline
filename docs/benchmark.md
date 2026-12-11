@@ -8,21 +8,21 @@ The benchmark uses past written exams of D-BAUG, ETH Zurich's Department of Civi
 
 | Exam | Language | Problems | Questions | Points | Calculations | Explanations | Choices | Drawings | Figure in the question |
 |---|---|---|---|---|---|---|---|---|---|
-| Baustatik I, HS 2022 | de | 3 | 12 | 60 | 11 | 1 | 0 | 0 | 12 |
-| Baustatik II, FS 2026 | de | 3 | 23 | 130 | 19 | 0 | 0 | 4 | 23 |
-| Geodätische Messtechnik, HS 2015 | de | 5 | 11 | 46 | 9 | 2 | 0 | 0 | 7 |
-| Geologie und Petrographie, FS 2016 | de | 22 | 34 | 43.5 | 0 | 27 | 3 | 4 | 12 |
-| Grundbau, HS 2022 | de | 4 | 24 | 94 | 19 | 0 | 5 | 0 | 24 |
-| Hydraulik I, FS 2022 | de | 5 | 27 | 150 | 21 | 2 | 0 | 4 | 27 |
-| Hydrology, HS 2019 | en | 18 | 38 | 62 | 6 | 17 | 13 | 2 | 0 |
-| Stahlbeton I und II, example exam 5 | de | 4 | 16 | 103 | 16 | 0 | 0 | 0 | 16 |
-| Verkehrsplanung (Verkehr I), FS 2020 | de | 5 | 31 | 60 | 11 | 18 | 0 | 2 | 6 |
-| Wasserbau, HS 2024 | de | 17 | 25 | 84 | 11 | 10 | 1 | 3 | 19 |
+| Structural Analysis I (*Baustatik I*), autumn 2022 | de | 3 | 12 | 60 | 11 | 1 | 0 | 0 | 12 |
+| Structural Analysis II (*Baustatik II*), spring 2026 | de | 3 | 23 | 130 | 19 | 0 | 0 | 4 | 23 |
+| Geodetic Metrology (*Geodätische Messtechnik*), autumn 2015 | de | 5 | 11 | 46 | 9 | 2 | 0 | 0 | 7 |
+| Geology and Petrography (*Geologie und Petrographie*), spring 2016 | de | 22 | 34 | 43.5 | 0 | 27 | 3 | 4 | 12 |
+| Foundation Engineering (*Grundbau*), autumn 2022 | de | 4 | 24 | 94 | 19 | 0 | 5 | 0 | 24 |
+| Hydraulics I (*Hydraulik I*), spring 2022 | de | 5 | 27 | 150 | 21 | 2 | 0 | 4 | 27 |
+| Hydrology, autumn 2019 | en | 18 | 38 | 62 | 6 | 17 | 13 | 2 | 0 |
+| Reinforced Concrete I and II (*Stahlbeton I und II*), practice exam 5 | de | 4 | 16 | 103 | 16 | 0 | 0 | 0 | 16 |
+| Transport Planning (*Verkehrsplanung, Verkehr I*), spring 2020 | de | 5 | 31 | 60 | 11 | 18 | 0 | 2 | 6 |
+| Hydraulic Engineering (*Wasserbau*), autumn 2024 | de | 17 | 25 | 84 | 11 | 10 | 1 | 3 | 19 |
 | **All ten exams** | | **86** | **241** | **832.5** | **123** | **77** | **22** | **19** | **146** |
 
-<sub><i>HS and FS are the autumn and spring semesters. A question that asks for several things counts as a calculation if one of them is a calculation, and otherwise as a drawing if one of them is a drawing. Choices are multiple-choice and true/false questions.</i></sub>
+<sub><i>The German course names are in brackets. The database names the exam folders after them, with hs and fs for the autumn and spring semesters, such as baustatik-i_2022_hs. A question that asks for several things counts as a calculation if one of them is a calculation, and otherwise as a drawing if one of them is a drawing. Choices are multiple-choice and true/false questions.</i></sub>
 
-The structural and geotechnical exams (Baustatik, Grundbau, Hydraulik, Stahlbeton) consist almost entirely of calculations on a figure, with few problems of many questions each. Geologie, Hydrology and Verkehrsplanung have many short explanation and choice questions.
+The structural and geotechnical exams (Structural Analysis, Foundation Engineering, Hydraulics, Reinforced Concrete) consist almost entirely of calculations on a figure, with few problems of many questions each. Geology, Hydrology and Transport Planning have many short explanation and choice questions.
 
 The models answer each question separately, with the exam's instructions and the problem's introduction but without their own answers to the earlier questions of the problem. A drawing is described in words, and the grader compares the description with the solution's figure.
 
@@ -101,4 +101,4 @@ The project's rules keep solutions and rubrics away from closed-model APIs, and 
 - **One grader.** DeepSeek grades every answer, its own included, and the reference grades it was compared with were checked by one person.
 - **Server load.** The servers' throughput changes from night to night and moves the scores of the models that reach the time limit. After the corrector's first run on 24 November, every configuration was therefore compared with a reference run at the same time, or on the same saved initial responses.
 - **Each question separately.** A model does not see its answers to the earlier questions of a problem, and it cannot draw.
-- **No held-out exams.** The harness components were developed on the same ten exams they were then evaluated on, the RAG settings in a pilot on the two Baustatik exams, so their gains could be smaller on new exams.
+- **No held-out exams.** The harness components were developed on the same ten exams they were then evaluated on, the RAG settings in a pilot on the two Structural Analysis exams, so their gains could be smaller on new exams.

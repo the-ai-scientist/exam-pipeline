@@ -14,7 +14,7 @@ Each exam was converted, together with its official solution, into the JSON form
 
 | | |
 |---|---|
-| Exams | 10 D-BAUG courses, from Baustatik and Grundbau to Hydrology and Verkehrsplanung; 9 in German, 1 in English |
+| Exams | 10 D-BAUG courses, from Structural Analysis and Foundation Engineering to Hydrology and Transport Planning; 9 in German, 1 in English |
 | Problems and questions | 86 problems with 241 questions, 832.5 points in total |
 | Question types | 123 calculations, 77 explanations, 22 multiple-choice or true/false, 19 drawings |
 | Questions with a figure | 146 |

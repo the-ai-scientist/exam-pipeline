@@ -39,6 +39,7 @@ from analysis import (
     SECONDARY,
     SMALL,
     SURFACE,
+    exam_name,
     frame,
     ink_for,
     style,
@@ -73,13 +74,6 @@ def answers(model: str, harness: str, run: str) -> list[dict]:
     return [json.loads(path.read_text()) for path in
             V3.glob(f"*/answers/{MODELS[model]}{SUFFIX[harness]}/{run}/*.json")
             if not path.parts[-5].startswith("physik-bauing")]
-
-
-def exam_name(exam: str) -> str:
-    course, session = exam.rsplit("_", 2)[0], exam.split("_", 1)[1]
-    meta = json.loads(next((ROOT / "problemdb/data").glob(f"{course}/{session}/exam.json")).read_text())
-    year, term = session.split("_") if "_" in session else (session, "")
-    return f"{meta['course']} · {term.upper()} {year}".strip() if term else f"{meta['course']} · {session}"
 
 
 def mechanics() -> list[dict]:

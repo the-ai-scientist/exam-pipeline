@@ -71,11 +71,34 @@ NAMES = {"Kimi-K2.7-Code": "Kimi K2.7", "DeepSeek-V4.1-Flash": "DeepSeek V4.1 Fl
          "Apertus-v1.5-8B": "Apertus v1.5 8B", "gpt-oss-120b": "gpt-oss-120b",
          "NVIDIA-Nemotron-3-Super-120B-A12B-BF16": "Nemotron 3 Super", "GLM-5.3": "GLM-5.3"}
 RING_LABEL = "only the answers that were written out (optimistic: the cut-off parts are probably the harder ones)"
+# English names of the courses by their folder in the database, whose exam.json files keep the German names
+COURSES = {"baustatik-i": "Structural Analysis I", "baustatik-ii": "Structural Analysis II",
+           "geodaetische-messtechnik": "Geodetic Metrology", "geologie-und-petrographie": "Geology and Petrography",
+           "grundbau": "Foundation Engineering", "hydraulik": "Hydraulics I", "hydrology": "Hydrology",
+           "physik-bauing": "Physics", "stahlbeton-i-ii": "Reinforced Concrete I and II",
+           "verkehrsplanung-verkehr-i": "Transport Planning", "wasserbau": "Hydraulic Engineering"}
+TERMS = {"hs": "autumn", "fs": "spring"}  # Herbst- and Frühjahrssemester
 
 
 def short(model: str) -> str:
     last = model.split("/")[-1]
     return NAMES.get(last, last)
+
+
+def course_name(exam: str, fallback: str | None = None) -> str:
+    """The exam's course in English, such as Structural Analysis I for baustatik-i_2022_hs; for a course not in
+    COURSES the fallback (the name in exam.json), else the folder."""
+    folder = exam.split("_", 1)[0]
+    return COURSES.get(folder, fallback or folder)
+
+
+def exam_name(exam: str, fallback: str | None = None) -> str:
+    """The exam in English, such as 'Structural Analysis I · autumn 2022' for baustatik-i_2022_hs and 'Reinforced
+    Concrete I and II · practice exam 5' for stahlbeton-i-ii_beispiel-5."""
+    session = exam.split("_", 1)[1] if "_" in exam else ""
+    match = re.fullmatch(r"(\d{4})_(hs|fs)", session)
+    when = f"{TERMS[match.group(2)]} {match.group(1)}" if match else session.replace("beispiel-", "practice exam ").replace("-", " ")
+    return f"{course_name(exam, fallback)} · {when}" if when else course_name(exam, fallback)
 
 
 def listing(names: list[str]) -> str:
@@ -267,10 +290,7 @@ class Report:
                 "every chart")
 
     def exam_label(self, exam: str, parts: int) -> str:
-        folder = exam.split("_", 1)[1] if "_" in exam else exam
-        match = re.fullmatch(r"(\d{4})_(hs|fs)", folder)
-        when = f"{match.group(2).upper()} {match.group(1)}" if match else folder.replace("-", " ")
-        return f"{self.courses.get(exam, exam.split('_', 1)[0])} · {when} · {parts} parts"
+        return f"{exam_name(exam, self.courses.get(exam))} · {parts} parts"
 
 
 # --- drawing ------------------------------------------------------------------------------------------------------
@@ -401,7 +421,7 @@ def overall(r: Report, order: list[str], subset: list, out: Path, stats: list[di
     without = [p for p in subset if not r.parts[p]["figures"]]
     exams_all = sorted({r.parts[p]["exam"] for p in subset})
     exams_without = {r.parts[p]["exam"] for p in without}
-    missing = [r.courses.get(e, e) for e in exams_all if e not in exams_without]
+    missing = [course_name(e, r.courses.get(e)) for e in exams_all if e not in exams_without]
     ranked = sorted(order, key=lambda m: -r.score(m, without)[0])
     tied = [ranked[0]]
     for model in ranked[1:]:
@@ -417,8 +437,8 @@ def overall(r: Report, order: list[str], subset: list, out: Path, stats: list[di
                       "low": score[1], "high": score[2], "parts": r.outcome(model, without)["parts"]})
         rows.append((model, score, None))
     subtitle = (f"The only parts every model was given: {len(without)} parts from {len(exams_without)} of the "
-                f"{len(exams_all)} exams, mostly the easier ones" + (f" ({', '.join(missing)} have none)" if missing
-                                                                    else "") + ".")
+                f"{len(exams_all)} exams, mostly the easier ones."
+                + (f"\nThe exams without them: {', '.join(missing)}." if missing else ""))
     others = [m for m in tied if m != ranked[0]]
     if others:
         subtitle += (f"\n{listing(others)} cannot be told apart from {ranked[0]}: the 95% "

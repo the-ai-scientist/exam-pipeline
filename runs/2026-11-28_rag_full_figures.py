@@ -26,6 +26,7 @@ from matplotlib.patches import Rectangle
 
 from analysis import (
     BLUE,
+    COURSES,
     GRID,
     INK,
     LABEL,
@@ -41,12 +42,6 @@ from analysis import (
 
 OUT = ROOT / "docs/results/figures/rag-full"
 MODELS = ("DeepSeek V4.1 Flash 1017", "Qwen 3.6 35B", "Gemma 4 31B", "Apertus v1.5 70B")
-# the courses as docs/results/rag.md names them
-COURSES = {"baustatik-i": "Baustatik I", "baustatik-ii": "Baustatik II",
-           "geodaetische-messtechnik": "Geodätische Messtechnik", "geologie-und-petrographie": "Geologie und Petrographie",
-           "grundbau": "Grundbau", "hydraulik": "Hydraulik", "hydrology": "Hydrology",
-           "stahlbeton-i-ii": "Stahlbeton I und II", "verkehrsplanung-verkehr-i": "Verkehrsplanung",
-           "wasserbau": "Wasserbau"}
 DIVERGING = ["#b83434", "#e34948", "#f0efec", "#5598e7", "#256abf"]  # as in the chart per exam of correct-v3
 # the groups of rag_compare.csv in the order of the charts: (header above the group or None, group, label)
 GROUPS = [(None, "all exams", "All questions"),

@@ -35,6 +35,7 @@ from analysis import (
     SECONDARY,
     SMALL,
     SURFACE,
+    exam_name,
     frame,
     ink_for,
     style,
@@ -68,13 +69,6 @@ def points(baseline: str, folder: str, run: str) -> dict[tuple[str, str], tuple[
         grade = json.loads(path.read_text())
         found[(grade["exam_id"], grade["item_id"])] = (grade["points"] or 0.0, grade["max_points"])
     return found
-
-
-def exam_name(exam: str) -> str:
-    course, session = exam.rsplit("_", 2)[0], exam.split("_", 1)[1]
-    meta = json.loads(next((ROOT / "problemdb/data").glob(f"{course}/{session}/exam.json")).read_text())
-    year, term = session.split("_") if "_" in session else (session, "")
-    return f"{meta['course']} · {term.upper()} {year}".strip() if term else f"{meta['course']} · {session}"
 
 
 def main() -> None:
