@@ -79,7 +79,7 @@ One continuation of each timed-out request raised the scores of Kimi K2.7 by 34.
 
 <sub><i>Changes against the continuation-only configuration on the 241 questions, three runs, with 95% confidence intervals over the 86 problems. The corrector row reuses the saved initial responses of the continuation-only configuration, which controls for variability in the first inference request; the two RAG rows compare separately generated responses.</i></sub>
 
-Combining RAG and the corrector raised every model's score by 3.3–5.1 pp over the continuation-only configuration, all statistically significant. DeepSeek V4.1 Flash reached 88.3% and Qwen 3.6 35B 71.4%. On its own, the corrector raised all four scores significantly, by 1.3–6.6 pp. RAG alone added 1.1–2.8 pp, significant only for Apertus in these runs. Details: [combined harness](docs/results/combined.md), [corrector](docs/results/corrector.md).
+Combining RAG and the corrector raised every model's score by 3.3–5.1 pp over the continuation-only configuration, all statistically significant. DeepSeek V4.1 Flash reached 88.3% and Qwen 3.6 35B 71.4%. On its own, the corrector raised all four scores significantly, by 1.3–6.6 pp. RAG alone added 1.1–2.8 pp, significant only for Apertus in these runs. Gemma 4 31B scored highest with the corrector alone (34.5%, against 31.8% with both), but the interval of that difference (−5.7 to +0.6 pp) includes zero. Details: [combined harness](docs/results/combined.md), [corrector](docs/results/corrector.md).
 
 ### Retrieval performance by question type
 
@@ -107,6 +107,7 @@ uv run pytest -q
 uv run python pipeline.py --fake --results /tmp/example solve examples/synthetic-ml/2026_hs --models fake/solver
 uv run python pipeline.py --fake --results /tmp/example grade examples/synthetic-ml/2026_hs --model fake/grader
 uv run python pipeline.py --results /tmp/example report examples/synthetic-ml/2026_hs
+uv run python pipeline.py --results /tmp/example view examples/synthetic-ml/2026_hs --solver fake/solver   # the answers next to the solutions, as a web page
 ```
 
 ### Exam data access
@@ -131,14 +132,13 @@ G=RCP-AIaaS/deepseek-ai/DeepSeek-V4.1-Flash-1017
 uv run python pipeline.py solve $E --models $M --images --max-tokens 48000 --time-limit 290 --continuations 1 --allow-draft
 uv run python pipeline.py grade $E --model $G --images --allow-draft
 uv run python pipeline.py report $E --continuations 1 --allow-draft
-uv run python pipeline.py view $E --solver $M --images --allow-draft   # answers next to the solutions, as a web page
 ```
 
 `--allow-draft` includes problems that are not yet reviewed. The continuation requires a time limit, which is 590 seconds for the models on RCP. `--harness correct` and `--rag <passages.json>` add the corrector and RAG; the [command reference](docs/reference/commands.md) lists all options.
 
 ### Reproducing the experiments
 
-Each experiment is a script in [`runs/`](runs/README.md), with its settings documented in the header. A script that stops can be restarted and continues where it left off. The RAG experiments also need `uv sync --extra rag` and the course material.
+Each experiment is a script in [`runs/`](runs/README.md), with its settings documented in the header. A script that stops can be restarted and continues where it left off. The RAG experiments also need `uv sync --extra rag` and the course material. Some earlier scripts need the code and dataset revisions they were run with, the saved outputs of an earlier run or the matching RAG passages, and redrawing the published figures needs the saved result files, which are not in the repository; [`runs/README.md`](runs/README.md) gives the details for each script.
 
 ## Documentation
 

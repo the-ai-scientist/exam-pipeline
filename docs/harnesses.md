@@ -48,7 +48,7 @@ The corrector addresses wrong answers rather than missing ones. The correct stra
 
 The proposal becomes the final answer instead when the corrector's answer cannot be used: when it is empty, timed out, or degenerates into repeating a phrase. A proposal without any text never replaces a correction that has some. The answer file's `submitted_by` records which agent wrote the final answer.
 
-**Proposals from an earlier run.** With `solve --harness correct --proposals <results folder>`, the proposer does not query the model again but replays the saved `bare` answer of the same model, run and question from that folder, with its continuation, and only the corrector is queried. The corrected answer is then paired with the exact initial response it corrects, so the comparison controls for the variability of the first inference request and needs half the requests. The replayed requests count their recorded seconds and tokens, so the corrector has the same budget as in a normal run. The [combined](results/combined.md) experiment uses this on the saved answers of the RAG experiment.
+**Proposals from an earlier run.** With `solve --harness correct --proposals <results folder>`, the proposer does not query the model again but replays the saved `bare` answer of the same model, run and question from that folder, with its continuation, and only the corrector is queried. The corrected answer is then paired with the exact initial response it corrects, so the comparison controls for the variability of the first inference request. The saved proposer requests are replayed, including any continuation, and only the corrector makes live requests, with its own continuation if it times out. The replayed requests count their recorded seconds and tokens, so the corrector has the same budget as in a normal run. The [combined](results/combined.md) experiment uses this on the saved answers of the RAG experiment.
 
 ## Retrieval-augmented generation (RAG)
 
@@ -97,9 +97,9 @@ Théo tested both in November (`runs/2026-11-22_multiagent-debug.sh`). Neither i
 The code is in [`harnesses/`](../harnesses/), one file per component. For each answer, `solve` gives the harness a `Session`, through which every request goes. The session applies the modifiers and the RAG passages, gives each request what is left of its agent's budget, continues a timed-out request, and records every request in the answer's trace. A strategy only decides which requests to send and which reply becomes the final answer, and it sees what a student sees, never the solution. Each component has a version, recorded in the answer file, and a component's version changes whenever what it sends changes.
 
 ```sh
-uv run python pipeline.py solve <exams> --models <models> --images --continuations 1 --harness correct
+uv run python pipeline.py solve <exams> --models <models> --images --time-limit 590 --continuations 1 --harness correct
                     # answers into <model>~correct+continue-images/
-uv run python pipeline.py solve <exams> --models <models> --images --continuations 1 --rag passages.json
+uv run python pipeline.py solve <exams> --models <models> --images --time-limit 590 --continuations 1 --rag passages.json
                     # answers into <model>~bare+continue+rag-<name>-images/
 uv run python pipeline.py grade <exams> --model <grader> --images       # grades the answers of every configuration
 uv run python pipeline.py report <exams> --continuations 1 --harness correct   # one report per configuration

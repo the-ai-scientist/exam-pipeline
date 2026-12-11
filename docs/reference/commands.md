@@ -125,7 +125,7 @@ The 95% intervals come from a bootstrap over the problems, because the questions
 
 ## Comparing graders: graders.py
 
-`uv run python graders.py <report folder>` compares the graders that graded the same answers and writes tables and charts into `<report folder>/graders/`. A grader is a model together with whether it was given the figures, and it is complete when it graded at least 90% of the answers that graders of its kind (text-only or with figures) graded. Grades are compared as shares of the question's maximum points, and empty answers are left out, since every grader gives them 0.
+`uv run python graders.py <report folder>` compares the graders that graded the same answers and writes tables and charts into `<report folder>/graders/`. A grader is a model together with whether it was given the figures, and a grading pass is complete when it graded at least 90% as many different questions as the pass that graded the most in the same panel (text-only or with figures). Grades are compared as shares of the question's maximum points, and empty answers are left out, since every grader gives them 0.
 
 | File | Shows |
 |---|---|
@@ -156,7 +156,7 @@ No temperature is sent unless one is given, so each model runs with its recommen
 
 - `models` lists the models on the server. Those starting with `CSCS-Inference/` run at CSCS and those starting with `RCP-AIaaS/` at EPFL's RCP.
 - `vision` checks which models read images, with a generated picture of a random number; `--detailed` tries five variants, such as three images in one request. Models that pass can be used with `--images`.
-- `view <exam> --solver <model>` writes one model's answers to one exam as a web page, with the solution and rubric folded underneath, for checking by hand. The graders' points are added only with `--grades`, so the answers can be checked blind first. Open the page in a browser, not in an editor that shares open files with an AI assistant.
+- `view <exam> --solver <model>` writes one model's answers to one exam as a web page, with the solution and rubric folded underneath, for checking by hand. It reads the answers of the bare harness, so it does not find those of a run with the continuation or another harness. The graders' points are added only with `--grades`, so the answers can be checked blind first. Open the page in a browser, not in an editor that shares open files with an AI assistant.
 
 To use a model in Ollama instead of the Swiss AI server, start it with `OLLAMA_CONTEXT_LENGTH=32768 ollama serve` and put `--env ollama.env` before the command.
 
