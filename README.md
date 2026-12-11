@@ -63,7 +63,7 @@ With a single request per question, DeepSeek V4.1 Flash scored highest in baseli
 
 ### Automated grader reliability
 
-We compared six candidate graders with reference grades on 75 answers of baseline v2: 50 sampled at random within six strata, and the 25 on which the graders disagreed most. On the 50 sampled answers, DeepSeek V4.1 Flash with figures awarded on average about 3% of a question's points less than the reference. On the 25 answers with the most disagreement between graders, every grader deviated substantially from the reference. Across the evaluated graders that graded nearly every answer, a model's score varied by up to 11 pp: large differences between models held under all of them, while the ranking of models with similar scores depended on the grader. Details: [grader validation](docs/results/graders.md).
+We compared six candidate graders with reference grades on 75 answers of baseline v2: 50 sampled at random within six strata, and the 25 on which the graders disagreed most. On the 50 sampled answers, DeepSeek V4.1 Flash with figures awarded on average about 3% of a question's points less than the reference. On the 25 answers with the most disagreement between graders, every grader deviated substantially from the reference. On the questions that all seven complete grading passes graded, Qwen 3.6 35B's score varied by 11 pp between them, the largest spread of any model: large differences between models held under all graders, while the ranking of models with similar scores depended on the grader. Details: [grader validation](docs/results/graders.md).
 
 ### Impact of timeout continuation
 
