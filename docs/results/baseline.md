@@ -110,7 +110,7 @@ The baselines showed two ways in which a single request loses points. On the que
 
 ## Limits
 
-- **Drafts.** The converted problems are not reviewed yet, and two questions need a value from an earlier question that their text does not give ([graders.md](graders.md#limits)).
+- **Questions that need an earlier result.** Two questions need a value from an earlier question that their text does not give ([graders.md](graders.md#limits)).
 - **Throughput.** On the questions with figures, baseline v2 and the concise-prompt experiment partly measure the servers' throughput.
 - **The grader changed for the concise-prompt experiment.** Question by question, its grades differ from v2's about as much as v2's two runs differ from each other, so the change adds little noise, but it could shift every score slightly. DeepSeek also changed version.
 - **Two runs** each, and Gemma's runs vary a lot. The confidence intervals cover the choice of problems, not this run-to-run variation.

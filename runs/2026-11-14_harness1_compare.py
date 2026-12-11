@@ -222,7 +222,7 @@ def charts(score_rows: list[dict], gain_rows: list[dict], folder: Path) -> None:
     )
     analysis.style()
     folder.mkdir(parents=True, exist_ok=True)
-    footer = ("2 runs · 278 parts · problems are unreviewed drafts · graded by DeepSeek V4.1 Flash shown the figures; "
+    footer = ("2 runs · 278 parts · graded by DeepSeek V4.1 Flash shown the figures; "
               "the 429 answers asked again,\nbefore and after, by its renamed version DeepSeek-V4.1-Flash-1017, so "
               "\"baseline v2\" differs slightly from v2's published scores")
 

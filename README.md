@@ -136,7 +136,7 @@ uv run python pipeline.py grade $E --model $G --images --allow-draft
 uv run python pipeline.py report $E --continuations 1 --allow-draft
 ```
 
-`--allow-draft` includes problems that are not yet reviewed. The continuation requires a time limit, which is 590 seconds for the models on RCP. `--harness correct` and `--rag <passages.json>` add the corrector and RAG; the [command reference](docs/reference/commands.md) lists all options.
+`--allow-draft` includes the problems that the database still marks as drafts. The continuation requires a time limit, which is 590 seconds for the models on RCP. `--harness correct` and `--rag <passages.json>` add the corrector and RAG; the [command reference](docs/reference/commands.md) lists all options.
 
 ### Reproducing the experiments
 
@@ -176,7 +176,6 @@ Without private data or infrastructure, a reader can run the tests and the full 
 
 The main limitations of the results ([details](docs/benchmark.md#limits)):
 
-- **Unreviewed conversions.** The converted exams have not yet been checked against the original exams, so every score is preliminary.
 - **One grader.** A single model grades every answer, including its own, and was validated against reference grades on 75 answers of baseline v2.
 - **Server load.** Inference speed varies between nights and affects the models that reach the time limit. Compared configurations therefore ran at the same time or on the same saved answers.
 - **No held-out exams.** The harnesses were developed and evaluated on the same ten exams, so their gains may be smaller on new exams.

@@ -198,7 +198,7 @@ def footer(problems: int, scores: bool) -> str:
     sampled = (f"intervals from resampling the {problems} exam problems" if scores
                else "each row's intervals from resampling the problems with questions in that row")
     first = (f"Runs 1-3 · {sampled}, with the observed responses held fixed · changes computed from unrounded "
-             "scores · graded by DeepSeek V4.1 Flash · the converted problems are not yet reviewed\n")
+             "scores · graded by DeepSeek V4.1 Flash\n")
     if not scores:
         return (first + "Both columns compare each corrected answer with the saved initial response it corrects, which "
                 "controls for the variability of the first request.")

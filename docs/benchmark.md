@@ -26,7 +26,7 @@ The structural and geotechnical exams (Structural Analysis, Foundation Engineeri
 
 The models answer each question separately, with the exam's instructions and the problem's introduction but without their own answers to the earlier questions of the problem. A drawing is described in words, and the grader compares the description with the solution's figure.
 
-**The problems are not yet reviewed.** The conversions have not been checked against the original exams yet, so every score is preliminary. Two questions need a value from an earlier question that their text does not give, and three questions were failed in baseline v2 by every strong model that answered them ([results/failure-modes.md](results/failure-modes.md)), which may point to an error in the conversion.
+**Known issues.** Two questions need a value from an earlier question that their text does not give, and three questions were failed in baseline v2 by every strong model that answered them ([results/failure-modes.md](results/failure-modes.md)), which may point to an error in the conversion.
 
 ## Benchmark versions and experiments
 
@@ -96,7 +96,6 @@ The project's rules keep solutions and rubrics away from closed-model APIs, and 
 
 ## Limits
 
-- **Unreviewed problems.** The converted problems have not been checked against the original exams, as described above.
 - **Few problems.** Most structural exams have only three to five problems, so the results of a single exam rest on few independent problems and have wide confidence intervals.
 - **One grader.** DeepSeek grades every answer, its own included, and the reference grades it was compared with were checked by one person.
 - **Server load.** The servers' throughput changes from night to night and moves the scores of the models that reach the time limit. After the corrector's first run on 24 November, every configuration was therefore compared with a reference run at the same time, or on the same saved initial responses.

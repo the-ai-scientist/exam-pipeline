@@ -91,7 +91,7 @@ Théo's comparison of the corrector ([corrector.md](corrector.md)) generated new
 - **Runs 1 to 3.** The corrector without RAG was run on three runs, so the whole comparison uses runs 1 to 3 of the RAG run, which had five. Over all five runs the changes from RAG without the corrector are slightly different ([rag.md](rag.md)).
 - **Post-hoc groupings.** The question types and the split by figure were chosen after seeing the RAG run's results, and their intervals are not adjusted for multiple comparisons, so the results by group are exploratory.
 - **Different days.** The initial responses were generated in November and the corrections in December. The corrector has its own full budget, but the server's throughput was not the same.
-- **The grader** is DeepSeek, which also grades its own answers, and the converted problems have not yet been reviewed against the original exams ([benchmark.md](../benchmark.md#limits)).
+- **The grader** is DeepSeek, which also grades its own answers ([benchmark.md](../benchmark.md#limits)).
 
 ## How to reproduce
 

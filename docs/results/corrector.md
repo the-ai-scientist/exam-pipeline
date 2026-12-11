@@ -117,7 +117,6 @@ DeepSeek scores about 19 pp higher in the continuation-only rows than with the c
 
 ## Limits
 
-- **Unreviewed problems.** The converted problems have not been checked against the original exams yet ([benchmark.md](../benchmark.md#limits)).
 - **Three runs.** Qwen's difference changed sign in one of them, so more runs would be needed to tell whether its +1.5 pp is a real effect.
 - **Run 2** ran during the day, with many server errors, and 28 of its answers were only obtained hours later. Both arms were affected alike, and its differences are in line with those of runs 1 and 3.
 - **The grader** is DeepSeek, which also grades its own answers ([benchmark.md](../benchmark.md#the-grader)).

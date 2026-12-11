@@ -64,7 +64,7 @@ The question database ([`problemdb/`](../problemdb/README.md)), built by Théo, 
 }
 ```
 
-The `context` is the problem's introduction, shared by its questions, and `prompt` is the question itself. `answer_type` gives the question type: an explanation, a choice (multiple choice or true/false), a derivation (a calculation) or a drawing. The `rubric` splits the question's points into criteria, here three of one point each. The real exams were converted into this format from the PDFs of past ETH exams and their official solutions. Their status is still `draft`, because the conversions have not been reviewed against the original exams yet ([benchmark.md](benchmark.md#the-exams)).
+The `context` is the problem's introduction, shared by its questions, and `prompt` is the question itself. `answer_type` gives the question type: an explanation, a choice (multiple choice or true/false), a derivation (a calculation) or a drawing. The `rubric` splits the question's points into criteria, here three of one point each. The real exams were converted into this format from the PDFs of past ETH exams and their official solutions. The database marks their status as `draft`, which is why the commands for them use `--allow-draft`.
 
 ## 2. What the model sees, and what only the grader sees
 

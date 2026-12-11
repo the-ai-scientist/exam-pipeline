@@ -100,7 +100,7 @@ Before the full run, a pilot on 27 November tested RAG on the 35 questions of St
 - **Many intervals.** The page reports more than 80 intervals, none adjusted for the number of comparisons, so the analysis by group and by exam is exploratory, and a single interval near zero, such as DeepSeek's or Qwen's over all questions, is weak evidence on its own.
 - **The review of 30 pairs** is exploratory: the pairs were selected by the grader's gain, the masking was incomplete, and the check by hand confirmed draft verdicts rather than judging the pairs independently.
 - **The material.** Tables, formulas and scans are lost when the documents are converted to text, and the prompt introduces the passages as students' summaries although many come from exercise sheets and lectures.
-- **The grader** is DeepSeek, which also grades its own answers, and the converted problems have not yet been reviewed against the original exams ([benchmark.md](../benchmark.md#limits)).
+- **The grader** is DeepSeek, which also grades its own answers ([benchmark.md](../benchmark.md#limits)).
 
 ## How to reproduce
 

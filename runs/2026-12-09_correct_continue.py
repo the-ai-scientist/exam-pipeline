@@ -61,7 +61,7 @@ RUNS = ("run1", "run2", "run3")
 DRAWS, SEED = 2000, 0
 DIVERGING = ["#b83434", "#e34948", "#f0efec", "#5598e7", "#256abf"]
 FOOTER = ("3 runs each, both arms in the same night · same parts for both harnesses · graded by DeepSeek V4.1 Flash "
-          "1017 with the figures · problems are unreviewed drafts")
+          "1017 with the figures")
 
 
 def points(model: str, harness: str, run: str) -> dict[tuple[str, str], tuple[float, float]]:

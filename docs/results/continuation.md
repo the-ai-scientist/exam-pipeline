@@ -77,7 +77,7 @@ Every model scores a little lower than on all 278 questions, with and without th
 - **A different night than v2.** RCP was busier than during v2: Qwen timed out in 60 of its 556 answers, against 2 in v2. With the first request alone, each model still scores within about 6 pp of its v2 score.
 - **Answers that time out twice.** Kimi's 42 answers that timed out again are graded on an incomplete text. A second continuation (`--continuations 2`) is implemented but was not evaluated.
 - **The token limit.** No answer reached 48,000 tokens in this run. With more time some of GLM's answers would stop at the token limit instead, and the continuation does not continue those, since that would only raise the token budget.
-- **The grader** is DeepSeek, which also grades its own answers, and the converted problems have not yet been reviewed against the original exams ([benchmark.md](../benchmark.md#limits)).
+- **The grader** is DeepSeek, which also grades its own answers ([benchmark.md](../benchmark.md#limits)).
 
 ## What came next
 

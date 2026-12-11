@@ -95,8 +95,7 @@ def bench(results: Path) -> dict:
 
 
 def footer(runs: int) -> str:
-    return (f"{runs} runs, both configurations at the same time on the same servers · graded by DeepSeek V4.1 Flash · "
-            "the converted problems are not yet reviewed against the original exams")
+    return (f"{runs} runs, both configurations at the same time on the same servers · graded by DeepSeek V4.1 Flash")
 
 
 def score_chart(rows: dict, counts: dict, runs: int) -> None:

@@ -59,7 +59,7 @@ DRAWS, SEED = 2000, 0
 # the diverging pair of the dataviz guide: red for a loss, blue for a gain, the neutral grey between them
 DIVERGING = ["#b83434", "#e34948", "#f0efec", "#5598e7", "#256abf"]
 FOOTER = ("2 runs each · same parts in both · graded by DeepSeek V4.1 Flash with the figures (v2) and its 1017 version "
-          "(v3) · problems are unreviewed drafts")
+          "(v3)")
 
 
 def points(baseline: str, folder: str, run: str) -> dict[tuple[str, str], tuple[float, float]]:

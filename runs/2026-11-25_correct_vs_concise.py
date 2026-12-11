@@ -57,8 +57,7 @@ MODELS = {"DeepSeek V4.1 Flash 1017": "RCP-AIaaS_deepseek-ai_DeepSeek-V4.1-Flash
 RUNS = ("run1", "run2")
 DRAWS, SEED = 2000, 0
 DIVERGING = ["#b83434", "#e34948", "#f0efec", "#5598e7", "#256abf"]
-FOOTER = ("2 runs each · same parts for both harnesses · graded by DeepSeek V4.1 Flash 1017 with the figures · "
-          "problems are unreviewed drafts")
+FOOTER = ("2 runs each · same parts for both harnesses · graded by DeepSeek V4.1 Flash 1017 with the figures")
 
 
 def points(model: str, harness: str, run: str) -> dict[tuple[str, str], tuple[float, float]]:
