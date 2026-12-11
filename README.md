@@ -41,9 +41,11 @@ flowchart LR
 
 <sub><i>Only the grader receives the official solutions and rubrics. The model under test never sees them.</i></sub>
 
-[`pipeline.py`](pipeline.py) implements the three steps. `solve` runs the model under test on each question through a harness, which controls the requests sent to the model and returns the final answer. `grade` sends the question, the final answer, the official solution and the rubric to the grader, which scores each rubric criterion. `report` aggregates the points into scores per model, exam and question type. A score is the percentage of the maximum points. Differences between configurations are reported in percentage points (pp), with 95% confidence intervals from a paired bootstrap over the 86 problems. We call a difference statistically significant when its interval excludes zero, without correcting for multiple comparisons.
+[`pipeline.py`](pipeline.py) implements the three steps. `solve` runs the model under test on each question through a harness, which controls the requests sent to the model and returns the final answer. `grade` sends the question, the final answer, the official solution and the rubric to the grader, which scores each rubric criterion. `report` aggregates the points into scores per model, exam and question type. A score is the percentage of the maximum points. Differences between configurations are reported in percentage points (pp), with 95% confidence intervals that show how much a result depends on which problems are in the benchmark ([scores and statistics](docs/benchmark.md#scores-and-statistics)). We call a difference statistically significant when its interval excludes zero, without correcting for multiple comparisons.
 
-A single request may use 590 seconds, or 290 seconds for Gemma and Apertus, whose server ends requests after five minutes. In the harnesses, each agent of an answer and each continuation has a budget of this size ([inference constraints](docs/benchmark.md#inference-constraints)). [How the pipeline works](docs/how-it-works.md) follows one question of the synthetic example exam through every step.
+A single request may use 590 seconds, or 290 seconds for Gemma and Apertus, whose server ends requests after five minutes. In the harnesses, each agent of an answer and each continuation has a budget of this size ([inference constraints](docs/benchmark.md#inference-constraints)). 
+
+[How the pipeline works](docs/how-it-works.md) follows one question of the synthetic example exam through every step.
 
 ## Harness development
 
