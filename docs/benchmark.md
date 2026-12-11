@@ -26,8 +26,6 @@ The structural and geotechnical exams (Structural Analysis, Foundation Engineeri
 
 The models answer each question separately, with the exam's instructions and the problem's introduction but without their own answers to the earlier questions of the problem. A drawing is described in words, and the grader compares the description with the solution's figure.
 
-**Known issues.** Two questions need a value from an earlier question that their text does not give, and three questions were failed in baseline v2 by every strong model that answered them ([results/failure-modes.md](results/failure-modes.md)), which may point to an error in the conversion.
-
 ## Benchmark versions and experiments
 
 The benchmark changed twice during the project, and each experiment was compared with a reference of its own. The concise-prompt experiment (v3) is compared with baseline v2 on the 235 questions graded in every compared run, but several settings changed between the two, so the difference cannot be attributed to the concise note alone ([results/baseline.md](results/baseline.md#the-concise-prompt-experiment-v3)).
@@ -99,5 +97,5 @@ The project's rules keep solutions and rubrics away from closed-model APIs, and 
 - **Few problems.** Most structural exams have only three to five problems, so the results of a single exam rest on few independent problems and have wide confidence intervals.
 - **One grader.** DeepSeek grades every answer, its own included, and the reference grades it was compared with were checked by one person.
 - **Server load.** The servers' throughput changes from night to night and moves the scores of the models that reach the time limit. After the corrector's first run on 24 November, every configuration was therefore compared with a reference run at the same time, or on the same saved initial responses.
-- **Each question separately.** A model does not see its answers to the earlier questions of a problem, and it cannot draw.
+- **Each question separately.** A model does not see its answers to the earlier questions of a problem, so two questions lack a value they need, and it cannot draw.
 - **No held-out exams.** The harness components were developed on the same ten exams they were then evaluated on, the RAG settings in a pilot on the two Structural Analysis exams, so their gains could be smaller on new exams.
