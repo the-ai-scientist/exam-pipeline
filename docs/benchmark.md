@@ -28,7 +28,7 @@ The models answer each question separately, with the exam's instructions and the
 
 ## Benchmark versions and experiments
 
-The benchmark changed twice during the project, and each experiment was compared with a reference of its own.
+Baseline v2 increased the inference budget and changed the grader compared to v1. The concise-prompt experiment (v3) dropped the physics exam, which is not specific to civil engineering, leaving 241 questions across 10 exams. The last column shows the reference used for each comparison.
 
 | Experiment | Date (2026) | Questions | Models | Setup | Compared with |
 |---|---|---|---|---|---|
@@ -41,7 +41,7 @@ The benchmark changed twice during the project, and each experiment was compared
 | [Corrector](results/corrector.md) | 8–9 Dec | 241 across 10 exams | 4 | the continuation and the corrector | the continuation alone, run at the same time; initial responses generated separately |
 | [Combined](results/combined.md) | 27 Nov – 9 Dec | 241 across 10 exams | 4 | the continuation with RAG, the corrector or both | the continuation alone; the corrector reused the saved initial responses within each RAG condition, while those with and without RAG were generated separately |
 
-<sub><i>From v2 on, a request may use 48,000 tokens and 590 seconds, or 290 for Gemma and Apertus ([inference constraints](#inference-constraints)), and every experiment is graded by DeepSeek V4.1 Flash ([the grader](#the-grader)). The physics exam (16 problems, 37 questions) was left out from v3 on because it is not specific to civil engineering.</i></sub>
+<sub><i>From v2 on, a request may use 48,000 tokens and 590 seconds, or 290 for Gemma and Apertus ([inference constraints](#inference-constraints)), and every experiment is graded by DeepSeek V4.1 Flash ([the grader](#the-grader)).</i></sub>
 
 ## The models
 
