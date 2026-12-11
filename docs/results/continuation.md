@@ -15,7 +15,7 @@ Both configurations are scored on the same initial model responses ([script](../
 - **Without the continuation** is the first request alone. When a request timed out, its response was saved and graded on its own, as the model's final answer would have been without the continuation.
 - **With the continuation** is the same answer once continued.
 
-An answer that finished in the first request is identical in both configurations, so the difference depends neither on the server's throughput that night nor on the variability of a second attempt. An answer counts as finished when the model ended it by itself. A truncated answer, which timed out while the model was writing it, is graded on the text it contains, and an empty one scores 0. The grader is DeepSeek V4.1 Flash given the figures, under the name DeepSeek-V4.1-Flash-1017 that the server has used for v2's grader since 11 November ([check of the new name](graders.md#the-graders-new-name)). The differences are in percentage points (pp), with 95% confidence intervals from a paired bootstrap over the problems. We call a difference statistically significant when its interval excludes zero.
+An answer that finished in the first request is identical in both configurations, so the difference depends neither on the server's throughput that night nor on the variability of a second attempt. An answer counts as finished when the model ended it by itself. A truncated answer, which timed out while the model was writing it, is graded on the text it contains, and an empty one scores 0. The grader is DeepSeek V4.1 Flash given the figures, under the name DeepSeek-V4.1-Flash-1017 that the server has used for v2's grader since 11 November ([check of the new name](graders.md#the-graders-new-name)). The differences are in percentage points (pp), with 95% confidence intervals from a paired bootstrap over the problems. We call a difference statistically significant when its interval excludes zero ([details](../benchmark.md#scores-and-statistics)).
 
 The 2,502 answers came in within seven hours. 81 requests ended without a reply, 80 of them on RCP, and were sent again by later passes of the script. 331 answers timed out in the first request and were continued.
 
@@ -83,7 +83,7 @@ Since 25 November the continuation is a harness component that any strategy can 
 
 ## The first measurement
 
-A first run on 12 November re-sent only the 429 answers that v2 had lost to the time limit, and compared the new scores with v2's. Kimi gained 34 pp in that comparison, GLM 16, DeepSeek 10 and Gemma 4. About 29% of that gain came from answers that simply finished in time on the second attempt, on a night when the servers were faster, which is why the comparison above scores the same initial responses in both configurations. The report of that run, of the pilot that chose how the continuation asks for the answer and of the check of the grader's new name is in the [archive](../archive/harness-1-first-run.md).
+A first run on 12 November re-sent only the 429 answers that v2 had lost to the time limit, and compared the new scores with v2's. Kimi gained 34 pp in that comparison, GLM 16, DeepSeek 10 and Gemma 4. About 29% of that gain came from answers that simply finished in time on the second attempt, on a night when the servers were faster, which is why the comparison above scores the same initial responses in both configurations. The scripts of that run and of the pilot that chose how the continuation asks for the answer are listed in [runs/README.md](../../runs/README.md).
 
 ## How to reproduce
 

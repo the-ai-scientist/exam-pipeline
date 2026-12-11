@@ -9,6 +9,9 @@
 data
 /results
 
+# Earlier reports and notes, kept only locally since 11 December 2026
+/docs/archive
+
 # Python environment and caches
 .venv/
 __pycache__/

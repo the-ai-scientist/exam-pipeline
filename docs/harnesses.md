@@ -40,7 +40,7 @@ Do not reason any further. Using the work above, write your complete final answe
 main steps and state the final result clearly.
 ```
 
-Thinking is switched off where the server allows it. The reasoning goes into the user message rather than into an earlier assistant turn, because the chat templates of reasoning models drop the reasoning of earlier turns. A continuation has a budget of its own, that of one request, and only a timeout starts one, since continuing an answer stopped at the token limit would only raise the token budget. In a pilot on 15 questions that Kimi K2.7 had left empty, asking for the answer at once (mode `conclude`) earned 71% of the points, while letting it reason further first (mode `think`) earned 43%, mainly because half of the `think` continuations timed out again ([archived pilot](archive/harness-1-first-run.md)). Every later run uses one continuation in mode `conclude`.
+Thinking is switched off where the server allows it. The reasoning goes into the user message rather than into an earlier assistant turn, because the chat templates of reasoning models drop the reasoning of earlier turns. A continuation has a budget of its own, that of one request, and only a timeout starts one, since continuing an answer stopped at the token limit would only raise the token budget. In a pilot on 15 questions that Kimi K2.7 had left empty, asking for the answer at once (mode `conclude`) earned 71% of the points, while letting it reason further first (mode `think`) earned 43%, mainly because half of the `think` continuations timed out again ([`runs/2026-11-11_continuation_pilot.sh`](../runs/2026-11-11_continuation_pilot.sh)). Every later run uses one continuation in mode `conclude`.
 
 ## The corrector
 

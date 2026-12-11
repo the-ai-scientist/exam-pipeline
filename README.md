@@ -142,9 +142,13 @@ Each experiment is a script in [`runs/`](runs/README.md), with its settings docu
 
 ## Documentation
 
-- **Methodology:** [how the pipeline works](docs/how-it-works.md), [benchmark design](docs/benchmark.md) (exams, models, inference constraints, grader, statistics), [harness components](docs/harnesses.md)
-- **Results:** [baselines](docs/results/baseline.md), [grader validation](docs/results/graders.md), [failure modes](docs/results/failure-modes.md), [timeout continuation](docs/results/continuation.md), [corrector](docs/results/corrector.md), [RAG](docs/results/rag.md), [combined harness](docs/results/combined.md)
-- **Reference:** [commands and code](docs/reference/commands.md), [experiment scripts](runs/README.md), [question database](problemdb/README.md) and its [conversion rules](problemdb/CONVENTIONS.md), [archive of earlier reports](docs/archive/README.md) with the [project timeline](docs/archive/history.md#timeline)
+The findings above link to the report of each experiment. The three pages to read first are:
+
+- [The benchmark](docs/benchmark.md): the exams, models, inference constraints, grader and statistics, and the limits of the results.
+- [How the pipeline works](docs/how-it-works.md): one question of the synthetic example exam, followed from the question database to its score.
+- [The combined harness](docs/results/combined.md): the final comparison of the corrector and RAG, both on top of the timeout continuation.
+
+To run or extend the code, the [command reference](docs/reference/commands.md) lists the commands, options and files, [`runs/README.md`](runs/README.md) lists the script of every experiment, and the [question database README](problemdb/README.md) describes the exam format and its [conversion rules](problemdb/CONVENTIONS.md).
 
 ## Repository structure
 
@@ -154,7 +158,7 @@ harnesses/      harness strategies and components
 retrieval.py    retrieval of the RAG passages, run before an experiment
 problemdb/      question database: format, conversion rules, validation and sync
 runs/           one script per experiment, and the scripts that draw the figures
-docs/           methodology, results, reference and archive
+docs/           methodology, results and reference
 examples/       synthetic example exam and sample answers with known scores
 tests/          offline tests
 results/        answers, grades and reports (not in the repository)

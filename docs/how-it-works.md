@@ -203,23 +203,8 @@ The synthetic exam has three such test answers, each with one deliberate mistake
 
 <sub><i>Some of the 22 columns of `items.csv`. `summary.csv` adds up the points per grader, model and run: here 8 of 8 points, 100%.</i></sub>
 
-A model's score is the points it earned as a percentage of the maximum, over all questions and runs. An empty answer scores 0, and an answer that the grader failed to grade is left out and reported separately.
-
-Uncertainty comes from a bootstrap over the problems. The problems are resampled with replacement 2,000 times, and the score is recomputed on each sample; the 2.5th and 97.5th percentiles give a 95% confidence interval. Whole problems are resampled rather than questions, because the questions of a problem share its introduction and often build on each other, so they are not independent. A difference between two configurations is computed on the same resampled problems for both (a paired bootstrap), which removes the variation that comes from the problems themselves. We call a difference statistically significant when its 95% interval excludes zero, without correcting for multiple comparisons. The interval shows how much a result depends on the choice of problems. It does not include the variation between independent runs or between graders, which is why the results pages also report each run separately.
+A model's score is the points it earned as a percentage of the maximum, over all questions and runs. An empty answer scores 0, and an answer that the grader failed to grade is left out and reported separately. The confidence intervals come from a bootstrap over the problems, which [benchmark.md](benchmark.md#scores-and-statistics) describes together with the rule for calling a difference statistically significant.
 
 ## 7. Charts and comparisons
 
-[`analysis.py`](../analysis.py) draws the charts of one report, such as each model's score with its confidence interval and where its points were lost. [`graders.py`](../graders.py) compares several graders on the same answers, and [`failures.py`](../failures.py) splits the lost points by question type and exam. Each experiment's comparison is a script in [`runs/`](../runs/README.md), which reads the reports and grade files of the configurations it compares and draws the figures of the [results pages](results/).
-
-## Where the files are
-
-```text
-problemdb/data/<subject>/<exam>/          the exams (private, ignored by Git)
-    exam.json, problems/<n>.json, figures/
-results/                                  everything the pipeline writes (ignored by Git)
-    <exam_id>/answers/<model>[~<harness>][-images]/run<k>/<item>.json
-    <exam_id>/grades/<grader>[-images]/<model>[~<harness>][-images]/run<k>/<item>.json
-    _reports/<exams>[~<harness>]/items.csv, answers.csv, summary.csv, by_type.csv, selection.json
-```
-
-Grades are filed by grader first, so several graders can grade the same answers, and every configuration writes into folders of its own, so a report never mixes two configurations.
+[`analysis.py`](../analysis.py) draws the charts of one report, such as each model's score with its confidence interval and where its points were lost. [`graders.py`](../graders.py) compares several graders on the same answers, and [`failures.py`](../failures.py) splits the lost points by question type and exam. Each experiment's comparison is a script in [`runs/`](../runs/README.md), which reads the reports and grade files of the configurations it compares and draws the figures of the [results pages](results/). The [code map](reference/commands.md#code-map) shows where each step writes its files.

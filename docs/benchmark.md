@@ -34,12 +34,12 @@ The benchmark changed twice during the project. Results from different versions 
 
 | Version | Date (2026) | Exams and questions | Models | Settings |
 |---|---|---|---|---|
-| Baseline v1 ([archived](archive/baseline-v1.md)) | 23–24 Oct | 11 exams (the ten and a physics exam), 278 questions | 8 | single request, 16,000 tokens, graded by Nemotron 3 Super |
+| Baseline v1 | 23–24 Oct | 11 exams (the ten and a physics exam), 278 questions | 8 | single request, 16,000 tokens, graded by Nemotron 3 Super |
 | Baseline v2 | 1 Nov | the same 278 questions | 8 | single request, 48,000 tokens and 590 seconds, graded by DeepSeek V4.1 Flash |
 | Baseline v3 | 23 Nov | 10 exams, 241 questions | 4 | single request with the concise note ([harnesses.md](harnesses.md#the-concise-note)) |
 | Harness experiments | 14 Nov – 9 Dec | 241 questions (the continuation also on the 278) | 4 (the continuation: 6) | the continuation, the corrector and RAG, compared with a single request |
 
-<sub><i>The physics exam (16 problems, 37 questions) was left out from baseline v3 on because it is not specific to civil engineering. [results/baseline.md](results/baseline.md) reports the baselines and [archive/history.md](archive/history.md) how the project developed.</i></sub>
+<sub><i>The physics exam (16 problems, 37 questions) was left out from baseline v3 on because it is not specific to civil engineering. [results/baseline.md](results/baseline.md) reports baselines v2 and v3.</i></sub>
 
 ## The models
 
@@ -62,9 +62,9 @@ DeepSeek and Qwen reason before they answer, and the server returns their reason
 
 ## Inference constraints
 
-Each request may use 48,000 tokens, reasoning included, and 590 seconds, or 290 seconds for Gemma and Apertus. The time limits come from the servers: CSCS ends every request after ten minutes, five for Gemma and Apertus 70B, and returns nothing of it, so the pipeline stops the request just before and keeps what was written. On RCP, 590 seconds is our own limit, set to match. In baseline v1, with 16,000 tokens per answer, DeepSeek, Qwen and GLM used all their tokens for reasoning on about a third of their answers without writing an answer, so baseline v2 raised the budget to 48,000 ([archive/history.md](archive/history.md)).
+Each request may use 48,000 tokens, reasoning included, and 590 seconds, or 290 seconds for Gemma and Apertus. The time limits come from the servers: CSCS ends every request after ten minutes, five for Gemma and Apertus 70B, and returns nothing of it, so the pipeline stops the request just before and keeps what was written. On RCP, 590 seconds is our own limit, set to match. In baseline v1, with 16,000 tokens per answer, DeepSeek, Qwen and GLM used all their tokens for reasoning on about a third of their answers without writing an answer, so baseline v2 raised the budget to 48,000.
 
-The time limit is fixed, but whether a model reaches it depends both on how long the model reasons and on the server's throughput, which changes with its load. In baseline v2, DeepSeek generated about 50% more tokens per second in its second run than in its first, and far fewer of its answers reached the time limit (9 against 31). The later comparisons therefore ran both configurations at the same time, or had the corrector work on the same saved initial responses. The timeout continuation reduces the impact of this server-side constraint by letting a timed-out request finish in a second request ([results/continuation.md](results/continuation.md)).
+The time limit is fixed, but whether a model reaches it depends both on how long the model reasons and on the server's throughput, which changes with its load. In baseline v2, DeepSeek generated about 50% more tokens per second in its second run than in its first, and far fewer of its answers reached the time limit (9 against 31; [results/baseline.md](results/baseline.md#server-throughput-and-the-time-limit)). The later comparisons therefore ran both configurations at the same time, or had the corrector work on the same saved initial responses. The timeout continuation reduces the impact of this server-side constraint by letting a timed-out request finish in a second request ([results/continuation.md](results/continuation.md)).
 
 The service accepts 15 requests per minute per API key, over all models together. One run of two configurations on the four models, 1,928 answers, took about five and a half hours of inference and three hours of grading.
 
@@ -74,7 +74,11 @@ DeepSeek V4.1 Flash grades every answer, given the figures of the question and o
 
 ## Scores and statistics
 
-A score is the points earned as a percentage of the maximum points, over all questions and runs. An empty answer scores 0, and an answer that the grader failed to grade is left out. A difference between two configurations is given in percentage points (pp), with a 95% confidence interval from a paired bootstrap over the 86 problems. We call a difference statistically significant when its interval excludes zero, without correcting for multiple comparisons. The interval covers the choice of problems, not the variation between independent runs or graders, so the results pages also report each run separately. [how-it-works.md](how-it-works.md#6-report-from-grades-to-scores) explains the computation.
+A score is the points earned as a percentage of the maximum points, over all questions and runs. An empty answer scores 0, and an answer that the grader failed to grade is left out and reported separately. [how-it-works.md](how-it-works.md#6-report-from-grades-to-scores) shows the computation on the synthetic example exam.
+
+Uncertainty comes from a bootstrap over the problems. The problems are resampled with replacement 2,000 times, and the score is recomputed on each sample; the 2.5th and 97.5th percentiles give a 95% confidence interval. Whole problems are resampled rather than questions, because the questions of a problem share its introduction and often build on each other, so they are not independent. A difference between two configurations is given in percentage points (pp) and computed on the same resampled problems for both (a paired bootstrap), which removes the variation that comes from the problems themselves. We call a difference statistically significant when its 95% interval excludes zero, without correcting for multiple comparisons.
+
+The interval shows how much a result depends on the choice of problems. It does not include the variation between independent runs or between graders, which is why the results pages also report each run separately. Whether it includes the variability between model responses depends on the design of the comparison. When both configurations score the same initial responses, the variability of the first request is controlled for: this is the case in the [continuation](results/continuation.md) experiment and for the corrector's effect in the [combined](results/combined.md) experiment. When each configuration generates its own responses, as in the [corrector](results/corrector.md) and [RAG](results/rag.md) experiments, the difference also contains that variability and has a wider interval.
 
 ## Data protection
 

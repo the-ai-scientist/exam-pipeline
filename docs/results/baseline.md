@@ -2,7 +2,7 @@
 
 A baseline measures the models without any harness component: each model answers each question in a single request ([how-it-works.md](../how-it-works.md)). The baselines answer two questions. How well do open-weight models solve these exams, and where do they lose their points? And, for the harness experiments, what does a single request achieve under the inference constraints of the servers?
 
-This page reports two baselines on two benchmark versions ([benchmark.md](../benchmark.md#benchmark-versions)). Baseline v2, on 1 November, measured eight models on 278 questions from eleven exams and is our comparison of the models. Baseline v3, on 23 November, measured the four models of the harness experiments on the 241 questions of the ten exams, with the concise note, a prompt instruction meant to prevent timeouts within a single request. A first baseline in October gave the models only 16,000 tokens per answer and is kept in the [archive](../archive/baseline-v1.md).
+This page reports two baselines on two benchmark versions ([benchmark.md](../benchmark.md#benchmark-versions)). Baseline v2, on 1 November, measured eight models on 278 questions from eleven exams and is our comparison of the models. Baseline v3, on 23 November, measured the four models of the harness experiments on the 241 questions of the ten exams, with the concise note, a prompt instruction meant to prevent timeouts within a single request. A first baseline in October gave the models only 16,000 tokens per answer, and DeepSeek, Qwen and GLM used them all for reasoning on about a third of their answers, so v2 raised the budget to 48,000 ([benchmark.md](../benchmark.md#inference-constraints)).
 
 **In short.** Averaged over its two runs, DeepSeek V4.1 Flash scored highest in v2: 94% on the questions without figures and 67% over all questions. On the questions without figures, five models lie within 11 pp of each other, far ahead of Gemma and the two Apertus models. On the questions with figures, timeouts decide much of the ranking: Kimi and GLM lost more points to answers that timed out before any answer text was written than to wrong answers. In v3, the concise note made the answers a fifth to a third shorter but did not make timeouts rarer. Compared with v2, Qwen's score rose by 4.4 pp and Apertus's by 3.6 pp, Gemma's fell by 8.3 pp, and DeepSeek's did not change measurably. These differences come from a comparison across two nights, two grader versions and, for DeepSeek, two model versions, so they are not a controlled measurement of the concise note.
 
@@ -53,7 +53,7 @@ On the questions without figures, most models moved by 1 to 4 pp between the run
 
 ### Server throughput and the time limit
 
-CSCS, which serves Kimi, Gemma and the Apertus models, ends every request after ten minutes (five for Gemma and Apertus 70B) and returns none of its text, so the pipeline stops the request just before and keeps what was written. RCP, which serves DeepSeek, GLM, Qwen and gpt-oss, has no limit of its own, and the 590 seconds there are ours. How much a model can write in that time depends on the server's throughput:
+CSCS serves Kimi, Gemma and the Apertus models, and RCP serves DeepSeek, GLM, Qwen and gpt-oss; [benchmark.md](../benchmark.md#inference-constraints) explains the time limit of each. How much a model can write within its limit depends on the server's throughput:
 
 | Model | Run 1 | Run 2 |
 |---|---|---|
@@ -68,7 +68,7 @@ CSCS, which serves Kimi, Gemma and the Apertus models, ends every request after 
 
 <sub><i>Median output tokens per second in the finished answers, counted from the moment the server accepted the request.</i></sub>
 
-Both runs took place on the afternoon and evening of 1 November, yet DeepSeek generated about 50% more tokens per second in run 2, and its score over all questions rose from 63% to 72%. Kimi generated about 22 tokens per second in both runs, so in 590 seconds it could write only about 13,000 tokens, a quarter of its token budget. On the questions with figures, which need long reasoning, v2 therefore measures the servers' throughput as well as the models. This motivated the timeout continuation ([continuation.md](continuation.md)) and the decision to run the configurations of every later comparison at the same time.
+Both runs took place on the afternoon and evening of 1 November, yet DeepSeek generated about 50% more tokens per second in run 2, and its score over all questions rose from 63% to 72%. Kimi generated about 22 tokens per second in both runs, so in 590 seconds it could write only about 13,000 tokens, a quarter of its token budget. On the questions with figures, which need long reasoning, v2 therefore measures the servers' throughput as well as the models. The later comparisons therefore ran both configurations at the same time, or scored the same saved initial responses.
 
 ## Baseline v3: the concise note
 
@@ -101,6 +101,10 @@ Every model wrote answers a fifth to a third shorter, and DeepSeek reasoned 35% 
 
 Why Gemma did worse is not settled. Its degenerate answers, which repeat a phrase until they time out, were not more frequent than in v2, and its finished answers also scored lower. Gemma has no separate reasoning, so all its working is in the answer, and shortening it may remove steps. Apertus has no separate reasoning either and gained, however, so this remains a hypothesis.
 
+## From the baselines to the harness experiments
+
+The baselines showed two ways in which a single request loses points. On the questions with figures, which need long reasoning, the reasoning models often timed out before writing any answer text: in v2, 336 of the 339 empty answers came from requests that reached the time limit, and Kimi and GLM lost far more points to these empty answers than to wrong ones. How often a model timed out depended on the server's throughput as well as on the model, and the concise note of v3 shortened the answers without making timeouts rarer. The first harness component therefore lets a timed-out request finish in a second request: the [timeout continuation](continuation.md) raised the scores of Kimi, GLM, DeepSeek and Qwen by 4.6 to 34.1 pp on the 241 questions. The other losses are wrong answers, which dominate for Qwen, Gemma and Apertus and which the [corrector](corrector.md) and [RAG](rag.md) address. The [failure-mode analysis](failure-modes.md) breaks both kinds of loss down by question type and exam, and its figure ablation tests whether the models use the figures.
+
 ## Limits
 
 - **Drafts.** The converted problems are not reviewed yet, and two questions need a value from an earlier question that their text does not give ([graders.md](graders.md#limits)).
@@ -111,4 +115,4 @@ Why Gemma did worse is not settled. Its degenerate answers, which repeat a phras
 
 ## How to reproduce
 
-The answers of v2 come from [`runs/2026-11-02_v2.sh`](../../runs/2026-11-02_v2.sh), the grades of run 1 from the DeepSeek pass of [`runs/2026-11-02_graders.sh`](../../runs/2026-11-02_graders.sh) and those of run 2 from [`runs/2026-11-04_run2_grades.sh`](../../runs/2026-11-04_run2_grades.sh). [`runs/rebuild_figures.sh`](../../runs/rebuild_figures.sh) rebuilds the report and the charts of v2 from the saved grades. The answers and grades of v3 come from [`runs/2026-11-23_v3_concise.sh`](../../runs/2026-11-23_v3_concise.sh), and [`runs/rebuild_figures_v3.sh`](../../runs/rebuild_figures_v3.sh) rebuilds its charts and the comparison with v2 by [`runs/2026-11-24_v3_vs_v2.py`](../../runs/2026-11-24_v3_vs_v2.py). The full reports of [v2](../archive/baseline-v2.md) and [v3](../archive/baseline-v3.md) are in the archive.
+The answers of v2 come from [`runs/2026-11-02_v2.sh`](../../runs/2026-11-02_v2.sh), the grades of run 1 from the DeepSeek pass of [`runs/2026-11-02_graders.sh`](../../runs/2026-11-02_graders.sh) and those of run 2 from [`runs/2026-11-04_run2_grades.sh`](../../runs/2026-11-04_run2_grades.sh). [`runs/rebuild_figures.sh`](../../runs/rebuild_figures.sh) rebuilds the report and the charts of v2 from the saved grades. The answers and grades of v3 come from [`runs/2026-11-23_v3_concise.sh`](../../runs/2026-11-23_v3_concise.sh), and [`runs/rebuild_figures_v3.sh`](../../runs/rebuild_figures_v3.sh) rebuilds its charts and the comparison with v2 by [`runs/2026-11-24_v3_vs_v2.py`](../../runs/2026-11-24_v3_vs_v2.py).

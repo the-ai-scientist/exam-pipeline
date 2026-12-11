@@ -45,8 +45,8 @@ failures.py          where the models fail: question types, empty and wrong answ
 tools.py             helper commands: models, vision, view
 common.py, images.py shared helpers: files, names, images
 runs/                one script per experiment, and the scripts that redraw the charts of the docs
-docs/                how-it-works, benchmark and harnesses, then results/ (one page per experiment), reference/
-                     (commands and code) and archive/ (earlier reports)
+docs/                how-it-works, benchmark and harnesses, then results/ (one page per experiment) and reference/
+                     (commands and code)
 examples/            the synthetic example exam with test answers of known scores, for the tests and the examples in the docs
 tests/               offline tests of the pipeline
 problemdb/           the question database: format, conversion rules, checks and sync, with its own README and tests

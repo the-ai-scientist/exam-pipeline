@@ -85,7 +85,7 @@ Some of Gemma's answers end in garbled text: a phrase repeated until the limit, 
 
 ## The pilot
 
-Before the full run, a pilot on 27 November tested RAG on the 35 questions of Baustatik I and II, three runs, with a smaller corpus of mostly students' summaries and a first version of the retrieval. DeepSeek rose from 80.9% to 84.0%, Qwen from 52.6% to 56.8% and Gemma from 28.2% to 32.4%, while Apertus stayed at about 6%. The two exams have only six problems, so none of these differences was statistically significant, and on the full run only DeepSeek scores higher on both Baustatik exams. The pilot also changed the retrieval: it had searched with the problem's introduction before every question, which gave 13 of the 35 questions the same passages as another question of their problem, so the full run also searches with the question alone. Its full report is in the [archive](../archive/rag-pilot.md).
+Before the full run, a pilot on 27 November tested RAG on the 35 questions of Baustatik I and II, three runs, with a smaller corpus of mostly students' summaries and a first version of the retrieval. DeepSeek rose from 80.9% to 84.0%, Qwen from 52.6% to 56.8% and Gemma from 28.2% to 32.4%, while Apertus stayed at about 6%. The two exams have only six problems, so none of these differences was statistically significant, and on the full run only DeepSeek scores higher on both Baustatik exams. The pilot also changed the retrieval: it had searched with the problem's introduction before every question, which gave 13 of the 35 questions the same passages as another question of their problem, so the full run also searches with the question alone.
 
 ## Limits
 

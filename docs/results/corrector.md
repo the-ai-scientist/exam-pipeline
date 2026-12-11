@@ -17,7 +17,7 @@ Each launch of [`runs/2026-12-08_correct_continue.sh`](../../runs/2026-12-08_cor
 
 All 5,784 answers (4 models, 2 configurations, 3 runs, 241 questions) were written and graded. Five of them are empty and count 0: three of DeepSeek's, which reasoned through all 48,000 tokens without writing an answer, and two of Gemma's, which stopped without writing anything.
 
-A difference is the mean of the corrector's three runs minus the mean of the bare configuration's three runs, in percentage points (pp), with a 95% confidence interval from a paired bootstrap over the 86 problems. The pairing is by question: both configurations answer the same questions, but each with its own responses, so unlike in the [continuation](continuation.md) and [combined](combined.md) experiments, the difference also contains the variability of the first request. The interval shows how much the difference depends on which problems are in the benchmark, and the three runs show how much it varies between runs. We call a difference statistically significant when its interval excludes zero.
+A difference is the mean of the corrector's three runs minus the mean of the bare configuration's three runs, in percentage points (pp), with a 95% confidence interval from a paired bootstrap over the 86 problems. The pairing is by question: both configurations answer the same questions, but each with its own responses, so unlike in the [continuation](continuation.md) and [combined](combined.md) experiments, the difference also contains the variability of the first request. The interval shows how much the difference depends on which problems are in the benchmark, and the three runs show how much it varies between runs. We call a difference statistically significant when its interval excludes zero ([details](../benchmark.md#scores-and-statistics)).
 
 ## Scores
 
@@ -98,7 +98,7 @@ The corrector was first tried on 24 November, before the continuation was a harn
 
 DeepSeek's gain of 9.7 pp looked large, but 136 of its 170 additional rubric points came from answers that the concise run had left empty and that the proposer finished. The proposer sends the same messages as a concise answer, so this gain came from the server: RCP was faster that night, and DeepSeek wrote 49 and 58 tokens per second in its finished proposals against 42 and 50 in the concise answers. On the answers for which both the concise answer and the proposal had finished, the corrector added 2.8 pp for DeepSeek (+0.9 to +4.8), and less than 1 pp for Qwen and Apertus, with intervals that include zero. Gemma's server garbled much of run 1, and 110 of its 241 answers in that run fell back on the proposal.
 
-This run led to the two choices behind the December comparison. The time limit decided DeepSeek's score more than any correction did, which the continuation addresses, and a harness has to be compared with its baseline in the same night. The full report is in the [archive](../archive/correct-v3.md).
+This run led to the two choices behind the December comparison. The time limit decided DeepSeek's score more than any correction did, which the continuation addresses, and a harness has to be compared with its baseline in the same night.
 
 ## Against the other experiments
 
