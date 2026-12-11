@@ -126,21 +126,18 @@ def continuation_chart() -> None:
 
 
 def harness_chart() -> None:
-    """Each model's change with RAG, the corrector or both against the continuation only, with the continuation-only
-    score next to the model's name; the replay design and the dates are in docs/results/combined.md."""
+    """Each model's change with RAG, the corrector or both against the continuation only; the scores, the replay
+    design and the dates are in docs/results/combined.md."""
     effects = {(r["model"], r["effect"]): r for r in read(TWO_BY_TWO / "effects.csv") if r["parts"] == "all exams"}
     scores = {r["model"]: r for r in read(TWO_BY_TWO / "scores.csv") if r["parts"] == "all exams"}
     models = [m for m in scores if name(m) in MODELS]
     fig, ax = plt.subplots(figsize=(10.5, 10.4))
-    axis(ax, (-4, 12), range(-4, 13, 2), "Change in exam score (percentage points)")
+    axis(ax, (-4, 12), range(-4, 13, 2), "Score change vs. timeout continuation alone (pp)")
     ticks, labels = [], []
     for m, model in enumerate(models):
         top = m * (len(CONFIGURATIONS) + 1.6)
-        header = ax.text(-0.4, top - 1.0, name(model), transform=ax.get_yaxis_transform(), ha="left", va="center",
-                         fontsize=LABEL + 3, color=INK, fontweight="bold")
-        ax.annotate(f"{float(scores[model]['continue']):.1f}% with the continuation alone", xy=(1, 0.5),
-                    xycoords=header, xytext=(10, 0), textcoords="offset points", ha="left", va="center",
-                    fontsize=NUMBER + 1, color=SECONDARY, bbox={"facecolor": SURFACE, "edgecolor": "none", "pad": 1})
+        ax.text(-0.4, top - 1.0, name(model), transform=ax.get_yaxis_transform(), ha="left", va="center",
+                fontsize=LABEL + 3, color=INK, fontweight="bold")
         for k, (effect, label, color) in enumerate(CONFIGURATIONS):
             e = effects[(model, effect)]
             interval(ax, top + k, float(e["difference"]), float(e["low"]), float(e["high"]), color, value=False,
