@@ -300,16 +300,17 @@ def charts(reference: str) -> None:
         if signed:
             subtitle = ("How many points a grader gives on average compared with the reference, in % of a question's points: left"
                         " of 0 it is\nharsher, right of 0 more lenient. Left: answers drawn at random, weighted to the "
-                        f"{SAMPLE_OF:,} written answers\nthat every complete grader graded. Right: the answers on which the graders disagreed most, "
-                        "each counted once.\nA count on the right: how many of the panel's answers that grader graded; no count means all of them.")
+                        f"{SAMPLE_OF:,} written answers that every\ncomplete grader in the relevant panel graded. Right: the answers on which "
+                        "the graders disagreed most, each counted once.\nA count on the right: how many of the 50 or 25 answers that grader "
+                        "graded; no count means all of them.")
             title = "Whether each grader gives more or fewer points than the reference grades"
         else:
             subtitle = ("The mean absolute difference between a grader's points and the reference grade, in % of "
                         "a question's points (lower: closer). Left: answers\ndrawn at random, weighted to the "
-                        f"{SAMPLE_OF:,} written answers of run 1 that every complete grader graded. Right: the answers\n"
-                        "on which the graders disagreed most (largest spread in points), each counted once. A count after an interval says\n"
-                        "how many of the panel's answers that grader graded; no count means all of them. Text-only passes skip the questions "
-                        "whose solution is a figure.")
+                        f"{SAMPLE_OF:,} written answers of run 1 that every complete grader in the relevant panel graded. Right:\n"
+                        "the answers on which the graders disagreed most (largest spread in points), each counted once. A count after an\n"
+                        "interval says how many of the 50 or 25 answers that grader graded; no count means all of them. Text-only passes skip "
+                        "the questions whose solution is a figure.")
             title = "Each grader's mean distance from the reference grades"
         legend = [(SCORE, "grader, with its 95% interval"), (SOME, "not a complete grader: a sample or unfinished"),
                   (plt.Line2D([], [], marker="o", linestyle="-", markersize=8, color=MUTED, linewidth=2),
