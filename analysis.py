@@ -309,13 +309,13 @@ def style() -> None:
 
 
 def frame(fig: plt.Figure, title: str, subtitle: str, footer: str, top: float, bottom: float = 0.9,
-          left: float | None = None, right: float = 0.97) -> None:
+          left: float | None = None, right: float = 0.97, footer_size: float = SMALL) -> None:
     """Title and subtitle at the top, the footer with the caveats at the bottom, and the plot area between them;
     top and bottom are the inches they take."""
     height = fig.get_figheight()
     fig.text(0.01, 1 - 0.22 / height, title, fontsize=TITLE, fontweight="bold", color=INK, va="top")
     fig.text(0.01, 1 - 0.62 / height, subtitle, fontsize=SUBTITLE, color=SECONDARY, va="top", linespacing=1.4)
-    fig.text(0.01, 0.12 / height, footer, fontsize=SMALL, color=SECONDARY, va="bottom", linespacing=1.4)
+    fig.text(0.01, 0.12 / height, footer, fontsize=footer_size, color=SECONDARY, va="bottom", linespacing=1.4)
     fig.subplots_adjust(top=1 - top / height, bottom=bottom / height, right=right, **({"left": left} if left else {}))
 
 
