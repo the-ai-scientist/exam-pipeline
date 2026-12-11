@@ -77,23 +77,43 @@ def save(fig: plt.Figure, path: Path) -> None:
     print(f"-> {path.with_suffix('.png')}")
 
 
+COLUMN = 1.14  # the right edge of the value column, as a share of the plot's width
+
+
+def readme_chrome(fig: plt.Figure, ax: plt.Axes, key_color: str, key_at: float) -> None:
+    """What both README charts share: a darker zero line labelled No change, the header of the value column, and a
+    key to the dots and lines, key_at inches below the top of the figure."""
+    ax.axvline(0, color=SECONDARY, linewidth=1.2, zorder=1.5)  # darker than the grid: no change
+    above = blended_transform_factory(ax.transData, ax.transAxes)  # x in points of score, y above the plot
+    ax.text(0, 1.01, "No change", transform=above, ha="center", va="bottom", fontsize=LABEL, color=SECONDARY)
+    ax.text(COLUMN, 1.01, "Change (pp)", transform=ax.transAxes, ha="right", va="bottom", fontsize=LABEL,
+            color=SECONDARY)
+    ax.tick_params(axis="x", labelsize=LABEL + 1)
+    ax.xaxis.label.set_fontsize(LABEL + 2)
+    fig.legend(handles=[Line2D([], [], linestyle="none", marker="o", markersize=9, color=key_color,
+                               markeredgecolor=SURFACE),
+                        Line2D([], [], color=key_color, linewidth=3, solid_capstyle="round")],
+               labels=["change in score", "95% confidence interval"], loc="upper left",
+               bbox_to_anchor=(0.01, 1 - key_at / fig.get_figheight()), ncol=2, frameon=False, fontsize=LABEL,
+               borderpad=0, borderaxespad=0, handlelength=1.8, handletextpad=0.6, columnspacing=1.8)
+
+
+def value(ax: plt.Axes, y: float, change: float) -> None:
+    """The change in the value column right of the plot."""
+    ax.text(COLUMN, y, f"{change:+.1f}", transform=ax.get_yaxis_transform(), ha="right", va="center",
+            fontsize=NUMBER + 3, color=INK)
+
+
 def continuation_chart() -> None:
     """Only the changes: the scores before and after come from another night and prompt than those of the harness
     chart, so they would contradict its continuation-only scores."""
     rows = sorted((r for r in read(CONTINUATION) if r["parts"] == "all parts"), key=lambda r: -float(r["difference"]))
     fig, ax = plt.subplots(figsize=(10.5, 6.4))
     axis(ax, (-4, 44), range(0, 50, 10), "Change in exam score (percentage points)")
-    ax.tick_params(axis="x", labelsize=LABEL + 1)
-    ax.xaxis.label.set_fontsize(LABEL + 2)
-    above = blended_transform_factory(ax.transData, ax.transAxes)  # x in points of score, y above the plot
-    ax.text(0, 1.01, "No change", transform=above, ha="center", va="bottom", fontsize=LABEL, color=SECONDARY)
-    column = ax.get_yaxis_transform()  # x as a share of the plot's width, y in rows
-    ax.text(1.14, 1.01, "Change (pp)", transform=ax.transAxes, ha="right", va="bottom", fontsize=LABEL, color=SECONDARY)
-    ax.axvline(0, color=SECONDARY, linewidth=1.2, zorder=1.5)  # darker than the grid: no change
     for y, r in enumerate(rows):
         change = float(r["difference"])
         interval(ax, y, change, float(r["difference_low"]), float(r["difference_high"]), BLUE, value=False, size=80)
-        ax.text(1.14, y, f"{change:+.1f}", transform=column, ha="right", va="center", fontsize=NUMBER + 3, color=INK)
+        value(ax, y, change)
     ax.set_yticks(range(len(rows)), [name(r["model"]) for r in rows], fontsize=LABEL + 3, color=INK)
     ax.set_ylim(len(rows) - 0.4, -0.6)
     frame(fig, "A second chance after a timeout produced clear score gains for four of six models",
@@ -101,46 +121,42 @@ def continuation_chart() -> None:
           "When a response timed out, the model got one more request to finish it.",
           "Graded by DeepSeek V4.1 Flash",
           top=1.95, bottom=1.2, left=0.23, right=0.85, footer_size=LABEL)
-    height = fig.get_figheight()
-    fig.legend(handles=[Line2D([], [], linestyle="none", marker="o", markersize=9, color=BLUE,
-                               markeredgecolor=SURFACE),
-                        Line2D([], [], color=BLUE, linewidth=3, solid_capstyle="round")],
-               labels=["change in score", "95% confidence interval"], loc="upper left",
-               bbox_to_anchor=(0.01, 1 - 1.33 / height), ncol=2, frameon=False, fontsize=LABEL, borderpad=0,
-               borderaxespad=0, handlelength=1.8, handletextpad=0.6, columnspacing=1.8)
+    readme_chrome(fig, ax, BLUE, 1.33)
     save(fig, ROOT / "docs/results/figures/harness-1/continuation_change")
 
 
 def harness_chart() -> None:
+    """Each model's change with RAG, the corrector or both against the continuation only, with the continuation-only
+    score next to the model's name; the replay design and the dates are in docs/results/combined.md."""
     effects = {(r["model"], r["effect"]): r for r in read(TWO_BY_TWO / "effects.csv") if r["parts"] == "all exams"}
     scores = {r["model"]: r for r in read(TWO_BY_TWO / "scores.csv") if r["parts"] == "all exams"}
     models = [m for m in scores if name(m) in MODELS]
-    fig, ax = plt.subplots(figsize=(9.5, 8.6))
-    axis(ax, (-4, 12), range(-4, 13, 2), "Change in score against the continuation only, in percentage points")
+    fig, ax = plt.subplots(figsize=(10.5, 10.4))
+    axis(ax, (-4, 12), range(-4, 13, 2), "Change in exam score (percentage points)")
     ticks, labels = [], []
     for m, model in enumerate(models):
-        top = m * (len(CONFIGURATIONS) + 1.3)
-        header = ax.text(-0.36, top - 0.9, name(model), transform=ax.get_yaxis_transform(), ha="left", va="center",
-                         fontsize=LABEL + 1, color=INK, fontweight="bold")
-        ax.annotate(f"{float(scores[model]['continue']):.1f}% with the continuation only", xy=(1, 0.5),
+        top = m * (len(CONFIGURATIONS) + 1.6)
+        header = ax.text(-0.4, top - 1.0, name(model), transform=ax.get_yaxis_transform(), ha="left", va="center",
+                         fontsize=LABEL + 3, color=INK, fontweight="bold")
+        ax.annotate(f"{float(scores[model]['continue']):.1f}% with the continuation alone", xy=(1, 0.5),
                     xycoords=header, xytext=(10, 0), textcoords="offset points", ha="left", va="center",
-                    fontsize=NUMBER, color=SECONDARY, bbox={"facecolor": SURFACE, "edgecolor": "none", "pad": 1})
+                    fontsize=NUMBER + 1, color=SECONDARY, bbox={"facecolor": SURFACE, "edgecolor": "none", "pad": 1})
         for k, (effect, label, color) in enumerate(CONFIGURATIONS):
             e = effects[(model, effect)]
-            interval(ax, top + k, float(e["difference"]), float(e["low"]), float(e["high"]), color)
+            interval(ax, top + k, float(e["difference"]), float(e["low"]), float(e["high"]), color, value=False,
+                     size=80)
+            value(ax, top + k, float(e["difference"]))
             ticks.append(top + k)
             labels.append(label)
-    ax.set_yticks(ticks, labels, fontsize=LABEL, color=SECONDARY)
-    ax.set_ylim(ticks[-1] + 0.7, -1.5)
-    frame(fig, "Change in score with RAG, the corrector or both",
-          "All 241 questions of the ten exams, three runs, every configuration with the timeout continuation.\n"
-          "RAG: five passages of course material in each request. Corrector: the model checks its first answer\n"
-          "and writes the final answer. Line: 95% interval from resampling the 86 exam problems.",
-          "Initial responses of 27-28 November, corrector run on 8-9 December · graded by DeepSeek V4.1 Flash\n"
-          "+ corrector reuses the saved initial responses of the continuation only, which controls for variability in "
-          "the\nfirst request; the two RAG rows compare separately generated responses. Each interval compares one\n"
-          "configuration with the continuation only.",
-          top=1.75, bottom=1.9, left=0.27, right=0.97)
+    ax.set_yticks(ticks, labels, fontsize=LABEL + 1, color=SECONDARY)
+    ax.set_ylim(ticks[-1] + 0.7, -1.6)
+    frame(fig, "Adding retrieval and a corrector together improved scores for all four models",
+          "Every setup used the timeout continuation. The chart shows the score change from adding retrieval,\n"
+          "a corrector, or both. Retrieval (RAG) adds relevant course excerpts to each request, and the\n"
+          "corrector checks and revises the model's first answer.",
+          "Graded by DeepSeek V4.1 Flash",
+          top=2.35, bottom=1.2, left=0.27, right=0.85, footer_size=LABEL)
+    readme_chrome(fig, ax, SECONDARY, 1.68)
     save(fig, ROOT / "docs/results/figures/2x2/harness_comparison")
 
 

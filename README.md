@@ -79,9 +79,9 @@ The gains of Kimi, GLM, DeepSeek and Qwen are statistically significant. These m
 
 ![Change in score with RAG, the corrector or both, against the continuation only](docs/results/figures/2x2/harness_comparison.png)
 
-<sub><i>Changes against the continuation-only configuration on the 241 questions, three runs, with 95% confidence intervals over the 86 problems. The corrector row reuses the saved initial responses of the continuation-only configuration, which controls for variability in the first inference request; the two RAG rows compare separately generated responses.</i></sub>
+<sub><i>Results cover 241 questions from 10 exams over three runs. The 95% confidence intervals come from resampling the 86 exam problems.</i></sub>
 
-Combining RAG and the corrector raised every model's score by 3.3–5.1 pp over the continuation-only configuration, all statistically significant. DeepSeek V4.1 Flash reached 88.3% and Qwen 3.6 35B 71.4%. On its own, the corrector raised all four scores significantly, by 1.3–6.6 pp. RAG alone added 1.1–2.8 pp, significant only for Apertus in these runs. Gemma 4 31B scored highest with the corrector alone (34.5%, against 31.8% with both), but the interval of that difference (−5.7 to +0.6 pp) includes zero. Details: [combined harness](docs/results/combined.md), [corrector](docs/results/corrector.md).
+Adding both components raised every model's score by 3.3–5.1 pp over the continuation alone, all statistically significant. On their own, the corrector raised all four scores significantly, while retrieval raised only Apertus's significantly in these runs. Gemma 4 31B scored highest with the corrector alone (34.5%, against 31.8% with both), but the interval of that difference (−5.7 to +0.6 pp) includes zero. Details: [combined harness](docs/results/combined.md), [corrector](docs/results/corrector.md).
 
 ### Retrieval performance by question type
 
