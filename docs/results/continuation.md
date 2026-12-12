@@ -81,11 +81,11 @@ Every model scores a little lower than on all 278 questions, but the differences
 
 ## What came next
 
-Since 25 November the continuation is a harness component that any strategy can use (`--continuations 1`, named `continue`), and every later experiment uses it in all its configurations. From v3 on, the harness work kept four models and left out Kimi and GLM ([benchmark.md](../benchmark.md#the-models)).
+Since 25 November the continuation is a harness component that any strategy can use (`--continuations 1`, named `continue`). Every experiment from 27 November on uses it in all its configurations; the concise-prompt experiment (v3) and the corrector's first run, on 23 and 24 November, did not. From v3 on, the harness work kept four models and left out Kimi and GLM ([benchmark.md](../benchmark.md#the-models)).
 
 ## The first measurement
 
-A first run on 12 November re-sent only the 429 answers that v2 had lost to the time limit and compared the new scores with v2's: Kimi gained 34 pp, GLM 16, DeepSeek 10 and Gemma 4. About 29% of that gain came from answers that simply finished in time on the second attempt, on a night when the servers were faster, which is why the comparison above scores the same initial responses in both configurations.
+A first run on 12 November re-sent only the 429 answers that v2 had lost to the time limit and compared the new scores with v2's. Part of that gain came from answers that simply finished in time on the second attempt, on a night when the servers were faster, so the comparison above scores the same initial responses in both configurations instead. Its scripts are listed in [runs/README.md](../../runs/README.md#the-timeout-continuation-continuationmd).
 
 ## How to reproduce
 

@@ -4,7 +4,7 @@ A harness determines how a model under test answers a question: what it is sent,
 
 | Component | What it does | Option of `solve` | Measured in |
 |---|---|---|---|
-| Timeout continuation (`continue`) | continues a timed-out request with the model's own reasoning so far | `--continuations 1` | [continuation](results/continuation.md), and in every later experiment |
+| Timeout continuation (`continue`) | continues a timed-out request with the model's own reasoning so far | `--continuations 1` | [continuation](results/continuation.md), and in every experiment from 27 November |
 | Corrector (`correct`) | a second request to the same model checks the first answer and writes the final answer | `--harness correct` | [corrector](results/corrector.md), [combined](results/combined.md) |
 | Retrieval-augmented generation (`rag-<name>`) | adds five passages of the course material, retrieved for each question beforehand, to every request | `--rag passages.json` | [rag](results/rag.md), [combined](results/combined.md) |
 | Concise note (`concise`) | asks the model in its system message to reason only as far as needed | `--concise` | [concise-prompt experiment (v3)](results/baseline.md#the-concise-prompt-experiment-v3) |

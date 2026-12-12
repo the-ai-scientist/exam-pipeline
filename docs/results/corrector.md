@@ -85,7 +85,12 @@ The corrector makes two requests per answer, plus their continuations. One night
 
 ## The first run in November
 
-The corrector was first tried on 24 November, before the continuation was a harness component, with an earlier version of the strategy and the concise note in both agents. It was compared with the concise answers of [the concise-prompt experiment](baseline.md#the-concise-prompt-experiment-v3), which had run the night before, on the 235 questions graded in all runs.
+The corrector was first tried on 24 November, without the continuation, against the concise-prompt experiment of the night before. DeepSeek gained 9.7 pp, but most of the gain came from answers that the concise run had left empty and that the proposer finished, so finishing more answers moved its score more than the correction did. This led to the two choices behind the December comparison: the continuation in both arms, and both arms at the same time.
+
+<details>
+<summary>The November run in detail</summary>
+
+It used an earlier version of the strategy, with the concise note in both agents, and was compared with the [concise-prompt experiment](baseline.md#the-concise-prompt-experiment-v3) on the 235 questions graded in all runs.
 
 | Model | Concise, runs 1 / 2 | Corrector, runs 1 / 2 | Difference (pp) | 95% CI |
 |---|---|---|---|---|
@@ -96,9 +101,14 @@ The corrector was first tried on 24 November, before the continuation was a harn
 
 DeepSeek's gain of 9.7 pp looked large, but 136 of its 170 additional rubric points came from answers that the concise run had left empty and that the proposer finished, on a night when DeepSeek's server was faster (49 and 58 tokens per second in its finished proposals against 42 and 50 in the concise answers). On the answers for which both the concise answer and the proposal had finished, DeepSeek scored 2.8 pp higher with the corrector (+0.9 to +4.8), and Qwen and Apertus less than 1 pp, with intervals that include zero. Gemma's server garbled much of run 1, and 110 of its 241 answers in that run fell back on the proposal.
 
-In this run, finishing more answers moved DeepSeek's score more than the correction did. This led to the two choices behind the December comparison: the continuation in both arms, and both arms in the same night.
+</details>
 
 ## Against the other experiments
+
+Scores from different nights and setups can only be compared descriptively. Ten days apart, the continuation-only arm of this page agrees with that of the RAG experiment within 1 pp for every model but Gemma (31.1 against 27.5). The [combined experiment](combined.md) measures the corrector and RAG together.
+
+<details>
+<summary>The scores of every experiment on the 241 questions</summary>
 
 | Configuration | Nights | Runs | DeepSeek | Qwen | Gemma | Apertus |
 |---|---|---|---|---|---|---|
@@ -111,7 +121,9 @@ In this run, finishing more answers moved DeepSeek's score more than the correct
 
 <sub><i>Score in % of the maximum points over the 241 questions, mean over the runs. Only rows from the same nights can be compared directly; the others differ in night and server conditions, so comparisons across them are descriptive.</i></sub>
 
-DeepSeek scores about 19 pp higher in the continuation-only rows than with the concise note alone, since the continuation finishes the answers it used to leave empty at the time limit, although this compares different nights. Qwen and Apertus barely change. The continuation-only arm of this page agrees with that of the RAG run within 1 pp, ten days apart, for every model but Gemma (31.1 against 27.5). The [combined experiment](combined.md) measures the corrector and RAG together.
+DeepSeek scores about 19 pp higher in the continuation-only rows than with the concise note alone. In v3 it lost a quarter of its points to empty answers, which the continuation recovers, but these rows also differ in night, prompt and server load, so the difference is descriptive. Qwen and Apertus barely change.
+
+</details>
 
 ## Limits
 
