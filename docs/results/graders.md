@@ -28,7 +28,7 @@ GLM-5.3 is slow on long answers, so it graded only a random sample of 55 questio
 
 ## How much the graders agree
 
-Krippendorff's α measures the agreement of several graders, from 0 for agreement no better than chance to 1 for identical grades. The four complete text-only graders reach α = 0.93 (95% CI 0.90 to 0.95) and the three graders given the figures 0.94 (0.92 to 0.96). This comes mostly from answers that the panel grades 0 or full marks: on the 390 and 394 answers whose median grade is partial credit, α drops to 0.52 (0.42 to 0.60) and 0.61 (0.53 to 0.69). Each grader's mean distance from the median of the others is between 4.3% and 6.3% of a question's points ([chart](figures/graders-v2/consensus.png)), but graders can agree and share a mistake.
+Krippendorff's α measures the agreement of several graders, from 0 for agreement no better than chance to 1 for identical grades. The four complete text-only graders reach α = 0.93 (95% CI 0.90 to 0.95) and the three graders given the figures 0.94 (0.92 to 0.96). This comes mostly from answers that the panel grades 0 or full marks: on the 390 and 394 answers whose median grade is partial credit, α drops to 0.52 (0.42 to 0.60) and 0.61 (0.53 to 0.69). Each grader's mean distance from the median of the others is between 4.3% and 6.3% of a question's points (first chart in *Additional grader checks* below), but graders can agree and share a mistake.
 
 ![A model's score under each of the seven grading passes](figures/graders-v2/ranking.png)
 
@@ -40,6 +40,10 @@ DeepSeek's grades for its own model were within the range of the other graders. 
 
 <details>
 <summary>Additional grader checks</summary>
+
+![How far each grader is from the median of the other graders](figures/graders-v2/consensus.png)
+
+<sub><i>Each grader's mean distance from the median of the other complete graders, in % of a question's points, with its 95% confidence interval. Rings mark GLM-5.3 and Nemotron, which graded only some of the answers.</i></sub>
 
 ![Points each grader gives each model, compared with the other graders](figures/graders-v2/family.png)
 
