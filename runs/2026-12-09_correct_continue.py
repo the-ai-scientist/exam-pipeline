@@ -43,6 +43,7 @@ from analysis import (
     exam_name,
     frame,
     ink_for,
+    recorded_problems,
     style,
 )
 from common import strip_thinking
@@ -60,8 +61,7 @@ MODELS = {"DeepSeek V4.1 Flash 1017": "RCP-AIaaS_deepseek-ai_DeepSeek-V4.1-Flash
 RUNS = ("run1", "run2", "run3")
 DRAWS, SEED = 2000, 0
 DIVERGING = ["#b83434", "#e34948", "#f0efec", "#5598e7", "#256abf"]
-FOOTER = ("3 runs, both arms at the same time within each run · same questions for both · graded by DeepSeek V4.1 "
-          "Flash 1017 with the figures")
+DOTTED = (0, (1, 2.5))  # the line that joins a model's runs
 
 
 def points(model: str, harness: str, run: str) -> dict[tuple[str, str], tuple[float, float]]:
@@ -130,7 +130,8 @@ def main() -> None:
     parts = sorted(common)
     total = len({part for found in grades.values() for part in found})
     maximum = {part: grades[(next(iter(MODELS)), "bare", "run1")][part][1] for part in parts}
-    problem = {part: (part[0], part[1].split(".")[0]) for part in parts}
+    recorded = recorded_problems(RESULTS / "_reports/10-exams~correct+continue/items.csv")
+    problem = {part: (part[0], recorded[part]) for part in parts}
     problems = sorted(set(problem.values()))
     rng = np.random.default_rng(SEED)
     draws = rng.integers(0, len(problems), size=(DRAWS, len(problems)))
@@ -179,7 +180,7 @@ def main() -> None:
     write(OUT / "correct_answers.csv", how)
 
     style()
-    runs_chart(rows[:len(MODELS)], diffs, len(parts), top.sum())
+    runs_chart(rows[:len(MODELS)], diffs)
     exams_chart(by_exam, exams, {exam: sum(1 for part in parts if part[0] == exam) for exam in exams})
     print(f"{len(parts)} of {total} parts graded in all {len(MODELS) * len(HARNESSES) * len(RUNS)} runs -> {OUT}")
     for row in rows[:len(MODELS)]:
@@ -200,19 +201,31 @@ def write(path: Path, rows: list[dict]) -> None:
         writer.writerows(rows)
 
 
-def runs_chart(rows: list[dict], diffs: dict, count: int, top: float) -> None:
+def signed(value: float, digits: int) -> str:
+    """The value with its sign and a real minus, 0 without a sign."""
+    text = f"{value:+.{digits}f}"
+    return text[1:] if float(text) == 0 else text.replace("-", "−")
+
+
+def bound(value: float) -> str:
+    """An interval bound to one decimal, or to two when one decimal would round it to 0 (−0.01, not −0.0)."""
+    return signed(value, 2 if round(value, 1) == 0 and round(value, 2) != 0 else 1)
+
+
+def runs_chart(rows: list[dict], diffs: dict) -> None:
     fig, ax = plt.subplots(figsize=(12.5, 0.62 * len(rows) + 3.3))
     for y, row in enumerate(rows):
         for harness, color, filled in (("bare", MUTED, False), ("correct", BLUE, True)):
-            values = [row[f"{harness} {r}"] for r in RUNS]
+            values = sorted(row[f"{harness} {r}"] for r in RUNS)
             offset = -0.13 if harness == "bare" else 0.13
-            ax.plot([min(values), max(values)], [y + offset] * 2, color=color, linewidth=2, solid_capstyle="round",
-                    zorder=2)
+            ax.plot(values, [y + offset] * len(values), color=color, linewidth=1.4, linestyle=DOTTED, zorder=2)
             ax.scatter(values, [y + offset] * len(values), s=70, zorder=3, linewidth=1.8,
                        facecolor=color if filled else SURFACE, edgecolor=color if not filled else SURFACE)
         gain, low, high = diffs[row["model"]]
-        ax.text(101, y, f"{gain:+.1f}  [{low:+.1f}, {high:+.1f}]", va="center", fontsize=NUMBER, color=SECONDARY)
-    ax.text(101, -0.75, "change (pp) [95% interval]", va="center", fontsize=SMALL, color=SECONDARY)
+        ax.text(102, y, f"{signed(gain, 1)}  [{bound(low)}, {bound(high)}]", va="center", fontsize=NUMBER,
+                color=SECONDARY)
+    ax.text(102, -0.75, "Change (pp), with 95% CI", va="center", fontsize=SMALL, color=SECONDARY,
+            fontweight="bold")
     ax.set_yticks(range(len(rows)), [row["model"] for row in rows])
     ax.set_ylim(len(rows) - 0.5, -1.0)
     ax.set_xlim(0, 100)
@@ -222,16 +235,13 @@ def runs_chart(rows: list[dict], diffs: dict, count: int, top: float) -> None:
     ax.set_axisbelow(True)
     ax.spines["left"].set_visible(False)
     ax.tick_params(axis="y", length=0)
-    handles = [plt.Line2D([], [], marker="o", linestyle="-", markersize=8, color=MUTED, markerfacecolor=SURFACE,
-                          markeredgecolor=MUTED, markeredgewidth=1.8, linewidth=2),
-               plt.Line2D([], [], marker="o", linestyle="-", markersize=8, color=BLUE, linewidth=2)]
-    fig.legend(handles, ["continuation only: runs 1 to 3",
-                         "continuation + corrector: runs 1 to 3"], ncol=2, frameon=False,
-               fontsize=LABEL, loc="upper left", bbox_to_anchor=(0.005, 1 - 1.35 / fig.get_figheight()))
-    frame(fig, "Continuation + corrector vs. continuation only",
-          f"The same {count} questions ({top:.0f} points) for every model and run. Each dot is one run; the line spans a "
-          "model's three runs.\nThe interval of the difference shows which problems happen to be in the benchmark, not "
-          "the variation between runs.", FOOTER, top=2.0, bottom=0.95, left=0.2, right=0.78)
+    handles = [plt.Line2D([], [], marker="o", linestyle=DOTTED, markersize=8, color=MUTED, markerfacecolor=SURFACE,
+                          markeredgecolor=MUTED, markeredgewidth=1.8, linewidth=1.4),
+               plt.Line2D([], [], marker="o", linestyle=DOTTED, markersize=8, color=BLUE, linewidth=1.4)]
+    fig.legend(handles, ["Continuation only", "Continuation + corrector"], ncol=2, frameon=False, fontsize=LABEL,
+               loc="upper left", bbox_to_anchor=(0.005, 1 - 0.62 / fig.get_figheight()))
+    frame(fig, "Only DeepSeek scored clearly higher with the corrector", "", "", top=1.3, bottom=0.7, left=0.2,
+          right=0.74)
     fig.savefig(OUT / "correct_vs_bare.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
@@ -241,7 +251,7 @@ def exams_chart(by_exam: dict, exams: list[str], counts: dict) -> None:
     values = np.array([[by_exam[exam][name] for name in names] for exam in exams])
     order = np.argsort(-values.mean(axis=1))
     values = values[order]
-    labels = [f"{exam_name(exams[k])} · {counts[exams[k]]} parts" for k in order]
+    labels = [f"{exam_name(exams[k])} · {counts[exams[k]]} questions" for k in order]
     bound = max(30.0, float(np.ceil(np.abs(values).max() / 10) * 10))
     cmap = LinearSegmentedColormap.from_list("diverging", DIVERGING)
     fig, ax = plt.subplots(figsize=(12.5, 0.52 * len(exams) + 3.6))
@@ -249,7 +259,7 @@ def exams_chart(by_exam: dict, exams: list[str], counts: dict) -> None:
     for i in range(values.shape[0]):
         for j in range(values.shape[1]):
             fill = cmap((values[i, j] + bound) / (2 * bound))
-            ax.text(j, i, f"{values[i, j]:+.0f}", ha="center", va="center", fontsize=NUMBER, color=ink_for(fill))
+            ax.text(j, i, signed(values[i, j], 0), ha="center", va="center", fontsize=NUMBER, color=ink_for(fill))
     ax.xaxis.tick_top()
     ax.set_xticks(range(len(names)), [m.replace(" ", "\n", 1) for m in names], fontsize=LABEL)
     ax.set_yticks(range(len(labels)), labels)
@@ -260,10 +270,7 @@ def exams_chart(by_exam: dict, exams: list[str], counts: dict) -> None:
     ax.set_yticks(np.arange(-0.5, len(labels)), minor=True)
     ax.grid(which="minor", color=SURFACE, linewidth=2.5)
     ax.tick_params(which="minor", length=0)
-    frame(fig, "Change in score per exam, continuation + corrector − continuation only",
-          "Mean of the corrector arm's three runs minus the continuation-only arm's, in % of the exam's maximum points. "
-          "Blue: higher with the corrector; red: lower.\nRows sorted by the mean change over the models. One exam's change rests on few "
-          "problems, so single cells move a lot from run to run.", FOOTER, top=2.35, bottom=0.6, left=0.33, right=0.99)
+    frame(fig, "Score change by exam (pp)", "", "", top=1.3, bottom=0.3, left=0.33, right=0.99)
     fig.savefig(OUT / "correct_by_exam.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 

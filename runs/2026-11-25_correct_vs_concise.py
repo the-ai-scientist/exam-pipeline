@@ -42,6 +42,7 @@ from analysis import (
     exam_name,
     frame,
     ink_for,
+    recorded_problems,
     style,
 )
 
@@ -104,7 +105,8 @@ def main() -> None:
     parts = sorted(part for part in common if not part[0].startswith("physik-bauing"))
     total = len({part for found in grades.values() for part in found})
     maximum = {part: grades[(next(iter(MODELS)), "concise", "run1")][part][1] for part in parts}
-    problem = {part: (part[0], part[1].split(".")[0]) for part in parts}
+    recorded = recorded_problems(V3 / "_reports/10-exams~correct+concise/items.csv")
+    problem = {part: (part[0], recorded[part]) for part in parts}
     problems = sorted(set(problem.values()))
     rng = np.random.default_rng(SEED)
     draws = rng.integers(0, len(problems), size=(DRAWS, len(problems)))

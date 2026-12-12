@@ -62,7 +62,14 @@ EFFECTS = {"corrector without excerpts": ("correct", "continue"), "corrector wit
            "excerpts without corrector": ("rag", "continue"), "excerpts with corrector": ("rag_correct", "correct"),
            "both": ("rag_correct", "continue")}
 MODELS = rag_figures.MODELS
-GROUPS = rag_figures.GROUPS[:rag_figures.SCORE_GROUPS]  # all parts, the four kinds, figure in the question or not
+# the groups of the chart by group, in the order of the tables: (header above the group or None, group, label)
+GROUPS = [(None, "all exams", "All questions"),
+          ("Question type", "explanation", "Explanation"),
+          (None, "choice", "Multiple choice or true/false"),
+          (None, "derivation", "Calculation"),
+          (None, "drawing", "Drawing"),
+          ("Figure in the prompt", "figures in the question", "With a figure"),
+          (None, "no figures in the question", "Without a figure")]
 CELL = "#f0efec"  # the neutral midpoint of the diverging colours
 RED = rag_figures.DIVERGING[0]
 
@@ -193,45 +200,27 @@ def square(ax: plt.Axes, model: str, score: np.ndarray, effects: dict, headers: 
     ax.axis("off")
 
 
-def footer(problems: int, scores: bool) -> str:
-    """The caveats under a chart; scores: the 2x2 of scores, whose vertical arrows are the changes from RAG."""
-    sampled = (f"intervals from resampling the {problems} exam problems" if scores
-               else "each row's intervals from resampling the problems with questions in that row")
-    first = (f"Runs 1-3 · {sampled}, with the observed responses held fixed · changes computed from unrounded "
-             "scores · graded by DeepSeek V4.1 Flash\n")
-    if not scores:
-        return (first + "Both columns compare each corrected answer with the saved initial response it corrects, which "
-                "controls for the variability of the first request.")
-    return (first + "Horizontal arrows (corrector): each corrected answer is compared with the saved initial response it "
-            "corrects, which controls for the variability of the first request.\nVertical arrows (RAG): responses "
-            "generated separately. Their intervals were wider in this experiment; the bootstrap does not isolate how much "
-            "the variability between responses contributes.\nOver all 5 runs of the RAG run, the change from RAG "
-            "without the corrector differs slightly.")
-
-
 def save(fig: plt.Figure, name: str) -> None:
     for suffix in ("png", "pdf"):
         fig.savefig(OUT / f"{name}.{suffix}", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
 
-def scores_chart(results: dict, problems: int) -> None:
+def scores_chart(results: dict) -> None:
     fig, axes = plt.subplots(2, 2, figsize=(13, 9.2), gridspec_kw={"width_ratios": [3.95, 3.35]})
     for i, (ax, model) in enumerate(zip(axes.flat, MODELS)):
         score, effects = results[(model, "all exams")]
         square(ax, model, score, effects, headers=i % 2 == 0)
-    frame(fig, "Scores with a corrector and with RAG, alone and together",
-          "Each model's score in % of the maximum points on the same 241 questions. Corrector: the same model checks "
-          "its initial response and writes a corrected final answer.\nOn each arrow, the change in percentage points and its 95% "
-          "interval. Blue: higher; red: lower; bold and coloured only where the interval excludes zero.",
-          footer(problems, scores=True), top=1.25, bottom=1.1, left=0.02, right=0.99)
+    frame(fig, "Scores with RAG, a corrector, or both",
+          "Score in % of the maximum points; on each arrow, the change in pp and its 95% CI", "", top=1.0,
+          bottom=0.2, left=0.02, right=0.99)
     fig.subplots_adjust(hspace=0.12, wspace=0.05)
     save(fig, "2x2_scores")
 
 
-def corrector_chart(results: dict, counts: dict, problems: int) -> None:
-    """counts: {group: (parts, problems)}."""
-    """The corrector's effect per group (rows) and model, without and with the excerpts (two columns per model)."""
+def corrector_chart(results: dict, counts: dict) -> None:
+    """The corrector's effect per group (rows) and model, without and with the excerpts (two columns per model);
+    counts: {group: (parts, problems)}."""
     cmap = LinearSegmentedColormap.from_list("diverging", rag_figures.DIVERGING)
     step = 2.35  # from one model's pair of columns to the next
     y, rows_y, labels, headers, cells = 0.0, [], [], [], []
@@ -264,11 +253,9 @@ def corrector_chart(results: dict, counts: dict, problems: int) -> None:
         ax.annotate(header, xy=(0, hy), xycoords=("axes fraction", "data"), xytext=(-8, 0),
                     textcoords="offset points", ha="right", va="center", fontsize=LABEL, color=INK,
                     fontweight="bold")
-    frame(fig, "Change in score with a corrector, without and with RAG, by question type and by figure",
-          "Score with the corrector minus score without, in percentage points, on the same initial responses, and below it "
-          "the 95% interval. Blue: higher with the corrector; red: lower.\nFramed and bold: the interval excludes "
-          "zero (each cell on its own, without correction for the number of cells). Rows with few problems have wide "
-          "intervals.", footer(problems, scores=False), top=1.55, bottom=0.95, left=0.22, right=0.99)
+    rag_figures.outline_key(fig)
+    frame(fig, "Corrector gains by question type, without and with RAG (pp)", "", "", top=1.45, bottom=0.3,
+          left=0.22, right=0.99)
     save(fig, "2x2_corrector_by_group")
 
 
@@ -309,10 +296,10 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     style()
     plt.rcParams["pdf.fonttype"] = 42  # text in the PDF stays text
-    scores_chart(results, problems)
+    scores_chart(results)
     counts = {group: (len(groups[group]), len({(report.parts[p]["exam"], report.parts[p]["problem"])
                                                 for p in groups[group]})) for _, group, _ in GROUPS}
-    corrector_chart(results, counts, problems)
+    corrector_chart(results, counts)
     print(f"-> {OUT}")
 
 

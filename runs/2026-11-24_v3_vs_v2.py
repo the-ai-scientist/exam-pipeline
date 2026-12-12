@@ -38,12 +38,14 @@ from analysis import (
     exam_name,
     frame,
     ink_for,
+    recorded_problems,
     style,
 )
 
 V2 = ROOT / "results/v2"
 V3 = ROOT / "results/v3"
-OUT = V3 / "_reports/10-exams~bare+concise/analysis/RCP-AIaaS_deepseek-ai_DeepSeek-V4.1-Flash-1017-images"
+REPORT = V3 / "_reports/10-exams~bare+concise"
+OUT = REPORT / "analysis/RCP-AIaaS_deepseek-ai_DeepSeek-V4.1-Flash-1017-images"
 GRADER = {"v2": "RCP-AIaaS_deepseek-ai_DeepSeek-V4.1-Flash-images",
           "v3": "RCP-AIaaS_deepseek-ai_DeepSeek-V4.1-Flash-1017-images"}
 # name in the charts: (folder of the answers in v2, in v3)
@@ -58,8 +60,13 @@ RUNS = ("run1", "run2")
 DRAWS, SEED = 2000, 0
 # the diverging pair of the dataviz guide: red for a loss, blue for a gain, the neutral grey between them
 DIVERGING = ["#b83434", "#e34948", "#f0efec", "#5598e7", "#256abf"]
-FOOTER = ("2 runs each · same parts in both · graded by DeepSeek V4.1 Flash with the figures (v2) and its 1017 version "
-          "(v3)")
+DOTTED = (0, (1, 2.5))  # the line that joins a model's two runs, unlike the solid line of an interval in other charts
+
+
+def signed(value: float, digits: int) -> str:
+    """The number with its sign and a real minus, and without a sign when it rounds to zero."""
+    text = f"{value:+.{digits}f}"
+    return text[1:] if float(text) == 0 else text.replace("-", "−")
 
 
 def points(baseline: str, folder: str, run: str) -> dict[tuple[str, str], tuple[float, float]]:
@@ -78,7 +85,8 @@ def main() -> None:
     common = {part for part in common if not part[0].startswith("physik-bauing")}
     parts = sorted(common)
     maximum = {part: grades[(next(iter(MODELS)), "v3", "run1")][part][1] for part in parts}
-    problem = {part: (part[0], part[1].split(".")[0]) for part in parts}
+    recorded = recorded_problems(REPORT / "items.csv")
+    problem = {part: (part[0], recorded[part]) for part in parts}
     problems = sorted(set(problem.values()))
     rng = np.random.default_rng(SEED)
     draws = rng.integers(0, len(problems), size=(DRAWS, len(problems)))
@@ -124,7 +132,7 @@ def main() -> None:
         writer.writerows(rows)
 
     style()
-    runs_chart(rows[:len(MODELS)], diffs, len(parts), sum(maximum.values()))
+    runs_chart(rows[:len(MODELS)], diffs, len(parts))
     exams_chart(by_exam, exams, {exam: sum(1 for part in parts if part[0] == exam) for exam in exams})
     print(f"{len(parts)} parts graded in all 16 runs -> {OUT}: concise_vs_v2.png, concise_by_exam.png, "
           "concise_vs_v2.csv")
@@ -133,18 +141,19 @@ def main() -> None:
               f"   difference {row['v3 - v2']:+5} [{row['low']:+.1f}, {row['high']:+.1f}]")
 
 
-def runs_chart(rows: list[dict], diffs: dict, count: int, top: float) -> None:
+def runs_chart(rows: list[dict], diffs: dict, count: int) -> None:
     fig, ax = plt.subplots(figsize=(12.5, 0.62 * len(rows) + 3.3))
     for y, row in enumerate(rows):
         for baseline, color, filled in (("v2", MUTED, False), ("v3", BLUE, True)):
             values = [row[f"{baseline} {r}"] for r in RUNS]
             offset = -0.13 if baseline == "v2" else 0.13
-            ax.plot(values, [y + offset] * 2, color=color, linewidth=2, solid_capstyle="round", zorder=2)
+            ax.plot(values, [y + offset] * 2, color=color, linewidth=1.4, linestyle=DOTTED, zorder=2)
             ax.scatter(values, [y + offset] * 2, s=70, zorder=3, linewidth=1.8,
                        facecolor=color if filled else SURFACE, edgecolor=color if not filled else SURFACE)
         gain, low, high = diffs[row["model"]]
-        ax.text(101, y, f"{gain:+.1f}  [{low:+.1f}, {high:+.1f}]", va="center", fontsize=NUMBER, color=SECONDARY)
-    ax.text(101, -0.75, "v3 − v2 [95% interval]", va="center", fontsize=SMALL, color=SECONDARY)
+        ax.text(101, y, f"{signed(gain, 1)}  [{signed(low, 1)}, {signed(high, 1)}]", va="center", fontsize=NUMBER,
+                color=SECONDARY)
+    ax.text(101, -0.75, "v3 − v2 (pp), with 95% CI", va="center", fontsize=SMALL, color=SECONDARY)
     ax.set_yticks(range(len(rows)), [row["model"] for row in rows])
     ax.set_ylim(len(rows) - 0.5, -1.0)
     ax.set_xlim(0, 100)
@@ -154,15 +163,13 @@ def runs_chart(rows: list[dict], diffs: dict, count: int, top: float) -> None:
     ax.set_axisbelow(True)
     ax.spines["left"].set_visible(False)
     ax.tick_params(axis="y", length=0)
-    handles = [plt.Line2D([], [], marker="o", linestyle="-", markersize=8, color=MUTED, markerfacecolor=SURFACE,
-                          markeredgecolor=MUTED, markeredgewidth=1.8, linewidth=2),
-               plt.Line2D([], [], marker="o", linestyle="-", markersize=8, color=BLUE, linewidth=2)]
-    fig.legend(handles, ["baseline v2: run 1 and run 2", "concise-prompt experiment (v3): run 1 and run 2"], ncol=2, frameon=False,
-               fontsize=LABEL, loc="upper left", bbox_to_anchor=(0.005, 1 - 1.35 / fig.get_figheight()))
-    frame(fig, f"Concise-prompt experiment (v3) vs. baseline v2 on {count} shared questions",
-          f"The same {count} questions ({top:.0f} points) for every model and run. Each dot is one run; the line joins a "
-          "model's two runs.\nThe interval of the difference shows which problems happen to be in the benchmark, not "
-          "the variation between runs.", FOOTER, top=2.0, bottom=0.95, left=0.16, right=0.8)
+    handles = [plt.Line2D([], [], marker="o", linestyle=DOTTED, markersize=8, color=MUTED, markerfacecolor=SURFACE,
+                          markeredgecolor=MUTED, markeredgewidth=1.8, linewidth=1.4),
+               plt.Line2D([], [], marker="o", linestyle=DOTTED, markersize=8, color=BLUE, linewidth=1.4)]
+    fig.legend(handles, ["v2 runs", "v3 runs"], ncol=2, frameon=False, fontsize=LABEL, loc="upper left",
+               bbox_to_anchor=(0.005, 1 - 0.62 / fig.get_figheight()))
+    frame(fig, f"Concise-prompt experiment (v3) vs. baseline v2 on {count} shared questions", "", "", top=1.3,
+          bottom=0.7, left=0.16, right=0.8)
     fig.savefig(OUT / "concise_vs_v2.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
@@ -172,7 +179,7 @@ def exams_chart(by_exam: dict, exams: list[str], counts: dict) -> None:
     values = np.array([[by_exam[exam][name] for name in names] for exam in exams])
     order = np.argsort(-values.mean(axis=1))
     values = values[order]
-    labels = [f"{exam_name(exams[k])} · {counts[exams[k]]} parts" for k in order]
+    labels = [f"{exam_name(exams[k])} · {counts[exams[k]]} questions" for k in order]
     bound = max(30.0, float(np.ceil(np.abs(values).max() / 10) * 10))
     cmap = LinearSegmentedColormap.from_list("diverging", DIVERGING)
     fig, ax = plt.subplots(figsize=(12.5, 0.52 * len(exams) + 3.6))
@@ -180,7 +187,7 @@ def exams_chart(by_exam: dict, exams: list[str], counts: dict) -> None:
     for i in range(values.shape[0]):
         for j in range(values.shape[1]):
             fill = cmap((values[i, j] + bound) / (2 * bound))
-            ax.text(j, i, f"{values[i, j]:+.0f}", ha="center", va="center", fontsize=NUMBER, color=ink_for(fill))
+            ax.text(j, i, signed(values[i, j], 0), ha="center", va="center", fontsize=NUMBER, color=ink_for(fill))
     ax.xaxis.tick_top()
     ax.set_xticks(range(len(names)), [m.replace(" ", "\n", 1) for m in names], fontsize=LABEL)
     ax.set_yticks(range(len(labels)), labels)
@@ -191,10 +198,7 @@ def exams_chart(by_exam: dict, exams: list[str], counts: dict) -> None:
     ax.set_yticks(np.arange(-0.5, len(labels)), minor=True)
     ax.grid(which="minor", color=SURFACE, linewidth=2.5)
     ax.tick_params(which="minor", length=0)
-    frame(fig, "Change in score per exam, concise-prompt experiment (v3) − baseline v2",
-          "Mean of v3's two runs minus the mean of v2's, in % of the exam's maximum points. Blue: higher in v3; "
-          "red: lower.\nRows sorted by the mean change over the models. One exam's change rests on few problems, so "
-          "single cells move a lot from run to run.", FOOTER, top=2.35, bottom=0.6, left=0.33, right=0.99)
+    frame(fig, "Score change by exam, v3 − v2 (pp)", "", "", top=1.3, bottom=0.3, left=0.33, right=0.99)
     fig.savefig(OUT / "concise_by_exam.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 

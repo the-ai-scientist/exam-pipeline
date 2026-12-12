@@ -21,8 +21,8 @@ sys.path.insert(0, str(ROOT))
 
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.colors import LinearSegmentedColormap
-from matplotlib.patches import Rectangle
+from matplotlib.colors import LinearSegmentedColormap, to_rgb
+from matplotlib.patches import Patch, Rectangle
 
 from analysis import (
     BLUE,
@@ -36,26 +36,26 @@ from analysis import (
     SMALL,
     SURFACE,
     frame,
-    ink_for,
     style,
 )
 
 OUT = ROOT / "docs/results/figures/rag-full"
 MODELS = ("DeepSeek V4.1 Flash 1017", "Qwen 3.6 35B", "Gemma 4 31B", "Apertus v1.5 70B")
 DIVERGING = ["#b83434", "#e34948", "#f0efec", "#5598e7", "#256abf"]  # as in the chart per exam of correct-v3
-# the groups of rag_compare.csv in the order of the charts: (header above the group or None, group, label)
-GROUPS = [(None, "all exams", "All questions"),
+# the groups of rag_compare.csv in the order of the charts: (header above the group, "" for a gap without a header,
+# or None; group; label)
+GROUPS = [("Figure in the prompt", "no figures in the question", "Without a figure"),
+          (None, "figures in the question", "With a figure"),
+          ("", "all exams", "All questions"),
           ("Question type", "explanation", "Explanation"),
           (None, "choice", "Multiple choice or true/false"),
           (None, "derivation", "Calculation"),
           (None, "drawing", "Drawing"),
-          ("Does the question show a figure?", "figures in the question", "Yes"),
-          (None, "no figures in the question", "No"),
-          ("Explanations, by figure", "explanation, figures in the question", "Explanation, question with a figure"),
-          (None, "explanation, no figures in the question", "Explanation, question without a figure"),
-          ("Calculations, by figure", "derivation, figures in the question", "Calculation, question with a figure"),
-          (None, "derivation, no figures in the question", "Calculation, question without a figure")]
-SCORE_GROUPS = 7  # the before-and-after chart shows the first seven: all parts, the four kinds, figures or not
+          ("Explanations, by figure in the prompt", "explanation, no figures in the question", "Without a figure"),
+          (None, "explanation, figures in the question", "With a figure"),
+          ("Calculations, by figure in the prompt", "derivation, no figures in the question", "Without a figure"),
+          (None, "derivation, figures in the question", "With a figure")]
+SCORE_GROUPS = 7  # the before-and-after chart shows the first seven: figures or not, all parts, the four kinds
 
 
 def display(model: str) -> str:
@@ -94,18 +94,16 @@ def bench(results: Path) -> dict:
     return counts
 
 
-def footer(runs: int) -> str:
-    return (f"{runs} runs, both configurations at the same time on the same servers · graded by DeepSeek V4.1 Flash")
-
-
-def score_chart(rows: dict, counts: dict, runs: int) -> None:
+def score_chart(rows: dict, counts: dict) -> None:
     """Each model's score without and with the excerpts on the first groups: a dumbbell from the hollow dot (without)
     to the filled one (with), one panel per model."""
     groups = GROUPS[:SCORE_GROUPS]
     labels = [f"{label} · {counts[group]['parts']} questions" for _, group, label in groups]
     ys, headers, y = [], [], 0.0
     for header, _, _ in groups:  # a header takes a row of its own, above its group
-        if header:
+        if header == "":  # a small gap
+            y += 0.35
+        elif header:
             y += 0.3
             headers.append((header, y))
             y += 0.7
@@ -144,20 +142,39 @@ def score_chart(rows: dict, counts: dict, runs: int) -> None:
     handles = [plt.Line2D([], [], marker="o", linestyle="", markersize=size, markerfacecolor=face,
                           markeredgecolor=MUTED, markeredgewidth=width)
                for size, face, width in ((10, SURFACE, 2), (7, MUTED, 0))]  # as the dots are drawn
-    fig.legend(handles, ["hollow dot, grey number: score without RAG",
-                         "filled dot, black number: score with RAG"], ncol=2, frameon=False,
-               fontsize=LABEL, loc="upper left", bbox_to_anchor=(0.005, 1 - 1.05 / fig.get_figheight()))
-    frame(fig, "Scores without and with RAG (five passages of course material), by question type",
-          f"Each model's score on the same 241 questions, over {runs} runs. A line from the hollow to the filled dot is "
-          "the change with RAG, in red where the score is lower with it.", footer(runs), top=1.95, bottom=1.0, left=0.3, right=0.98)
+    handles.append(plt.Line2D([], [], color=DIVERGING[1], linewidth=2.5))
+    fig.legend(handles, ["Without RAG (grey number)", "With RAG (black number)", "Lower with RAG"], ncol=3,
+               frameon=False, fontsize=LABEL, loc="upper left", bbox_to_anchor=(0.005, 1 - 0.62 / fig.get_figheight()))
+    frame(fig, "Gemma and Apertus gained most on explanations and on questions without a figure", "", "", top=1.6,
+          bottom=0.7, left=0.3, right=0.98)
     fig.subplots_adjust(hspace=0.35, wspace=0.12)
     fig.savefig(OUT / "rag_scores.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
 
 def signed(value: float) -> str:
-    """+1.2, -0.3, or 0.0 for a value that rounds to zero (so that an interval ending there reads as reaching zero)."""
-    return f"{value:+.1f}" if round(value, 1) else "0.0"
+    """+1.2, −0.3, or 0.0 for a value that rounds to zero (so that an interval ending there reads as reaching zero)."""
+    return f"{value:+.1f}".replace("-", "−") if round(value, 1) else "0.0"
+
+
+def luminance(color) -> float:
+    """Relative luminance (WCAG 2)."""
+    linear = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in to_rgb(color)]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def ink_on(fill) -> str:
+    """White or ink, whichever contrasts more with the fill (analysis.ink_for's threshold leaves white text on some
+    mid-blue cells below 4.5:1)."""
+    lum = luminance(fill)
+    return "white" if 1.05 / (lum + 0.05) >= (lum + 0.05) / (luminance(INK) + 0.05) else INK
+
+
+def outline_key(fig: plt.Figure) -> None:
+    """The legend of the frames, where the other charts have theirs."""
+    fig.legend([Patch(facecolor="none", edgecolor=INK, linewidth=1.6)], ["Framed and bold: the 95% CI excludes zero"],
+               frameon=False, fontsize=LABEL, loc="upper left", handlelength=1.6, handleheight=1.1,
+               bbox_to_anchor=(0.005, 1 - 0.62 / fig.get_figheight()))
 
 
 def heat_cells(ax: plt.Axes, cmap, bound: float, cells: list) -> None:
@@ -168,7 +185,7 @@ def heat_cells(ax: plt.Axes, cmap, bound: float, cells: list) -> None:
         fill = cmap((value + bound) / (2 * bound))
         clear = low > 0 or high < 0
         ax.add_patch(Rectangle((x - 0.48, y - 0.46), 0.96, 0.92, facecolor=fill, edgecolor="none", zorder=1))
-        ink = ink_for(fill)
+        ink = ink_on(fill)
         ax.text(x, y - 0.14, signed(value), ha="center", va="center", fontsize=NUMBER + 1,
                 color=ink, fontweight="bold" if clear else "normal", zorder=3)
         ax.text(x, y + 0.24, f"{signed(low)} to {signed(high)}", ha="center", va="center", fontsize=SMALL + 1, color=ink,
@@ -188,13 +205,15 @@ def heat_axes(ax: plt.Axes, rows_y: list, labels: list) -> None:
         spine.set_visible(False)
 
 
-def group_chart(rows: dict, counts: dict, runs: int) -> None:
+def group_chart(rows: dict, counts: dict) -> None:
     """The change per group and model, with the interval in each cell; the groups under their headers."""
     cmap = LinearSegmentedColormap.from_list("diverging", DIVERGING)
     bound = 30.0
     y, rows_y, labels, headers, cells = 0.0, [], [], [], []
     for header, group, label in GROUPS:
-        if header:
+        if header == "":  # a small gap
+            y += 0.35
+        elif header:
             y += 0.45
             headers.append((header, y))
             y += 0.55
@@ -210,16 +229,14 @@ def group_chart(rows: dict, counts: dict, runs: int) -> None:
         ax.annotate(header, xy=(0, hy), xycoords=("axes fraction", "data"), xytext=(-8, 0),
                     textcoords="offset points", ha="right", va="center", fontsize=LABEL, color=INK,
                     fontweight="bold")
-    frame(fig, "Change in score with RAG (five passages of course material), by question type and by figure",
-          f"Score with RAG minus score without, in percentage points, over {runs} runs, and below it the 95% "
-          "interval from resampling the problems that have questions in that row.\nBlue: higher with "
-          "RAG; red: lower. Framed and bold: the interval excludes zero (each cell "
-          "on its own, without correction for the number of cells).", footer(runs), top=2.3, bottom=0.6, left=0.36, right=0.99)
+    outline_key(fig)
+    frame(fig, "RAG gains were clearest on questions without figures in the prompt", "", "", top=1.45, bottom=0.3,
+          left=0.36, right=0.99)
     fig.savefig(OUT / "rag_by_group.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
 
-def exam_chart(rows: dict, exams: list[str], counts: dict, runs: int) -> None:
+def exam_chart(rows: dict, exams: list[str], counts: dict) -> None:
     values = np.array([[rows[(model, exam)]["difference"] for model in MODELS] for exam in exams])
     order = np.argsort(-values.mean(axis=1))
     cmap = LinearSegmentedColormap.from_list("diverging", DIVERGING)
@@ -227,18 +244,15 @@ def exam_chart(rows: dict, exams: list[str], counts: dict, runs: int) -> None:
     cells, labels = [], []
     for y, k in enumerate(order):
         c = counts[exams[k]]
-        labels.append(f"{COURSES[exams[k]]}\n{c['parts']} questions, {len(c['problems'])} problems, "
-                      f"{c['words']} in words or choices")
+        labels.append(f"{COURSES[exams[k]]}\n{c['parts']} questions ({c['words']} explanation or choice), "
+                      f"{len(c['problems'])} problems")
         cells += [(y, x, rows[(model, exams[k])]) for x, model in enumerate(MODELS)]
-    fig, ax = plt.subplots(figsize=(15, 0.62 * len(exams) + 3.4))
+    fig, ax = plt.subplots(figsize=(13, 0.62 * len(exams) + 3.4))
     heat_cells(ax, cmap, bound, cells)
     heat_axes(ax, list(range(len(exams))), labels)
     ax.set_ylim(len(exams) - 0.5, -0.6)
-    frame(fig, "Change in score per exam with RAG (five passages of course material)",
-          f"Score with RAG minus score without, in percentage points, over {runs} runs, and below it the 95% "
-          "interval. Blue: higher with RAG; red: lower.\nFramed and bold: the interval excludes zero. "
-          "Exams sorted by the mean change of the four models. In words or choices: explanations and multiple-choice "
-          "questions.", footer(runs), top=2.0, bottom=0.6, left=0.3, right=0.99)
+    outline_key(fig)
+    frame(fig, "Score change by exam with RAG (pp)", "", "", top=1.45, bottom=0.3, left=0.35, right=0.99)
     fig.savefig(OUT / "rag_by_exam.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
@@ -248,14 +262,13 @@ def main() -> None:
     with (results / "rag_compare.csv").open(encoding="utf-8") as f:
         rows = {(row["model"], row["parts"]): row | {k: float(row[k]) for k in ("difference", "low", "high")}
                 for row in csv.DictReader(f)}
-    runs = int(next(iter(rows.values()))["runs"])
     counts = bench(results)
     exams = sorted(c for c in counts if c in COURSES)
     OUT.mkdir(parents=True, exist_ok=True)
     style()
-    score_chart(rows, counts, runs)
-    group_chart(rows, counts, runs)
-    exam_chart(rows, exams, counts, runs)
+    score_chart(rows, counts)
+    group_chart(rows, counts)
+    exam_chart(rows, exams, counts)
     print(f"-> {OUT}")
 
 

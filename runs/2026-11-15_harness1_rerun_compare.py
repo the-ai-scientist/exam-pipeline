@@ -257,7 +257,7 @@ def main() -> None:
     print(f"all six: {total}")
     print(f"-> {out}")
     if args.charts:
-        charts(summary_rows, finish_rows, args.charts)
+        charts(summary_rows, finish_rows, score_rows, args.charts)
 
 
 def _report(results: Path) -> Path:
@@ -275,9 +275,10 @@ def _write(path: Path, rows: list[dict]) -> None:
         writer.writerows(rows)
 
 
-def charts(summary_rows: list[dict], finish_rows: list[dict], folder: Path) -> None:
+def charts(summary_rows: list[dict], finish_rows: list[dict], score_rows: list[dict], folder: Path) -> None:
     """rerun_before_after.png: for each model, the share of its answers that finished and its score on all parts,
-    with the first request alone and with the continuation. rerun_finish.png: how each model's answers ended."""
+    with the first request alone and with the continuation. rerun_finish.png: how each model's answers ended. The
+    docs give the night, the budget and the runs of each model."""
     import matplotlib.pyplot as plt
     from matplotlib.patches import Rectangle
 
@@ -292,6 +293,7 @@ def charts(summary_rows: list[dict], finish_rows: list[dict], folder: Path) -> N
         NUMBER,
         RAMP,
         SECONDARY,
+        SMALL,
         SURFACE,
         frame,
         ink_for,
@@ -299,17 +301,17 @@ def charts(summary_rows: list[dict], finish_rows: list[dict], folder: Path) -> N
     analysis.style()
     folder.mkdir(parents=True, exist_ok=True)
     summary = {r["model"]: r for r in summary_rows}
-    names = [f"{m}  ({summary[m]['runs']} run{'s' * (summary[m]['runs'] > 1)})" for m in ORDER]
-    footer = ("Night of 14 Nov · 278 questions in each run · first request under v2's "
-              "conditions: 48,000 tokens, 590 s\n(290 s for Gemma and Apertus), then, if the request timed out, one "
-              "continuation that asks for the final answer, with the same time limit")
 
     # before and after: the answers that finished, and the score
-    panels = [("Answers the model finished, % of its answers", "{:.0f}%",
+    finished_more = sum(summary[m]["finished_after"] > summary[m]["finished_before"] for m in ORDER)
+    gained = sum(r["difference_low"] > 0 for r in score_rows if r["parts"] == "all parts")
+    words = dict(enumerate(("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")))
+    who = (f"All {words[finished_more]}" if finished_more == len(ORDER)
+           else f"{words[finished_more].capitalize()} of the {words[len(ORDER)]}")
+    panels = [("Answers finished (%)", "{:.0f}%",
                lambda r: (100 * r["finished_before"] / r["answers"], 100 * r["finished_after"] / r["answers"])),
-              ("Score on all questions, % of the maximum points", "{:.1f}%",
-               lambda r: (r["score_before"], r["score_after"]))]
-    fig, axes = plt.subplots(1, 2, figsize=(12, 0.6 * len(ORDER) + 3.6), sharey=True)
+              ("Exam score (%)", "{:.1f}%", lambda r: (r["score_before"], r["score_after"]))]
+    fig, axes = plt.subplots(1, 2, figsize=(12, 0.6 * len(ORDER) + 2.2), sharey=True)
     for ax, (title, number, values) in zip(axes, panels, strict=True):
         for y, model in enumerate(ORDER):
             before, after = values(summary[model])
@@ -329,18 +331,15 @@ def charts(summary_rows: list[dict], finish_rows: list[dict], folder: Path) -> N
         ax.set_axisbelow(True)
         ax.spines["left"].set_visible(False)
         ax.tick_params(axis="y", length=0)
-    axes[0].set_yticks(range(len(ORDER)), names)
+    axes[0].set_yticks(range(len(ORDER)), ORDER)
     axes[0].set_ylim(len(ORDER) - 0.5, -0.5)
     handles = [plt.Line2D([], [], marker="o", linestyle="", markersize=12, markerfacecolor="none",
                           markeredgecolor=MUTED, markeredgewidth=2),
                plt.Line2D([], [], marker="o", linestyle="", markersize=9, color=BLUE)]
-    fig.legend(handles, ["without: the first request alone, under v2's conditions", "with: the same answer with the continuation"],
-               ncol=2, frameon=False, fontsize=LABEL, loc="upper left",
-               bbox_to_anchor=(0.005, 1 - 1.05 / fig.get_figheight()))
-    frame(fig, "Answers finished and score, without and with the continuation",
-          "Both configurations are scored on the same initial model responses of one night.",
-          footer + ";\ngraded by DeepSeek V4.1 Flash given the figures. An answer finished when the model ended "
-          "it by itself, before the time limit.", top=2.15, bottom=1.25, left=0.225)
+    fig.legend(handles, ["First response only", "One continuation allowed"], ncol=2, frameon=False, fontsize=LABEL,
+               loc="upper left", bbox_to_anchor=(0.005, 1 - 0.62 / fig.get_figheight()))
+    frame(fig, f"{who} models finished more answers, but only {words[gained]} scored clearly higher", "", "",
+          top=1.55, bottom=0.45, left=0.17)
     fig.subplots_adjust(wspace=0.06)
     fig.savefig(folder / "rerun_before_after.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
@@ -349,10 +348,10 @@ def charts(summary_rows: list[dict], finish_rows: list[dict], folder: Path) -> N
     finish = {r["model"]: r for r in finish_rows if r["run"] == "all" or summary[r["model"]]["runs"] == 1}
     colors = dict(zip(GROUPS, [RAMP[1], BLUE, RAMP[10], MISSING, EMPTY], strict=True))
     labels = {GROUPS[0]: "finished in the first request", GROUPS[1]: "finished after the continuation",
-              GROUPS[2]: "timed out again while writing the continuation (graded on what it wrote)",
-              GROUPS[3]: "stopped at the token limit", GROUPS[4]: "still empty after the continuation"}
+              GROUPS[2]: "timed out again, with text", GROUPS[3]: "stopped at the token limit",
+              GROUPS[4]: "still empty"}
     shown = [g for g in GROUPS if any(finish[m][g] for m in ORDER)]
-    fig, ax = plt.subplots(figsize=(12, 0.6 * len(ORDER) + 3.3))
+    fig, ax = plt.subplots(figsize=(12, 0.6 * len(ORDER) + 2.0))
     for y, model in enumerate(ORDER):
         r, left = finish[model], 0.0
         for g in shown:
@@ -364,21 +363,20 @@ def charts(summary_rows: list[dict], finish_rows: list[dict], folder: Path) -> N
                 ax.text(left + width / 2, y, f"{width:.0f}", ha="center", va="center", fontsize=NUMBER,
                         color=ink_for(colors[g]))
             left += width
-        ax.text(101.5, y, f"{r['finished_percent']:.1f}% finished", va="center", fontsize=NUMBER, color=SECONDARY)
-    ax.set_yticks(range(len(ORDER)), names)
-    ax.set_ylim(len(ORDER) - 0.5, -0.5)
-    ax.set_xlim(0, 122)
+        ax.text(101.5, y, f"{r['finished_percent']:.1f}", va="center", fontsize=NUMBER, color=SECONDARY)
+    ax.text(101.5, -0.75, "Finished (%)", va="center", fontsize=SMALL, color=SECONDARY, fontweight="bold")
+    ax.set_yticks(range(len(ORDER)), ORDER)
+    ax.set_ylim(len(ORDER) - 0.5, -1.05)
+    ax.set_xlim(0, 112)
     ax.set_xticks(range(0, 101, 20))
     ax.spines["bottom"].set_bounds(0, 100)
     ax.spines["left"].set_visible(False)
     ax.tick_params(axis="y", length=0)
-    ax.set_xlabel("share of the model's answers, %", x=50 / 122)
-    fig.legend([Rectangle((0, 0), 1, 1, color=colors[g]) for g in shown], [labels[g] for g in shown], ncol=2,
-               frameon=False, fontsize=LABEL, loc="upper left", bbox_to_anchor=(0.005, 1 - 1.0 / fig.get_figheight()),
+    ax.set_xlabel("share of the model's answers (%)", x=50 / 112)
+    fig.legend([Rectangle((0, 0), 1, 1, color=colors[g]) for g in shown], [labels[g] for g in shown], ncol=4,
+               frameon=False, fontsize=LABEL, loc="upper left", bbox_to_anchor=(0.005, 1 - 0.62 / fig.get_figheight()),
                handlelength=1.6, columnspacing=1.5)
-    frame(fig, "How each model's answers ended with the continuation",
-          "Every model answered every question; an answer that timed out got one continuation.",
-          footer + ".", top=2.0, bottom=1.25)
+    frame(fig, "How the answers ended with one continuation allowed", "", "", top=1.15, bottom=0.75)
     fig.savefig(folder / "rerun_finish.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
     print(f"-> {folder}: rerun_before_after.png, rerun_finish.png")

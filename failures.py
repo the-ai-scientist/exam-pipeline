@@ -393,8 +393,6 @@ def factors_table(a: Answers, rng: np.random.Generator) -> list[dict]:
 # explanation alone; and otherwise a calculation (a derivation, alone or with an explanation)
 KINDS = ("a calculation", "an explanation only", "multiple choice", "a drawing")
 FIGURES = ("no figures", "question figures", "solution figures")
-FIGURE_LABELS = {"no figures": "no figures", "question figures": "figures in the question",
-                 "solution figures": "the solution is a figure"}
 WAYS = ("earned", "lost on a wrong or partial answer", "lost on an empty answer (time or token limit)",
         "never received or not graded")
 WAY_COLORS = (BLUE, ORANGE, EMPTY, MISSING)  # the colors of the same four parts in analysis.py's points chart
@@ -447,6 +445,19 @@ def ways_table(a: Answers) -> list[dict]:
     return table
 
 
+# the labels in the charts; ways.csv keeps the names in WAYS, KINDS and FIGURES
+WAY_LABELS = ("earned", "lost on wrong or partial answers", "lost on empty answers", "missing or ungraded")
+KIND_LABELS = {"a calculation": "Calculation", "an explanation only": "Explanation only",
+               "multiple choice": "Multiple choice", "a drawing": "Drawing"}
+FIGURE_LABELS = {"no figures": "No figures", "question figures": "Figure in the question",
+                 "solution figures": "Solution is a figure"}
+# the kinds of question named in the title of ways_types.png when empty answers cost the strong models this share
+NOUNS = {"a calculation": "calculations", "an explanation only": "explanations", "multiple choice": "multiple choice",
+         "a drawing": "drawings"}
+MOSTLY_EMPTY = 20.0
+AXIS = "share of the maximum points (%)"
+
+
 def stacked(ax: plt.Axes, y: float, row: dict) -> None:
     """One bar of the four ways, labelled where a part is wide enough, with the number of answers after it."""
     left = 0.0
@@ -460,32 +471,34 @@ def stacked(ax: plt.Axes, y: float, row: dict) -> None:
     ax.text(101.5, y, f"{row['answers']:,}", va="center", fontsize=SMALL, color=SECONDARY)
 
 
-SUBTITLE_LINE = 0.25  # inches a line of the subtitle takes
+def answers_header(ax: plt.Axes, y: float) -> None:
+    """The heading of the column of answer counts after the bars."""
+    ax.text(101.5, y, "Answers", va="center", fontsize=SMALL, color=SECONDARY, fontweight="bold")
 
 
 def legend(fig: plt.Figure, top: float) -> None:
-    fig.legend([Rectangle((0, 0), 1, 1, color=c) for c in WAY_COLORS], WAYS, ncol=4, frameon=False,
+    fig.legend([Rectangle((0, 0), 1, 1, color=c) for c in WAY_COLORS], WAY_LABELS, ncol=4, frameon=False,
                fontsize=SMALL + 1, loc="upper left", bbox_to_anchor=(0.005, 1 - top / fig.get_figheight()),
                handlelength=1.2, columnspacing=1.2)
 
 
 def ways_charts(a: Answers, table: list[dict], out: Path) -> None:
     """Two charts of how the answers earned and lost their points: by kind of part for the strong and the other
-    models side by side, and by exam for the strong models."""
+    models side by side, and by exam for the strong models. The docs say who is in each group."""
     style()
     row = {(r["models"], r["by"], r["group"]): r for r in table}
-    lines = ([("Kind of answer", None)] + [(k, ("kind of answer", k)) for k in KINDS]
+    lines = ([("Kind of answer", None)] + [(KIND_LABELS[k], ("kind of answer", k)) for k in KINDS]
              + [("Figures", None)] + [(FIGURE_LABELS[f], ("figures", f)) for f in FIGURES])
-    members = dict(a.groups()[-2:])
-    fig, axes = plt.subplots(1, 2, figsize=(13, 0.5 * len(lines) + 3.4), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(13, 0.5 * len(lines) + 2.2), sharey=True)
     for ax, group in zip(axes, (STRONG_GROUP, OTHER_GROUP)):
         for y, (_, key) in enumerate(lines):
             if key and (group, *key) in row:
                 stacked(ax, y, row[(group, *key)])
+        answers_header(ax, 0)
         ax.set_title(group.capitalize(), fontsize=LABEL + 1, loc="left")
         ax.set_xlim(0, 108)
         ax.set_xticks(range(0, 101, 20))
-        ax.set_xlabel("share of the maximum points (number of answers after each bar)")
+        ax.set_xlabel(AXIS)
         ax.spines["left"].set_visible(False)
         ax.tick_params(axis="y", length=0)
     axes[0].set_yticks(range(len(lines)), [label for label, _ in lines])
@@ -494,47 +507,33 @@ def ways_charts(a: Answers, table: list[dict], out: Path) -> None:
             tick.set_fontweight("bold")
     axes[0].set_ylim(len(lines) - 0.5, -0.5)
     empty = f"{WAYS[2]}, %"
-    solution = row.get((STRONG_GROUP, "figures", "solution figures"))
-    none = row.get((STRONG_GROUP, "figures", "no figures"))
-    if solution and none:
-        strong = (f"The strong models leave {solution[empty]:.0f}% of the points of parts whose solution is a figure "
-                  f"unanswered, against {none[empty]:.0f}% on parts without figures")
-    else:
-        given = [x for x in a.rows if x["model"] in members[STRONG_GROUP]]
-        strong = f"The strong models leave {ways(a, given)[empty]:.0f}% of the points unanswered"
-    other = ways(a, [x for x in a.rows if x["model"] in members[OTHER_GROUP]])
-    unanswered = "almost nothing" if other[empty] < 1 else f"{other[empty]:.0f}% of the points"
-    subtitle = (f"{strong};\nthe other models leave {unanswered} unanswered and lose "
-                f"{other[f'{WAYS[1]}, %']:.0f}% of the points on wrong or partial answers.")
-    groups = " · ".join(f"{group}: {', '.join(members[group])}" for group in (STRONG_GROUP, OTHER_GROUP))
-    texts = [m for m in a.order if a.report.text_only(m)]
-    reads = "reads" if len(texts) == 1 else "read"
-    note = f" · {listing(texts)}, which {reads} no images, answered only the parts without figures" if texts else ""
-    below = SUBTITLE_LINE * subtitle.count("\n")  # the legend goes below the last line of the subtitle
-    legend(fig, 1.05 + below)
-    frame(fig, "How the answers earn and lose their points, by kind of part", subtitle,
-          f"{a.report.footer()}\n{groups}{note}", top=1.85 + below, bottom=1.4, left=0.15)
+    mostly = [NOUNS[k] for k in KINDS if row.get((STRONG_GROUP, "kind of answer", k), {}).get(empty, 0) >= MOSTLY_EMPTY]
+    if all(row.get((STRONG_GROUP, "figures", f), {}).get(empty, 0) >= MOSTLY_EMPTY for f in FIGURES[1:]):
+        mostly.append("questions with figures")
+    title = (f"Empty answers cost the strong models most on {listing(mostly)}" if mostly
+             else "How the answers earn and lose their points, by kind of question")
+    legend(fig, 0.62)
+    frame(fig, title, "", "", top=1.45, bottom=0.75, left=0.15)
     fig.savefig(out / "ways_types.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
     exams = sorted((r for r in table if r["models"] == STRONG_GROUP and r["by"] == "exam"),
                    key=lambda r: -r[f"{WAYS[0]}, %"])
-    fig, ax = plt.subplots(figsize=(12, 0.5 * len(exams) + 3.2))
+    fig, ax = plt.subplots(figsize=(12, 0.5 * len(exams) + 2.0))
     for y, r in enumerate(exams):
         stacked(ax, y, r)
+    answers_header(ax, -0.75)
     ax.set_yticks(range(len(exams)), [a.report.exam_label(r["group"], r["parts"]) for r in exams])
-    ax.set_ylim(len(exams) - 0.5, -0.5)
+    ax.set_ylim(len(exams) - 0.5, -1.1)
     ax.set_xlim(0, 108)
     ax.set_xticks(range(0, 101, 20))
-    ax.set_xlabel("share of the maximum points (number of answers after each bar)")
+    ax.set_xlabel(AXIS)
     ax.spines["left"].set_visible(False)
     ax.tick_params(axis="y", length=0)
-    legend(fig, 1.05)
+    legend(fig, 0.62)
     more = sum(r[f"{WAYS[2]}, %"] > r[f"{WAYS[1]}, %"] for r in exams)
-    subtitle = (f"On {more} of the {len(exams)} exams the strong models lose more points to empty answers than to wrong "
-                "ones.")
-    frame(fig, "How the strong models earn and lose their points, by exam", subtitle,
-          f"{a.report.footer()}\n{STRONG_GROUP}: {', '.join(a.strong)}", top=1.85, bottom=1.4, left=0.37)
+    frame(fig, f"On {more} of the {len(exams)} exams, empty answers cost the strong models more than wrong ones", "",
+          "", top=1.1, bottom=0.75, left=0.37)
     fig.savefig(out / "ways_exams.png", dpi=200, bbox_inches="tight")
     plt.close(fig)
 
