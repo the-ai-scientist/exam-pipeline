@@ -72,8 +72,7 @@ Every agent receives them in every request, the corrector and a continuation inc
 
 **The corpus.** The material comes from baugis, the collection of study material that students of D-BAUG share: 230 documents for the ten courses, roughly 130 students' summaries and notes, 86 exercise sheets or their solutions, and 16 lectures, lecture slides or aid sheets. They are not ours to publish, so the corpus stays outside the repository. 
 
-**Retrieval** ([`retrieval.py`](../retrieval.py)) splits each document into passages of about 1,000 characters and ranks the passages of the question's own course four ways: by lexical matching (BM25) and by the cosine similarity of multilingual embeddings (`BAAI/bge-m3`, run locally), each with the question alone and with the question after the problem's introduction. The four rankings are combined by reciprocal rank fusion, and the top five passages are kept, at most two from one downloaded file.
-
+**Retrieval** ([`retrieval.py`](../retrieval.py)) searches only the material of the question's own course, by matching words and by comparing multilingual embeddings, and keeps the five best passages; [reference/harness-code.md](reference/harness-code.md#building-the-rag-passages) describes how.
 
 ## The concise note
 
@@ -87,9 +86,9 @@ It was meant to prevent the empty answers caused by timeouts. In the concise-pro
 
 **The judge strategy** has three agents answer the question independently. A fourth, the judge, then receives the three answers without their reasoning, works out the step where they disagree and writes the final answer. It takes about four times as long as one answer.
 
-**The sandbox** lets every agent run Python by ending a message with a code block. The block runs in a Docker container without network (60 seconds, 2 GB of memory, at most 8 runs per agent), and the next message gives back what it printed and up to four images it saved. It has numpy, scipy, sympy, matplotlib, pandas, Pillow and OpenCV. A final answer can include the plots it saved as figures, which the grader then sees.
+**The sandbox** lets every agent run Python by ending a message with a code block, which runs in a container without network; the next message gives back what it printed and the images it saved, and a final answer can include those plots as figures. [reference/sandbox.md](reference/sandbox.md) lists its packages and limits.
 
-Neither improved the answers in these first tests, so we did not evaluate them on the benchmark. The sandbox is described in full in [reference/sandbox.md](reference/sandbox.md).
+Neither improved the answers in these first tests, so we did not evaluate them on the benchmark.
 
 ## How a harness is built
 
