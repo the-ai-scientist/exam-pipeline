@@ -24,7 +24,7 @@ Three candidate graders run on RCP (gpt-oss-120b, DeepSeek V4.1 Flash, Qwen 3.6 
 
 <sub><i>An answer is not graded when every request for it failed, mostly because the grader reached the server's time limit or its own token limit.</i></sub>
 
-GLM-5.3 is slow on long answers, so it graded only a random sample of 55 questions, and Nemotron did not finish because of server errors. The other seven passes are complete: each graded at least 90% of the questions of its kind. The comparisons below use the written answers that every complete grader of the same kind (text-only or with figures) graded, and give differences between grades in % of a question's points.
+GLM-5.3 is slow on long answers, so it graded only a random sample of 55 questions, and Nemotron did not finish because of server errors. The other seven passes are complete: each graded at least 90% as many different questions as the pass of its kind that graded the most ([definition](../reference/commands.md#comparing-graders-graderspy)). The comparisons below use the written answers that every complete grader of the same kind (text-only or with figures) graded, and give differences between grades in % of a question's points.
 
 ## How much the graders agree
 
@@ -42,7 +42,7 @@ Two more charts look at particular effects. A grader could favour the model of i
 
 Agreement between graders does not show whether they grade correctly, so we made reference grades for 75 written answers of run 1:
 
-- **50 randomly sampled answers**, at most one per question, in six strata (no figures, figures in the question, figure as the solution; graders agreeing or not). The answers on which the graders disagreed were sampled more often, and each answer is weighted by its stratum's size over the number drawn from it, so the results describe the 1,872 written answers that every complete grader of their kind graded.
+- **50 randomly sampled answers**, at most one per question, in six strata (no figures, figures in the question, figure as the solution; graders agreeing or not). The answers on which the graders disagreed were sampled more often, and each answer is weighted by its stratum's size over the number drawn from it, so the results describe the 1,872 written answers that every complete grader of their kind graded. Since at most one answer was drawn per question, the weights are approximate.
 - **The 25 answers on which the complete graders disagreed most**, at most one per question and none of the 50. All 25 have figures. They are not a random sample and describe only themselves.
 
 Each answer was graded per criterion from the same text and figures the graders were sent, before the graders' points were looked at. Every grade was then checked by hand against the official solution on a review sheet, and none had to be changed. The 95% confidence intervals below resample the answers 2,000 times with their weights, unlike the other intervals of the project, which resample problems.

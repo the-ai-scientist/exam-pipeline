@@ -96,9 +96,9 @@ Neither improved the answers in these first tests, so we did not evaluate them o
 The code is in [`harnesses/`](../harnesses/), one file per component. For each answer, `solve` gives the harness a `Session`, through which every request goes. The session applies the modifiers and the RAG passages, gives each request what is left of its agent's budget, continues a timed-out request, and records every request in the answer's trace. A strategy only decides which requests to send and which reply becomes the final answer, and it sees what a student sees, never the solution. Each component has a version, recorded in the answer file, and a component's version changes whenever what it sends changes.
 
 ```sh
-uv run python pipeline.py solve <exams> --models <models> --images --time-limit 590 --continuations 1 --harness correct
+uv run python pipeline.py solve <exams> --models <models> --images --max-tokens 48000 --time-limit 590 --continuations 1 --harness correct
                     # answers into <model>~correct+continue-images/
-uv run python pipeline.py solve <exams> --models <models> --images --time-limit 590 --continuations 1 --rag passages.json
+uv run python pipeline.py solve <exams> --models <models> --images --max-tokens 48000 --time-limit 590 --continuations 1 --rag passages.json
                     # answers into <model>~bare+continue+rag-<name>-images/
 uv run python pipeline.py grade <exams> --model <grader> --images       # grades the answers of every configuration
 uv run python pipeline.py report <exams> --continuations 1 --harness correct   # one report per configuration

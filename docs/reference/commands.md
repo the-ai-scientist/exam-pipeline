@@ -113,7 +113,7 @@ Without `--images`, questions whose solution has figures are left out, since the
 
 ## report
 
-`report` collects the grades of the selected items and compares their fingerprints with today's items. A grade is stale when the answer, its figures or the question have changed, or when the solution, rubric or notes it was graded with have changed; stale grades are listed but not counted. A report holds the answers of one harness only, the bare strategy alone by default; `--harness`, `--sandbox`, `--continuations`, `--rag` and the modifier switches choose another, whose report goes into `_reports/<exams>_<filters>~<harness>/`, so every chart and table made from one report compares the models under the same harness. It warns when the answers were given with several prompt versions. It writes into `_reports/<exams>_<filters>/`:
+`report` collects the grades of the selected items and compares their fingerprints with today's items. A grade is stale when the answer, its figures or the question have changed, or when the solution, rubric or notes it was graded with have changed; stale grades are listed but not counted. A report holds the answers of one harness only, the bare strategy alone by default; `--harness`, `--sandbox`, `--continuations`, `--rag` and the modifier switches choose another, so every chart and table made from one report compares the models under the same harness. It warns when the answers were given with several prompt versions. It writes into `_reports/<exams>_<filters>[~<harness>]/`, with the suffix for any harness other than the bare strategy alone:
 
 - `items.csv`: one row per grade, with the item, its answer types and figures, the points and maximum, how the answer ended and its length, and the grade's attempts, seconds and tokens;
 - `answers.csv`: one row per answer, graded or not, so that an answer the grader failed to grade can be told from one that never arrived;
@@ -145,7 +145,7 @@ Scores and their 95% intervals are computed as in [benchmark.md](../benchmark.md
 | File | Shows |
 |---|---|
 | `agreement.csv` | each pair of graders: mean difference, how often they give the same points, correlation |
-| `alpha.csv` | Krippendorff's alpha of the text-only graders and of the graders given the figures, overall and on contested answers |
+| `alpha.csv` | Krippendorff's alpha of the text-only graders and of the graders given the figures, overall and on the answers whose median panel grade is partial credit |
 | `consensus.csv`, `consensus.png` | how far each grader is from the median of the other complete graders of its kind |
 | `leaderboard.csv`, `ranking.png` | each model's score and rank under every grader |
 | `bias.csv`, `family.png` | how much more a grader gives each model than graders of other families, with its own family outlined |

@@ -1,6 +1,6 @@
 # How the pipeline works
 
-This page follows one exam question through the pipeline, from the que stion database to a score, and shows the files written at each step. The real exams are confidential, so the example is the synthetic example exam in [`examples/`](../examples/README.md), which uses the same format. Its files below were written by the pipeline on 10 December 2026: Qwen 3.6 35B, one of the four models of the harness experiments, answered the question, and DeepSeek V4.1 Flash, the grader, scored the answer. Long fields are shortened with `…`.
+This page follows one exam question through the pipeline, from the question database to a score, and shows the files written at each step. The real exams are confidential, so the example is the synthetic example exam in [`examples/`](../examples/README.md), which uses the same format. Its files below were written by the pipeline on 10 December 2026: Qwen 3.6 35B, one of the four models of the harness experiments, answered the question, and DeepSeek V4.1 Flash, the grader, scored the answer. Long fields are shortened with `…`.
 
 ## Terms
 

@@ -46,8 +46,8 @@ The passages are retrieved once, before the run, and saved in a `passages.json` 
 uv sync --extra rag          # LangChain, PyMuPDF, rank_bm25 and sentence-transformers, only needed here
 uv run python retrieval.py <exams> --corpus ../rag-corpus --name rag-courses --k 5 --per-source 2
                              # writes results/rag/rag-courses/passages.json, chunks.jsonl and review.md
-uv run python pipeline.py solve <exams> --models <models> --images --continuations 1 \
-    --rag results/rag/rag-courses/passages.json
+uv run python pipeline.py solve <exams> --models <models> --images --max-tokens 48000 --time-limit 590 \
+    --continuations 1 --rag results/rag/rag-courses/passages.json
                              # answers into <model>~bare+continue+rag-courses-images/
 uv run python pipeline.py report <exams> --continuations 1 --rag results/rag/rag-courses/passages.json
 ```

@@ -100,3 +100,5 @@ The full run's runs 1 to 3 ran on `93bb3e1`, its grading was restarted on `01689
 | [`2026-12-08_rag_correct_continue.sh`](2026-12-08_rag_correct_continue.sh) | The same with RAG, correct+continue+rag-courses, on the RAG run's responses with RAG | `results/rag-correct/` |
 | [`2026-12-09_correct_compare.py`](2026-12-09_correct_compare.py) | Each corrected answer paired with the answer it corrects: the corrector's change on all exams, per exam, per question type and by figure, in each run, and how many answers it raised or lowered; `--runs` limits it to given runs | `correct_compare.csv`, `correct_by_run.csv` in the results folder |
 | [`2026-12-10_2x2.py`](2026-12-10_2x2.py) | The four configurations on the same initial responses of runs 1 to 3: each configuration's score, the effect of each component without and with the other, their interaction, and the two charts | `results/2x2/`, `docs/results/figures/2x2/` |
+
+Within each RAG condition, the corrected configuration reuses the saved responses of the uncorrected one as its proposals, so the corrector is compared on the same responses. The responses with and without RAG were generated separately.
