@@ -20,9 +20,8 @@ uv run pytest -q                                  # check that everything works
 ```
 
 The uv project (`pyproject.toml`, `uv.lock`, `.python-version`) is in the repository root, one folder up, and also
-covers the exam pipeline there, so `uv sync` creates `.venv` in the root. uv finds the project from any folder of the
-repository, so every script still runs with `uv run python scripts/<name>.py …` from this `problemdb/` folder.
-`uv run pytest -q` runs these tests from here, and the tests of both parts from the root.
+covers the exam pipeline. uv finds it from any folder, so the scripts run with `uv run python scripts/<name>.py …` from
+here, and `uv run pytest -q` runs these tests from here and the tests of both parts from the root.
 
 ### 1.b Environment and Hugging Face
 
