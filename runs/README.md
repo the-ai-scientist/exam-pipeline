@@ -14,7 +14,7 @@ The shell scripts that send requests can be started again: each one skips the an
 | `docs/results/figures/2x2/` | [`2026-12-10_2x2.py`](2026-12-10_2x2.py) | `results/rag-full/`, `results/correct-replayed/`, `results/rag-correct/` |
 | the README's two charts, `continuation_change` in `harness-1/` and `harness_comparison` in `2x2/` | [`2026-12-10_readme_figures.py`](2026-12-10_readme_figures.py) | the tables of `2026-11-15_harness1_rerun_compare.py --exclude-exam physik-bauing` and of `2026-12-10_2x2.py` |
 
-None of them sends a request to a model. The two shell scripts also redraw the charts of earlier reports into `docs/archive/figures/`, which Git ignores. The data of v3 and of the corrector's December runs are on Théo's computer, so `rebuild_figures_v3.sh` runs there.
+None of them sends a request to a model. The two shell scripts also redraw the charts of earlier reports into `docs/archive/figures/`, which Git ignores.
 
 ## Baselines ([baseline.md](../docs/results/baseline.md))
 
@@ -63,7 +63,7 @@ The pilot and the first run, summarised in [continuation.md](../docs/results/con
 | [`2026-11-14_harness1_before.sh`](2026-11-14_harness1_before.sh) | Grades the same 429 answers of v2 again under the grader's new name, so that before and after come from the same grader | `results/harness-1/before/` |
 | [`2026-11-14_harness1_compare.py`](2026-11-14_harness1_compare.py) | v2 against v2 with the continuation, per model, and what became of each re-sent answer | `results/harness-1/compare/` |
 
-The scripts of 11 to 14 November that send requests ran on the branch `continuation` (commits `aebf1e1` to `1fd74cf`), before the continuation became a component of the harnesses. Their answers are filed like v2's, in the model's own folder, and record the requests in `rounds`. On `main`, `--continuations` saves the answers under `<model>~bare+continue[-images]` with a `trace` instead, so these scripts run only on that branch. The comparison scripts read the saved answers and still run on `main`.
+The scripts of 11 to 14 November that send requests ran on the branch `continuation` (commits `aebf1e1` to `1fd74cf`), before the continuation became a harness component, and run only there, since they file their answers differently. The comparison scripts read the saved answers and still run on `main`.
 
 ## The corrector ([corrector.md](../docs/results/corrector.md))
 
