@@ -1,6 +1,6 @@
 # The timeout continuation
 
-The [failure modes](failure-modes.md) of baseline v2 showed that on calculations, drawings and questions with figures, the strongest models lost more points to empty answers than to wrong ones. Almost all of these answers were empty because the model was still reasoning when its request reached the time limit. Kimi K2.7 left 179 of its 556 answers empty this way, GLM-5.3 Flash 122 and DeepSeek V4.1 Flash 34. The limit itself is fixed, but whether a request reaches it depends on how long the model reasons and on the server's throughput, which changes from one day to the next ([inference constraints](../benchmark.md#inference-constraints)). These empty answers therefore measure the servers as much as the models.
+The [failure modes](failure-modes.md) of baseline v2 showed that on calculations, drawings and questions with figures, the strongest models lost more points to empty answers than to wrong ones. Almost all of these answers were empty because the model was still reasoning when its request reached the time limit: Kimi K2.7 left 179 of its 556 answers empty this way, GLM-5.3 Flash 122 and DeepSeek V4.1 Flash 34. Whether a request reaches the limit depends on how long the model reasons and on the server's throughput, which changes from one day to the next ([inference constraints](../benchmark.md#inference-constraints)), so these empty answers measure the servers as much as the models.
 
 The timeout continuation, the first component we added to the harness, is meant to reduce this effect. When a request times out, a second request gives the model the question and its own reasoning so far, and asks for the final answer at once ([harnesses.md](../harnesses.md#the-timeout-continuation) shows the request). This page asks how many of the lost answers one continuation recovers and how much the scores change, by scoring the same initial model responses with and without it.
 
@@ -8,18 +8,18 @@ The timeout continuation, the first component we added to the harness, is meant 
 
 ## How it was measured
 
-On the night of 14 November every model answered every question of baseline v2 with one continuation ([script](../../runs/2026-11-14_harness1_rerun.sh)). The first request of each answer ran under v2's conditions: the same 278 questions, prompt and figures, a limit of 48,000 tokens, and 590 seconds per request (290 for Gemma and Apertus 70B, whose server ends requests at five minutes). The continuation had a budget of its own of the same size. Gemma, Qwen and Apertus 70B made two runs and Kimi, GLM and DeepSeek one, to keep the night short.
+On the night of 14 November every model answered every question of baseline v2 with one continuation. The first request of each answer ran under v2's conditions: the same 278 questions, prompt and figures, a limit of 48,000 tokens, and 590 seconds per request (290 for Gemma and Apertus 70B). The continuation had a budget of its own of the same size. Gemma, Qwen and Apertus 70B made two runs and Kimi, GLM and DeepSeek one, to keep the night short.
 
-Both configurations are scored on the same initial model responses ([script](../../runs/2026-11-15_harness1_rerun_compare.py)):
+Both configurations are scored on the same initial model responses:
 
 - **Without the continuation** is the first request alone. When a request timed out, its response was saved and graded on its own, as the model's final answer would have been without the continuation.
 - **With the continuation** is the same answer once continued.
 
-Reusing the first response removes the variation that generating it again would add: an answer that finished in the first request is identical in both configurations. The continuation itself was generated under that night's server conditions, with its own budget. The results are therefore the gain from allowing one continuation after a timeout. The experiment did not compare this with a single longer request or with another way of spending the same compute.
+Reusing the first response removes the variation that generating it again would add: an answer that finished in the first request is identical in both configurations. The results are therefore the gain from allowing one continuation after a timeout, not a comparison with a single longer request or another way of spending the same compute.
 
-An answer counts as finished when the model ended it by itself. A truncated answer, which timed out while the model was writing it, is graded on the text it contains, and an empty one scores 0. An answer can therefore contain text without being finished, and be finished without earning points. The grader is DeepSeek V4.1 Flash given the figures, under the name DeepSeek-V4.1-Flash-1017 that the server has used for v2's grader since 11 November ([check of the new name](graders.md#the-graders-new-name)). The differences are in percentage points (pp), with 95% confidence intervals from a paired bootstrap over the problems. We call a difference statistically significant when its interval excludes zero ([details](../benchmark.md#scores-and-statistics)).
+An answer counts as finished when the model ended it by itself. A truncated answer, which timed out while the model was writing it, is graded on the text it contains, and an empty one scores 0. The grader is DeepSeek V4.1 Flash given the figures ([graders.md](graders.md)). The differences are in percentage points (pp), with 95% confidence intervals from a paired bootstrap over the problems. We call a difference statistically significant when its interval excludes zero ([details](../benchmark.md#scores-and-statistics)).
 
-The 2,502 answers came in within seven hours. 81 requests ended without a reply, 80 of them on RCP, and were sent again by later passes of the script. 331 answers timed out in the first request and were continued.
+331 answers timed out in the first request and were continued.
 
 ## Results
 
@@ -69,7 +69,7 @@ From v3 on (23 November), the benchmark leaves out the physics exam ([benchmark.
 | Qwen 3.6 35B | 2 | 61.8 → 66.4 | +4.6 | +2.6 to +6.5 |
 | Apertus v1.5 70B | 2 | 17.5 → 17.6 | +0.1 | −0.2 to +0.3 |
 
-Every model scores a little lower than on all 278 questions, with and without the continuation, while the differences change by at most 2.5 pp, so in these runs leaving out physics preserves the qualitative findings. These answers used v2's prompt on a different night than the concise-prompt experiment (v3), so any comparison with v3's scores is only descriptive.
+Every model scores a little lower than on all 278 questions, but the differences change by at most 2.5 pp, so leaving out physics does not change the findings.
 
 ## Limits
 
@@ -81,11 +81,11 @@ Every model scores a little lower than on all 278 questions, with and without th
 
 ## What came next
 
-Since 25 November the continuation is a harness component that any strategy can use (`--continuations 1`, named `continue`). From v3 on, the harness work kept four models and left out Kimi and GLM ([benchmark.md](../benchmark.md#the-models)). The concise-prompt experiment (v3), which ran two days earlier, tried the concise note instead of the continuation, and the note did not prevent the empty answers ([baseline.md](baseline.md#the-concise-prompt-experiment-v3)). Every experiment from 25 November on uses the continuation in all its configurations. In December, DeepSeek scored about 19 pp more with the continuation than it had with the concise note in v3, a descriptive comparison of runs with different prompts on different nights, not of the same responses ([corrector.md](corrector.md#against-the-other-experiments)).
+Since 25 November the continuation is a harness component that any strategy can use (`--continuations 1`, named `continue`), and every later experiment uses it in all its configurations. From v3 on, the harness work kept four models and left out Kimi and GLM ([benchmark.md](../benchmark.md#the-models)).
 
 ## The first measurement
 
-A first run on 12 November re-sent only the 429 answers that v2 had lost to the time limit, and compared the new scores with v2's. Kimi gained 34 pp in that comparison, GLM 16, DeepSeek 10 and Gemma 4. About 29% of that gain came from answers that simply finished in time on the second attempt, on a night when the servers were faster, which is why the comparison above scores the same initial responses in both configurations. The scripts of that run and of the pilot that chose how the continuation asks for the answer are listed in [runs/README.md](../../runs/README.md).
+A first run on 12 November re-sent only the 429 answers that v2 had lost to the time limit and compared the new scores with v2's: Kimi gained 34 pp, GLM 16, DeepSeek 10 and Gemma 4. About 29% of that gain came from answers that simply finished in time on the second attempt, on a night when the servers were faster, which is why the comparison above scores the same initial responses in both configurations.
 
 ## How to reproduce
 
@@ -96,6 +96,6 @@ uv run python runs/2026-11-15_harness1_rerun_compare.py --exclude-exam physik-ba
 uv run python runs/2026-12-10_readme_figures.py    # the README's two charts: this change, and the combined harness
 ```
 
-The last script sends no request. Besides the scores of the comparison on the 241 questions, it reads the saved `results/2x2/scores.csv` and `effects.csv` of [`runs/2026-12-10_2x2.py`](../../runs/2026-12-10_2x2.py) for the combined-harness chart.
+The last script sends no request; for the combined-harness chart it reads the tables written by [`runs/2026-12-10_2x2.py`](../../runs/2026-12-10_2x2.py).
 
-The first script ran on the branch `continuation`, before the continuation became a harness component, and works only there, since it reads that branch's answer files. On `main` the same options of `solve` save the answers under `<model>~bare+continue-images/`. Everything is written to `results/harness-1/`, which is not in the repository. The scripts that send requests run for hours, so the computer must not go to sleep ([runs/README.md](../../runs/README.md)).
+The first script ran on the branch `continuation`, before the continuation became a harness component, and works only there. Everything is written to `results/harness-1/`, which is not in the repository.
