@@ -86,7 +86,7 @@ It was meant to prevent the empty answers caused by timeouts. In the concise-pro
 
 **The judge strategy** has three agents answer the question independently. A fourth, the judge, then receives the three answers without their reasoning, works out the step where they disagree and writes the final answer. It takes about four times as long as one answer.
 
-**The sandbox** lets every agent run Python by ending a message with a code block, which runs in a container without network; the next message gives back what it printed and the images it saved, and a final answer can include those plots as figures. [reference/sandbox.md](reference/sandbox.md) lists its packages and limits.
+**The sandbox** lets every agent run Python by ending a message with a code block, which runs in a container, without network in the default Docker backend; the next message gives back what it printed and the images it saved, and a final answer can include those plots as figures. [reference/sandbox.md](reference/sandbox.md) lists its packages and limits.
 
 Neither improved the answers in these first tests, so we did not evaluate them on the benchmark.
 
