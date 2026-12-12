@@ -33,7 +33,7 @@ flowchart LR
 
 `solve` and `grade` save one file per answer or grade, so interrupted runs can resume. `report` writes CSV tables, which [`analysis.py`](../analysis.py) and the experiment scripts use to produce charts ([step 7](#7-charts-and-comparisons)). The [command reference](reference/commands.md) lists every option.
 
-## 1. The exam in the question database
+## 1. How an exam is stored
 
 The question database ([`problemdb/`](../problemdb/README.md)) stores each exam as a folder with an `exam.json`, one JSON file per problem and the figures as separate images. Problem 1 of the synthetic exam looks like this, shown here with its first question only:
 
@@ -64,9 +64,9 @@ The question database ([`problemdb/`](../problemdb/README.md)) stores each exam 
 }
 ```
 
-The `context` is the problem's introduction, shared by its questions, and `prompt` is the question itself. `answer_type` gives the question type: an explanation, a choice (multiple choice or true/false), a derivation (a calculation) or a drawing. The `rubric` splits the question's points into criteria, here three of one point each. The real exams were converted into this format from the PDFs of past ETH exams and their official solutions. The database marks their status as `draft`, which is why the commands for them use `--allow-draft`.
+The `context` is the problem's introduction, shared by its questions, and `prompt` is the question itself. `answer_type` gives the question type: an explanation, a choice (multiple choice or true/false), a derivation (a calculation) or a drawing. The `rubric` splits the question's points into criteria, here three of one point each. The real exams were converted into this format from the PDFs of past ETH exams and their official solutions.
 
-## 2. What the model sees, and what only the grader sees
+## 2. What the solver and grader see
 
 [`exams.py`](../exams.py) reads each exam, checks it with the database's validator and turns every question into an item with two halves:
 
@@ -75,7 +75,7 @@ The `context` is the problem's introduction, shared by its questions, and `promp
 | `question` | the course, the exam's instructions, the problem's context, the question's prompt, points and figures | the model under test and the grader |
 | `grading` | the official solution, the grading notes, the rubric criteria with the scores each one allows, the solution's figures | the grader only |
 
-A model under test never receives the second half, whatever the harness. A test inserts marker words into a solution, a criterion and the grading notes and checks that none of them reaches a request of `solve`. Each item also carries two fingerprints, `question_hash` of everything the model sees and `grading_hash` of what the grader sees in addition. Answers and grades record them, so that a later correction of the database shows which results it makes stale.
+A model under test never receives the second half, whatever the harness.
 
 ## 3. solve: the model answers
 
@@ -133,7 +133,7 @@ When a question has figures, they are sent as images before the text, with a lin
 
 `finish_reason` says how the answer ended: `stop` when the model finished, `length` at the token limit and `time` at the time limit. The `trace` keeps every request with the messages as sent and the model's reasoning, which the grader never sees. In the experiments, each agent of an answer may use 48,000 tokens, reasoning included, and 590 seconds across its requests (290 for Gemma and Apertus, whose server ends requests after five minutes), and a continuation has a budget of the same size ([benchmark.md](benchmark.md#inference-constraints)). A truncated answer is graded on what it contains, and an empty answer scores 0.
 
-## 4. A harness changes the requests
+## 4. How the harness changes the solver’s requests
 
 The answer above used the configuration `bare+continue`: one request, continued once if it times out. The continuation sends the question again with the model's own reasoning so far, followed by:
 
@@ -189,7 +189,7 @@ The grader replies in a JSON schema that the server enforces, and the pipeline c
 }
 ```
 
-The synthetic exam has three such test answers, each with one deliberate mistake and the points a correct grader should give. DeepSeek gave 2 of 3, 1 of 2 and 2 of 3, exactly the expected 5 of 8 points, and full marks to Qwen's three correct answers. A grade file also records the grader, its settings and the fingerprints of the answer and of the grading half, so a grade becomes stale when either changes. Only models hosted by CSCS or EPFL's RCP, or run locally on the same computer, may grade, since only these may receive the solutions ([benchmark.md](benchmark.md#data-protection)).
+The synthetic exam has three such test answers, each with one deliberate mistake and the points a correct grader should give. DeepSeek gave 2 of 3, 1 of 2 and 2 of 3, exactly the expected 5 of 8 points, and full marks to Qwen's three correct answers. Only models hosted by CSCS or EPFL's RCP, or run locally on the same computer, may grade, since only these may receive the solutions ([benchmark.md](benchmark.md#data-protection)).
 
 ## 6. report: from grades to scores
 
