@@ -41,17 +41,17 @@ DeepSeek's grades for its own model were within the range of the other graders. 
 <details>
 <summary>Additional grader checks</summary>
 
-![How far each grader is from the median of the other graders](figures/graders-v2/consensus.png)
+![How closely each grader agrees with its panel](figures/graders-v2/consensus.png)
 
-<sub><i>Each grader's mean distance from the median of the other complete graders, in % of a question's points, with its 95% confidence interval. Rings mark GLM-5.3 and Nemotron, which graded only some of the answers.</i></sub>
+<sub><i>Each grader's mean distance from the median of the other complete graders of its kind, on the written answers, in % of a question's points, with its 95% confidence interval from resampling the problems. Rings mark GLM-5.3 and Nemotron, which graded only some of the answers. Graders can agree and still share a mistake.</i></sub>
 
 ![Points each grader gives each model, compared with the other graders](figures/graders-v2/family.png)
 
-<sub><i>Each cell is how many more or fewer points a grader awards a model's answers than the other graders do, in % of a question's points. An outlined cell pairs a grader with the model of its own developer. Only Qwen given the figures awards its own model more than the other graders do (+4.8%).</i></sub>
+<sub><i>Each cell is a grader's points on a model's answers minus the median of the other graders of its kind, leaving out the graders of the grader's and the model's developers, in % of a question's points. Bold values have a 95% confidence interval that excludes zero, and a dash means fewer than two graders to compare with. Only Qwen given the figures awards its own developer's model (outlined) more than the other graders do (+4.8%).</i></sub>
 
 ![The same answers graded with and without the figures](figures/graders-v2/images.png)
 
-<sub><i>Each grader graded the same answers twice, once with the figures and once without. On questions without figures (grey) the difference is the grader's own variation. On questions with figures (blue), DeepSeek becomes slightly stricter with them (−2.4% of a question's points), Qwen more lenient (+2.5%), and Kimi does not change.</i></sub>
+<sub><i>Each grader graded the same answers twice, once with the figures and once without; the lines on the right are 95% confidence intervals. On questions without figures (grey) both requests were identical, so they measure repeat grading: 94% of those answers got the same points both times. On questions with figures (blue) the share is 83%, on a different set of questions.</i></sub>
 
 </details>
 
@@ -64,19 +64,19 @@ Agreement between graders does not show whether they grade correctly, so we made
 
 Each answer was graded per criterion from the same text and figures the graders were sent, before the graders' points were looked at. Every grade was then checked by hand against the official solution on a review sheet, and none had to be changed. The 95% confidence intervals below resample the answers 2,000 times with their weights, unlike the other intervals of the project, which resample problems.
 
-Two measures compare a grader with the reference. The mean absolute difference shows how far a grader's points are from the reference in either direction, so it measures accuracy. The mean signed difference, the grader's points minus the reference, shows whether the grader gives more or fewer points on average, its bias. Errors in opposite directions cancel in the signed difference, so a grader can be unbiased and still inaccurate.
+The mean absolute gap shows how far a grader's points were from the reference. The signed gap, the grader's points minus the reference, shows whether it awarded more or fewer points on average.
 
-![Each grader's mean distance from the reference grades](figures/graders-v2/accuracy.png)
+![Graders were farther from the reference on disputed answers](figures/graders-v2/accuracy.png)
 
-<sub><i>The mean absolute difference between a grader's points and the reference grade, in % of a question's points, with its 95% confidence interval. Left the 50 randomly sampled answers, right the 25 disputed ones. A count after an interval is how many of the 50 or 25 answers that grader graded: the text-only passes skip the questions whose solution is a figure, Kimi with figures graded 23 of the disputed answers, and GLM-5.3 (a sample) and Nemotron (unfinished), drawn as rings, are not complete graders. Grey is the median of the graders taken as one grader.</i></sub>
+<sub><i>The Graded column counts the answers each pass graded: the text-only passes skip the questions whose solution is a figure, and GLM-5.3 and Nemotron graded only some of the answers.</i></sub>
 
-On the random sample, DeepSeek with figures, Kimi and DeepSeek are closest to the reference (3.1% to 3.3%) and award the same points to 85% to 87% of the answers, but each has a wide interval, from about 1% to 6%, so the sample does not rank them. gpt-oss is further away (9.1%). On the disputed answers every grader is much further from the reference, from 13.5% to 41.9%, though the passes did not all grade the same answers: the text-only passes graded only the 20 whose solution has no figure.
+On the random sample, DeepSeek with figures, Kimi and DeepSeek are closest to the reference (3.1% to 3.3%), too close for the sample to rank them. On the disputed answers, which were selected because the graders disagreed, every grader is much further away: DeepSeek with figures by 23.3%, against 3.1% on the random sample. The passes did not all grade the same disputed answers, as the Graded column shows.
 
-![Whether each grader awards more or fewer points than the reference grades](figures/graders-v2/bias.png)
+![On disputed answers, most graders awarded fewer points than the reference](figures/graders-v2/bias.png)
 
-<sub><i>The grader's points minus the reference, in % of a question's points: left of 0 the grader is stricter, right of 0 more lenient. The counts on the right are as in the previous chart.</i></sub>
+<sub><i>The grader's points minus the reference, averaged over the answers. Rows and counts are as in the previous chart.</i></sub>
 
-On the random sample, both DeepSeek passes award about 3% fewer points than the reference (95% CI −5.4 to −0.7 and −6.3 to −0.8) and Nemotron, on the 26 answers it graded, about 6% fewer, while Kimi and Qwen are not distinguishable from the reference. On the disputed answers gpt-oss awards 39% fewer points on the 20 it graded and DeepSeek with figures 18% fewer on all 25, while Qwen with figures awards 16% more, with an interval (−2.5 to +34.4) that includes zero. Reading these answers showed why. Qwen with figures gave full marks to answers that solved a different problem or copied a printed fallback value instead of computing it, gpt-oss gave almost no partial credit, and DeepSeek with figures rejected equivalent solutions that the exam's grading conventions explicitly accept. The reference applies the conventions' carry-forward rule (a step that correctly uses a wrong earlier result still earns its points) generously, which explains part of the gap.
+On the random sample, both DeepSeek passes award about 3% fewer points than the reference (95% CI −5.4 to −0.7 with the figures), while Kimi and Qwen are not distinguishable from it. Reading the disputed answers showed that the graders differed from the reference mostly on partial credit and on equivalent methods: gpt-oss gave almost no partial credit, DeepSeek with figures rejected equivalent solutions that the exam's grading conventions explicitly accept, and Qwen with figures gave full marks to answers that solved a different problem. The reference applies the conventions' carry-forward rule (a step that correctly uses a wrong earlier result still earns its points) generously, which explains part of the gap.
 
 ## Our choice
 
