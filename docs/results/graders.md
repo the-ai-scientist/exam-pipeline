@@ -76,7 +76,7 @@ The random sample was too small to distinguish the three closest grading passes.
 
 <sub><i>Rows and counts as in the previous chart.</i></sub>
 
-On the random sample, both DeepSeek passes award about 3% fewer points than the reference (95% CI −5.4 to −0.7 with the figures), while Kimi and Qwen are not distinguishable from it. Reading the disputed answers showed that the graders differed from the reference mostly on partial credit and on equivalent methods: gpt-oss gave almost no partial credit, DeepSeek with figures rejected equivalent solutions that the exam's grading conventions explicitly accept, and Qwen with figures gave full marks to answers that solved a different problem. The reference applies the conventions' carry-forward rule (a step that correctly uses a wrong earlier result still earns its points) generously, which explains part of the gap.
+On the random sample, both DeepSeek grading passes awarded about 3% of a question's points less than the reference, on average. In the disputed cases, several gaps came from how graders handled partial credit and equivalent methods.
 
 ## Our choice
 
