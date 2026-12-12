@@ -1,6 +1,6 @@
 # The benchmark
 
-This page describes what the benchmark measures and the choices behind it: the exams, the benchmark versions and experiments, the models, the inference constraints, the grader, the statistics and the rules on data. [how-it-works.md](how-it-works.md) shows the files of each step on an example, and the [results pages](results/) report the experiments.
+This page describes what the benchmark measures and the choices behind it: the exams, the benchmark versions and experiments, the models, the inference constraints, the grader, the statistics, the rules on data and the limits. [how-it-works.md](how-it-works.md) shows the files of each step on an example, and the [results pages](results/) report the experiments.
 
 ## The exams
 
@@ -22,7 +22,7 @@ The benchmark uses past written exams of D-BAUG, ETH Zurich's Department of Civi
 
 <sub><i>The German course names are in brackets. A question that asks for several things counts as a calculation if one of them is a calculation, and otherwise as a drawing if one of them is a drawing. Choices are multiple-choice and true/false questions.</i></sub>
 
-The structural and geotechnical exams (Structural Analysis, Foundation Engineering, Hydraulics, Reinforced Concrete) consist almost entirely of calculations on a figure, with few problems of many questions each. Geology, Hydrology and Transport Planning have many short explanation and choice questions.
+Structural Analysis, Foundation Engineering, Hydraulics and Reinforced Concrete consist almost entirely of calculations on a figure, with few problems of many questions each. Geology, Hydrology and Transport Planning have many short explanation and choice questions.
 
 The models answer each question separately, with the exam's instructions and the problem's introduction but without their own answers to the earlier questions of the problem. A drawing is described in words, and the grader compares the description with the solution's figure.
 
@@ -72,7 +72,7 @@ The time limit is fixed, but whether a model reaches it also depends on the serv
 
 DeepSeek V4.1 Flash grades every answer, given the figures of the question and of the solution. We chose it after six candidate models graded the same answers of baseline v2 and were compared with reference grades on 75 of them ([results/graders.md](results/graders.md)). Of these, 50 were sampled at random within six strata and weighted so that they represent the 1,872 written answers graded by every complete grader in the relevant panel: the text-only graders for the questions whose solution is not a figure, and the graders given the figures for the others. The other 25 are the answers on which the graders disagreed most, and they describe only themselves. On the 50 sampled answers, DeepSeek awarded on average about 3% of a question's points less than the reference (95% CI −5.4 to −0.7). This indicates a slight negative bias on the written answers of baseline v2. On the 25 disputed answers, every grader deviated much more from the reference.
 
-DeepSeek also grades its own model's answers. On baseline v2, given the figures, it awarded them about as much as the other graders did: 0.8% of a question's points less, within the spread of the other graders. This was measured on baseline v2.
+DeepSeek also grades its own model's answers. On baseline v2, given the figures, it awarded them about as much as the other graders did: 0.8% of a question's points less, within the spread of the other graders.
 
 ## Scores and statistics
 
@@ -82,12 +82,12 @@ A difference between two configurations is given in percentage points (pp). Its 
 
 ## Data protection
 
-The project's rules keep solutions and rubrics away from closed-model APIs, and keep exams, solutions and answers out of public repositories, chats and cloud tools. The exams are stored in a private Hugging Face dataset and pulled into `problemdb/data/`, which Git ignores, as it ignores `results/`, where the pipeline writes answers, grades and reports. `grade`, the only step that sends solutions, refuses any model not hosted by CSCS (`CSCS-Inference/`) or RCP (`RCP-AIaaS/`), except a model on the same computer. The commands print counts, IDs and points but never exam text, and the docs show scores and charts only. Every example of exam content in the docs comes from the synthetic example exam in [`examples/`](../examples/README.md).
+The project's rules keep solutions and rubrics away from closed-model APIs, and keep exams, solutions and answers out of public repositories, chats and cloud tools. The exams are stored in a private Hugging Face dataset and pulled into `problemdb/data/`, which Git ignores, as it ignores `results/`, where the pipeline writes answers, grades and reports. `grade`, the only step that sends solutions, refuses any model not hosted by CSCS (`CSCS-Inference/`) or RCP (`RCP-AIaaS/`), except a model on the same computer. The docs show scores and charts only. Every example of exam content in the docs comes from the synthetic example exam in [`examples/`](../examples/README.md).
 
 ## Limits
 
 - **Few problems.** Most structural exams have only three to five problems, so the results of a single exam rest on few independent problems and have wide confidence intervals.
 - **One grader.** DeepSeek grades every answer, its own included, and the reference grades it was compared with were checked by one person.
 - **Server load.** The servers' throughput changes from night to night and moves the scores of the models that reach the time limit. After the corrector's first run on 24 November, every configuration was therefore compared with a reference run at the same time, or on the same saved initial responses.
-- **Each question separately.** A model does not see its answers to the earlier questions of a problem, so two questions lack a value they need, and it cannot draw.
+- **Each question separately.** A model does not see its answers to the earlier questions of a problem, so two questions in the database lack a value they need.
 - **No held-out exams.** The harness components were developed on the same ten exams they were then evaluated on, the RAG settings in a pilot on the two Structural Analysis exams, so their gains could be smaller on new exams.
