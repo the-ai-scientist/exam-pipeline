@@ -8,7 +8,7 @@ Every answer is graded by a model, which awards points for each criterion of the
 
 The graders graded the answers of run 1 of v2: seven models answered the 278 questions of eleven exams and gpt-oss-120b the 108 questions without figures, which gives 2,054 answers. The 175 empty answers get 0 without a grading request, which leaves 1,879 written answers.
 
-Three candidate graders run on RCP (gpt-oss-120b, DeepSeek V4.1 Flash, Qwen 3.6 35B) and three on CSCS (Kimi K2.7, GLM-5.3, Nemotron 3 Super). A grader that is not given the figures cannot grade the 43 questions whose solution is a figure, so the text-only passes graded 1,753 answers. DeepSeek, Qwen and Kimi accept images, and graded all 2,054 answers a second time with the figures of the question and of the solution. A model given the figures counts as a separate grader, so the six models gave nine grading passes.
+Three candidate graders run on RCP (gpt-oss-120b, DeepSeek V4.1 Flash, Qwen 3.6 35B) and three on CSCS (Kimi K2.7, GLM-5.3, Nemotron 3 Super). A grader that is not given the figures cannot grade the 43 questions whose solution is a figure, so the text-only passes graded 1,753 answers. DeepSeek, Qwen and Kimi accept images, and ran a second pass on the full set of 2,054 answers, with the figures of the question and of the solution. A model given the figures counts as a separate grader, so the six models gave nine grading passes.
 
 | Grader | Answers graded | Not graded | Median seconds per grade |
 |---|---|---|---|
