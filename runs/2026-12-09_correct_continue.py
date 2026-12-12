@@ -212,7 +212,7 @@ def runs_chart(rows: list[dict], diffs: dict, count: int, top: float) -> None:
                        facecolor=color if filled else SURFACE, edgecolor=color if not filled else SURFACE)
         gain, low, high = diffs[row["model"]]
         ax.text(101, y, f"{gain:+.1f}  [{low:+.1f}, {high:+.1f}]", va="center", fontsize=NUMBER, color=SECONDARY)
-    ax.text(101, -0.75, "correct − bare [95% interval]", va="center", fontsize=SMALL, color=SECONDARY)
+    ax.text(101, -0.75, "change (pp) [95% interval]", va="center", fontsize=SMALL, color=SECONDARY)
     ax.set_yticks(range(len(rows)), [row["model"] for row in rows])
     ax.set_ylim(len(rows) - 0.5, -1.0)
     ax.set_xlim(0, 100)
