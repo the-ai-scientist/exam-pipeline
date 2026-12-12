@@ -43,8 +43,8 @@ is converted the same way. `scripts/validate.py` checks what can be checked mech
     from prompts, since `label` and `points` carry them; a printed sub-heading of the part is kept as text
     without its label. Prompts start with the question text.
 - **Printed fallback values stay.** Values a handout gives for students who could not solve an earlier part
-  (Hydraulics I's `[100 kPa]`, Foundation Engineering's *"Falls Sie a) nicht gelöst haben, nehmen Sie … an"*, "if you
-  did not solve a), assume …") are part of the question. The exam `notes` say that results carried forward from a
+  (a bracketed value such as `[50 kN]` after the question, or a sentence such as "If you could not solve a), assume
+  …") are part of the question. The exam `notes` say that results carried forward from a
   fallback value, or from the answer's own earlier result, earn the points; criteria give the fallback-based values
   next to the official ones where they can be computed.
 - **Shared material goes in `context`.** Anything that more than one part uses (introduction, data, tables,
@@ -65,8 +65,8 @@ is converted the same way. `scripts/validate.py` checks what can be checked mech
   (e.g. a list of constants) is never extended; additions go in a note. A note is added when the official answer
   rests on something the handout never states and the solver cannot know:
   - a convention of the handout (what bracketed values mean, which time a table row stands for);
-  - a course-specific rule or factor the official solution applies (e.g. "the redistributed earth force is
-    increased by 1.3", "extrapolation is reliable up to about 2n years");
+  - a course-specific rule or factor the official solution applies (e.g. "the design load is increased by a
+    factor of 1.2", "the formula holds only for slopes below 10%");
   - constants or values the solution uses without the handout giving them.
 
   A note never states the answer to a graded step; when it would, the criterion is either left as a test of
@@ -88,7 +88,7 @@ is converted the same way. `scripts/validate.py` checks what can be checked mech
 
 - **`solution` is the official solution, transcribed.** Converter remarks do not belong there.
   - Text read from images (formulas, ticked boxes, hand-drawn tables) is transcribed like printed text.
-  - Bold that carries meaning (e.g. "0.5 points per bold bullet") is kept as `**…**`.
+  - Bold that carries meaning (e.g. "1 point per bold term") is kept as `**…**`.
   - A final line starting with `Scheme: ` holds, verbatim, any marking text the solution prints beyond the part's
     total points (splits, deductions, conditions). A bare points total is not copied, and without such text
     there is no `Scheme:` line. When the solution gives only marking text, `solution` is that line alone; the
@@ -126,7 +126,7 @@ is converted the same way. `scripts/validate.py` checks what can be checked mech
 - **Carry-forward.** Every exam whose parts use earlier results states in `notes`: "Results carried forward from
   the answer's own earlier result[, or from a printed fallback value,] earn the points." Criteria do not repeat
   this sentence; they give fallback-based values in parentheses: `(… with the fallback X)`.
-- **Criterion IDs** are short, stable names, unique within the part: `aT_3h`, `femp`, `key`. Once a problem has
+- **Criterion IDs** are short, stable names, unique within the part: `q_max`, `M_A`, `key`. Once a problem has
   been reviewed, an ID is never reused for a different step.
 - **Score grid.** By default a criterion can score any multiple of 0.5 up to its points, plus its points
   (a 0.25 criterion is 0 or 0.25). `allowed` lists the scores explicitly when the scheme says otherwise, e.g.
