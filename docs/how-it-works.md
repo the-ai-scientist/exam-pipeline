@@ -1,6 +1,6 @@
 # How the pipeline works
 
-This page follows one exam question through the pipeline, from the question database to a score, and shows the files written at each step. The real exams are confidential, so the example is the synthetic example exam in [`examples/`](../examples/README.md), which uses the same format. Its files below were written by the pipeline on 10 December 2026: Qwen 3.6 35B, one of the four models of the harness experiments, answered the question, and DeepSeek V4.1 Flash, the grader, scored the answer. Long fields are shortened with `…`.
+This page follows one exam question through the pipeline, from the que stion database to a score, and shows the files written at each step. The real exams are confidential, so the example is the synthetic example exam in [`examples/`](../examples/README.md), which uses the same format. Its files below were written by the pipeline on 10 December 2026: Qwen 3.6 35B, one of the four models of the harness experiments, answered the question, and DeepSeek V4.1 Flash, the grader, scored the answer. Long fields are shortened with `…`.
 
 ## Terms
 
@@ -18,12 +18,12 @@ This page follows one exam question through the pipeline, from the question data
 
 ```mermaid
 flowchart LR
-    db["Question database<br/>exams as JSON:<br/>question, solution,<br/>rubric, figures"] --> solve["solve<br/>the model under test<br/>answers each question"]
+    db["Question database<br/>exams as JSON"] -->|question| solve["<b>solve</b><br/>the model under test<br/>answers each question"]
     solve --> ans[("answers/")]
-    ans --> grade["grade<br/>the grader scores<br/>each answer"]
-    db --> grade
+    ans --> grade["<b>grade</b><br/>the grader scores<br/>each answer"]
+    db -->|"question +<br/>solution, rubric"| grade
     grade --> gr[("grades/")]
-    gr --> report["report<br/>points per model<br/>and run, as CSV"]
+    gr --> report["<b>report</b><br/>points per model<br/>and run, as CSV"]
     report --> charts["charts and<br/>comparisons"]
     classDef llm fill:#ffe3c2,stroke:#d9822b,color:#000
     class solve,grade llm
@@ -31,11 +31,11 @@ flowchart LR
 
 <sub><i>Orange marks the two steps that send requests to a language model. Every other step is plain code and runs offline.</i></sub>
 
-Each step is a command of [`pipeline.py`](../pipeline.py) and writes one file per answer or grade, so a run that stops can be restarted and continues where it left off. The [command reference](reference/commands.md) lists every option.
+`solve`, `grade` and `report` are commands of [`pipeline.py`](../pipeline.py), and the charts come from [`analysis.py`](../analysis.py) and the experiment scripts ([step 7](#7-charts-and-comparisons)). `solve` and `grade` write one file per answer or grade, so a run that stops can be restarted and continues where it left off. The [command reference](reference/commands.md) lists every option.
 
 ## 1. The exam in the question database
 
-The question database ([`problemdb/`](../problemdb/README.md)), built by Théo, stores each exam as a folder with an `exam.json`, one JSON file per problem and the figures as separate images. Problem 1 of the synthetic exam looks like this, shown here with its first question only:
+The question database ([`problemdb/`](../problemdb/README.md)) stores each exam as a folder with an `exam.json`, one JSON file per problem and the figures as separate images. Problem 1 of the synthetic exam looks like this, shown here with its first question only:
 
 ```json
 {
