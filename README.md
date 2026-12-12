@@ -114,7 +114,7 @@ uv run python pipeline.py --results /tmp/example view examples/synthetic-ml/2026
 
 ### Exam data access
 
-The exams are stored in a private Hugging Face dataset. With access to it, configure `problemdb/.env` as described in the [question database README](problemdb/README.md#1b-environment-and-hugging-face) and download the exams into `problemdb/data/`:
+The exams are stored in a private Hugging Face dataset. With access to it, configure `problemdb/.env` as described in the [question database README](problemdb/README.md#access-to-the-data) and download the exams into `problemdb/data/`:
 
 ```bash
 uv run python problemdb/scripts/hf_sync.py pull

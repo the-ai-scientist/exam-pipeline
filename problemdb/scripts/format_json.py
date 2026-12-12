@@ -1,4 +1,4 @@
-"""Reformat every JSON file of the repository in the layout that problemdb.write_json produces.
+"""Reformat the JSON files in data/, scripts/ and tests/ in the layout that problemdb.write_json produces.
 
     uv run python scripts/format_json.py            # rewrite files that are not formatted
     uv run python scripts/format_json.py --check    # only list them; exit code 1 if any
@@ -41,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
         "paths",
         nargs="*",
         type=Path,
-        help="files or folders; default: the whole repository",
+        help="files or folders; default: data/, scripts/ and tests/",
     )
     parser.add_argument(
         "--check",
