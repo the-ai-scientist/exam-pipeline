@@ -44,10 +44,9 @@ is converted the same way. `scripts/validate.py` checks what can be checked mech
     without its label. Prompts start with the question text.
 - **Printed fallback values stay.** Values a handout gives for students who could not solve an earlier part
   (Hydraulics I's `[100 kPa]`, Foundation Engineering's *"Falls Sie a) nicht gelöst haben, nehmen Sie … an"*, "if you
-  did not solve a), assume …") are part of the
-  question. The exam `notes` say that results carried forward from a fallback value, or from the answer's own
-  earlier result, earn the points; criteria give the fallback-based values next to the official ones where
-  they can be computed.
+  did not solve a), assume …") are part of the question. The exam `notes` say that results carried forward from a
+  fallback value, or from the answer's own earlier result, earn the points; criteria give the fallback-based values
+  next to the official ones where they can be computed.
 - **Shared material goes in `context`.** Anything that more than one part uses (introduction, data, tables,
   figures referred to by several parts) belongs in the problem's `context`, not in one part's prompt, because a
   part may be asked on its own. Material that only one part uses stays in that part's prompt, where it was
