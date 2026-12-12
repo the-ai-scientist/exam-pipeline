@@ -1,31 +1,22 @@
 # The timeout continuation
 
-The [failure modes](failure-modes.md) of baseline v2 showed that on calculations, drawings and questions with figures, the strongest models lost more points to empty answers than to wrong ones. Almost all of these answers were empty because the model was still reasoning when its request reached the time limit: Kimi K2.7 left 179 of its 556 answers empty this way, GLM-5.3 Flash 122 and DeepSeek V4.1 Flash 34. Whether a request reaches the limit depends on how long the model reasons and on the server's throughput, which changes from one day to the next ([inference constraints](../benchmark.md#inference-constraints)), so these empty answers measure the servers as much as the models.
+In baseline v2, the models that reason before they answer often reached the time limit while still reasoning, so their answer was empty and scored 0 ([failure modes](failure-modes.md)). Whether a request reaches the limit depends on how long the model reasons and on the server's throughput, which changes from one day to the next ([inference constraints](../benchmark.md#inference-constraints)), so these empty answers measure the servers as much as the models. The timeout continuation, the first component we added to the harness, gives a timed-out answer a second request with the question and the model's reasoning so far, and asks for the final answer at once ([harnesses.md](../harnesses.md#the-timeout-continuation) shows the request). This page asks how many of the lost answers one continuation recovers and how much the scores change.
 
-The timeout continuation, the first component we added to the harness, is meant to reduce this effect. When a request times out, a second request gives the model the question and its own reasoning so far, and asks for the final answer at once ([harnesses.md](../harnesses.md#the-timeout-continuation) shows the request). This page asks how many of the lost answers one continuation recovers and how much the scores change, by scoring the same initial model responses with and without it.
-
-**In short.** When one continuation is allowed after a timeout, the models that reason before they answer finish between 85% (Kimi) and 100% of their answers, and their scores rise: Kimi's by 31.6 pp, GLM's by 21.1 pp, DeepSeek's by 13.9 pp and Qwen's by 4.4 pp, all statistically significant. On the 241 questions of the ten exams that the later experiments use, the rises are 34.1, 22.7, 14.9 and 4.6 pp ([without the physics exam](#without-the-physics-exam)). Gemma and Apertus finish more answers too, but their scores change by less than 1 pp, because their timed-out answers already contained text that was graded. The gains are on the questions with figures, where most of the timeouts are.
+**In short.** With one continuation allowed after a timeout, all six models finished more of their answers, but finishing more answers and earning more points are different outcomes. The four models that reason before they answer, Kimi K2.7, GLM-5.3 Flash, DeepSeek V4.1 Flash and Qwen 3.6 35B, gained between 4.4 and 31.6 pp on the 278 questions, all statistically significant, largely by recovering answers that had been empty. Gemma's and Apertus's scores changed by less than 1 pp, because their timed-out answers already contained text that was graded. The gains are on the questions with figures, where most of the timeouts are.
 
 ## How it was measured
 
-On the night of 14 November every model answered every question of baseline v2 with one continuation. The first request of each answer ran under v2's conditions: the same 278 questions, prompt and figures, a limit of 48,000 tokens, and 590 seconds per request (290 for Gemma and Apertus 70B). The continuation had a budget of its own of the same size. Gemma, Qwen and Apertus 70B made two runs and Kimi, GLM and DeepSeek one, to keep the night short.
+On the night of 14 November all six models were given the 278 questions of baseline v2 again. The first request of each answer ran under v2's conditions: the same prompt and figures, a limit of 48,000 tokens, and 590 seconds per request (290 for Gemma and Apertus 70B). Only the 331 answers whose first request timed out got a second request, the continuation, with a budget of its own of the same size; the answers that finished in the first request were reused unchanged. Gemma, Qwen and Apertus 70B made two runs and Kimi, GLM and DeepSeek one, to keep the night short.
 
-Both configurations are scored on the same initial model responses:
-
-- **Without the continuation** is the first request alone. When a request timed out, its response was saved and graded on its own, as the model's final answer would have been without the continuation.
-- **With the continuation** is the same answer once continued.
-
-Reusing the first response removes the variation that generating it again would add: an answer that finished in the first request is identical in both configurations. The results are therefore the gain from allowing one continuation after a timeout, not a comparison with a single longer request or another way of spending the same compute.
+Both configurations are scored on the same initial model responses. Without the continuation, a timed-out response is graded as it was when its first request stopped, as the model's final answer would have been; with the continuation, the same answer is graded once continued. Reusing the first response removes the variation that generating it again would add. The results are therefore the gain from allowing one continuation after a timeout, not a comparison with a single longer request or another way of spending the same compute.
 
 An answer counts as finished when the model ended it by itself. A truncated answer, which timed out while the model was writing it, is graded on the text it contains, and an empty one scores 0. The grader is DeepSeek V4.1 Flash given the figures ([graders.md](graders.md)). The differences are in percentage points (pp), with 95% confidence intervals from a paired bootstrap over the problems. We call a difference statistically significant when its interval excludes zero ([details](../benchmark.md#scores-and-statistics)).
-
-331 answers timed out in the first request and were continued.
 
 ## Results
 
 ![Answers finished and score, without and with the continuation](figures/harness-1/rerun_before_after.png)
 
-<sub><i>For each model, the share of its answers that finished (left) and its score on all questions (right). The grey ring is the first request alone, the blue dot the same answer with the continuation.</i></sub>
+<sub><i>The share of each model's answers that finished (left) and its score (right) on the 278 questions across 11 exams, with the first response only (grey ring) and with one continuation allowed (blue dot).</i></sub>
 
 | Model | Answers | Finished, without → with | Empty, without → with | Score, without → with | Difference (pp) | 95% CI |
 |---|---|---|---|---|---|---|
@@ -38,19 +29,24 @@ An answer counts as finished when the model ended it by itself. A truncated answ
 
 <sub><i>Score in % of the maximum points. One answer of DeepSeek got no valid grade and is left out of both configurations.</i></sub>
 
-Over the six models, 2,171 of the 2,502 answers finished in the first request and 2,400 with the continuation, and the empty answers fell from 212 to 19. DeepSeek and Qwen finished every answer. Producing text and finishing are not the same: Kimi's empty answers fell from 81 to 0, but only 42 more of its answers finished, while the other 42 continued answers were cut off again and graded on their partial text.
+Over the six models, 2,171 of the 2,502 answers finished in the first request and 2,400 with the continuation, and the empty answers fell from 212 to 19. Producing text and finishing are not the same: Kimi's empty answers fell from 81 to 0, but 42 of its continued answers timed out again and were graded on their partial text.
 
-The four models whose score rises are the ones that reason before they answer. When their first request times out, the answer is usually still empty and scores 0, so the continuation gives it a first chance to earn points, although not every continued answer earns them. Gemma and Apertus write their working directly into the answer, so a timed-out answer already contained text that was graded, and they finished more answers with little change in their scores.
+The four models whose score rises are the ones that reason before they answer. When their first request times out, the answer is usually still empty and scores 0, so the continuation gives it a first chance to earn points, although not every continued answer earns them. Gemma and Apertus write their working directly into the answer, so a timed-out answer already contained text that was graded, and they finished more answers with little change in their scores. The gains were concentrated on the questions with figures, where most of the timeouts are, and on the questions without figures no model changed by more than 2 pp.
 
-The gains are on the questions with figures, where most of the timeouts are. On these questions Kimi's score rises from 36.1% to 75.6%, GLM's from 45.7% to 71.9%, DeepSeek's from 65.4% to 82.8% and Qwen's from 58.1% to 63.5%. On the questions without figures no model changes by more than 2 pp.
+<details>
+<summary>How the answers ended</summary>
 
 ![How each model's answers ended with the continuation](figures/harness-1/rerun_finish.png)
 
-<sub><i>Each bar splits a model's answers by how they ended, in % of its answers. Light blue answers finished in the first request, mid blue ones after the continuation, dark blue ones timed out again while the continuation was being written, and grey ones stayed empty.</i></sub>
+<sub><i>Each bar splits a model's answers by how they ended, in % of its answers. "Timed out again, with text" are continued answers that reached the time limit while still being written; they are graded on what they contain.</i></sub>
 
-Not every continued answer finishes. Kimi finished half of its 84 continued answers. The other 42 were still being written when the continuation reached 590 seconds, at a median of about 37,000 characters, because with thinking switched off Kimi writes its working into the answer. They are graded on what they contain and earned 54% of their points, against 74% for the continued answers that finished. GLM did not switch its thinking off: it reasoned again in all 61 of its continuations and left 19 answers empty after twice 590 seconds. The continuations of DeepSeek and Qwen took a median of 15 and 42 seconds, so their reasoning was almost complete when the first request was stopped.
+On the questions with figures, Kimi's score rises from 36.1% to 75.6%, GLM's from 45.7% to 71.9%, DeepSeek's from 65.4% to 82.8% and Qwen's from 58.1% to 63.5%.
+
+Kimi finished half of its 84 continued answers. The other 42 were still being written when the continuation reached 590 seconds, at a median of about 37,000 characters, because with thinking switched off Kimi writes its working into the answer. They earned 54% of their points, against 74% for the continued answers that finished. GLM did not switch its thinking off: it reasoned again in all 61 of its continuations and left 19 answers empty after twice 590 seconds. The continuations of DeepSeek and Qwen took a median of 15 and 42 seconds.
 
 28 of Gemma's 54 continued answers and 13 of Apertus's 41 timed out a second time. Since the continuation writes the answer again, a second timeout can leave less text than the first one did: Gemma's 28 answers went from 6 to 1 rubric points this way, while its 26 continued answers that finished went from 0.5 to 10.
+
+</details>
 
 ## Without the physics exam
 
@@ -58,7 +54,7 @@ From v3 on (23 November), the benchmark leaves out the physics exam ([benchmark.
 
 ![Change in score with the continuation on the 241 questions, per model](figures/harness-1/continuation_change.png)
 
-<sub><i>The same chart as in the README: the change on the same initial model responses, with its 95% confidence interval over the 86 problems.</i></sub>
+<sub><i>The chart of the README: the change in score on the 241 questions without physics, on the same initial model responses, with 95% confidence intervals from resampling the 86 exam problems.</i></sub>
 
 | Model | Runs | Score, without → with | Difference (pp) | 95% CI |
 |---|---|---|---|---|
@@ -73,8 +69,8 @@ Every model scores a little lower than on all 278 questions, but the differences
 
 ## Limits
 
-- **One run** for Kimi, GLM and DeepSeek. The intervals come from a paired bootstrap over the problems and do not cover the variation between runs or between gradings.
-- **A different night than v2.** RCP was busier than during v2: Qwen timed out in 60 of its 556 answers, against 2 in v2. With the first request alone, each model still scores within about 6 pp of its v2 score.
+- **Uneven runs.** Kimi, GLM and DeepSeek made one run, the other models two. The intervals reflect the variation across problems, given the observed runs; they do not cover the variation between runs or between gradings.
+- **A different night than v2.** This matters for comparisons with v2: on this night Qwen's first request timed out in 60 of its 556 answers, against 2 in v2. With the first request alone, each model still scores within about 6 pp of its v2 score.
 - **Answers that time out twice.** Kimi's 42 answers that timed out again are graded on an incomplete text. A second continuation (`--continuations 2`) is implemented but was not evaluated.
 - **The token limit.** No answer reached 48,000 tokens in this run. With more time some of GLM's answers would stop at the token limit instead, and the continuation does not continue those, since that would only raise the token budget.
 - **The grader** is DeepSeek, which also grades its own answers ([benchmark.md](../benchmark.md#limits)).
@@ -85,15 +81,19 @@ Since 25 November the continuation is a harness component that any strategy can 
 
 ## The first measurement
 
-A first run on 12 November re-sent only the 429 answers that v2 had lost to the time limit and compared the new scores with v2's. Part of that gain came from answers that simply finished in time on the second attempt, on a night when the servers were faster, so the comparison above scores the same initial responses in both configurations instead. Its scripts are listed in [runs/README.md](../../runs/README.md#the-timeout-continuation-continuationmd).
+A first run on 12 November re-sent only the 429 answers that v2 had lost to the time limit, and part of its gain came from answers that simply finished in time on the second attempt, which is why the comparison above scores the same initial responses in both configurations ([runs/README.md](../../runs/README.md#the-timeout-continuation-continuationmd) lists its scripts).
 
 ## How to reproduce
 
 ```bash
-zsh runs/2026-11-14_harness1_rerun.sh    # every model answers every question with one continuation, and both configurations are graded
-uv run python runs/2026-11-15_harness1_rerun_compare.py --charts docs/results/figures/harness-1    # the tables and the two charts
-uv run python runs/2026-11-15_harness1_rerun_compare.py --exclude-exam physik-bauing    # the same on the 241 questions of v3
-uv run python runs/2026-12-10_readme_figures.py    # the README's two charts: this change, and the combined harness
+# all six models are given every question, and an answer is continued once if it timed out; both configurations are graded
+zsh runs/2026-11-14_harness1_rerun.sh
+# the tables and the two charts
+uv run python runs/2026-11-15_harness1_rerun_compare.py --charts docs/results/figures/harness-1
+# the same on the 241 questions without physics
+uv run python runs/2026-11-15_harness1_rerun_compare.py --exclude-exam physik-bauing
+# the README's two charts: this change, and the combined harness
+uv run python runs/2026-12-10_readme_figures.py
 ```
 
 The last script sends no request; for the combined-harness chart it reads the tables written by [`runs/2026-12-10_2x2.py`](../../runs/2026-12-10_2x2.py).

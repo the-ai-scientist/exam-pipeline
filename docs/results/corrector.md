@@ -1,8 +1,8 @@
 # The corrector
 
-The [corrector](../harnesses.md#the-corrector) addresses wrong answers rather than missing ones: a proposer answers the question, then a corrector checks that answer and writes the final answer. This page asks whether it raises the scores once the timeouts are handled by the continuation. Théo compared two arms on 8 and 9 December, continuation only and continuation + corrector, run at the same time. Each arm generated its own initial responses, unlike in the [combined experiment](combined.md), where the corrector checks the saved responses of the continuation-only arm, and the two designs give different estimates: for Gemma, −3.0 pp here against +6.6 pp without RAG there. An earlier run in November, without the continuation, is summarised [at the end](#the-first-run-in-november).
+The [corrector](../harnesses.md#the-corrector) targets wrong answers rather than missing ones: a proposer answers the question, then a corrector checks that answer and writes the final one. This page tests whether it raises the scores once the continuation handles the timeouts. We compared two arms on 8 and 9 December, continuation only and continuation + corrector, run at the same time. Both arms used the continuation, and each generated its own initial responses. An earlier run in November, without the continuation, is summarised [at the end](#the-first-run-in-november).
 
-**In short.** The two arms generate their initial responses separately, so the comparison does not isolate the corrector's checking step, and since almost every answer of DeepSeek and Qwen finishes with the continuation, little of the difference comes from recovering timeouts. The corrector configuration raises DeepSeek's score by 3.0 pp (from 82.9% to 85.9%, 95% CI +0.9 to +5.2) and Apertus's by 1.2 pp (+0.1 to +2.4), both statistically significant and both positive in each of the three runs. Qwen gains 1.5 pp, but one of its three runs went the other way and the interval includes zero. Gemma's score is 3.0 pp lower with the corrector, which is not statistically significant either, and its answers were garbled for whole exams at a time in both arms, a plausible contributor to its scattered results. The corrector takes about twice as long per answer for DeepSeek and Qwen, about three times as long for Apertus and about four times for Gemma.
+**In short.** The corrector raised DeepSeek's score by 3.0 pp (from 82.9% to 85.9%, 95% CI +0.9 to +5.2), the clearest gain. Apertus scored higher with it in each of the three runs, by 1.2 pp on average, but its interval (−0.01 to +2.3) includes zero, as do Qwen's (+1.5 pp) and Gemma's (−3.0 pp). Because each arm generated its own initial responses, the differences also contain the variation of those responses, not only the corrector's checking step.
 
 ## Setup
 
@@ -13,47 +13,48 @@ The benchmark is the one of every other harness experiment: the 241 questions of
 | Continuation only (`bare+continue`) | one request per question, continued once if it times out |
 | Continuation + corrector (`correct+continue`) | a proposer with the same messages as the continuation-only arm, then a corrector |
 
-Runs 1 and 3 ran in the nights of 8 and 9 December and run 2 during the day of 8 December, each with both arms in parallel. All 5,784 answers were written and graded; five are empty and count 0.
+Runs 1 and 3 ran in the nights of 8 and 9 December and run 2 during the day of 8 December, each with both arms in parallel. All 5,784 answer records were saved and graded; five empty responses scored zero.
 
-A difference is the mean of the corrector arm's three runs minus that of the continuation-only arm, in percentage points (pp), with a 95% confidence interval from a paired bootstrap over the 86 problems; we call it statistically significant when the interval excludes zero ([details](../benchmark.md#scores-and-statistics)). Since each arm has its own responses, the difference also contains the variability of the first request, unlike in the [continuation](continuation.md) and [combined](combined.md) experiments.
+A difference is the mean of the corrector arm's three runs minus that of the continuation-only arm, in percentage points (pp), with a 95% confidence interval from a paired bootstrap over the 86 problems; we call it statistically significant when the interval excludes zero ([details](../benchmark.md#scores-and-statistics)).
 
 ## Scores
 
-![Continuation + corrector vs. continuation only](figures/correct-continue/correct_vs_bare.png)
+![Only DeepSeek scored clearly higher with the corrector](figures/correct-continue/correct_vs_bare.png)
 
-<sub><i>Each dot is one run, and where two runs score almost the same their dots overlap. The line spans a model's three runs: grey for continuation only, blue for continuation + corrector. On the right, the difference of the means and its 95% confidence interval.</i></sub>
+<sub><i>Each dot is one run over the same 241 questions (832 points), with both arms run at the same time and graded by DeepSeek V4.1 Flash; where two runs score almost the same their dots overlap. On the right, the difference of the means with its 95% confidence interval, which reflects which problems are in the benchmark rather than the variation between runs.</i></sub>
 
 | Model | Continuation only, runs 1 / 2 / 3 | Continuation + corrector, runs 1 / 2 / 3 | Difference per run | Mean, without → with the corrector | Difference (pp) | 95% CI |
 |---|---|---|---|---|---|---|
 | DeepSeek V4.1 Flash | 82.3 / 83.6 / 82.9 | 85.4 / 85.2 / 87.1 | +3.1 / +1.6 / +4.2 | 82.9 → 85.9 | +3.0 | +0.9 to +5.2 |
 | Qwen 3.6 35B | 65.6 / 64.8 / 68.9 | 68.0 / 68.2 / 67.4 | +2.4 / +3.4 / −1.4 | 66.4 → 67.9 | +1.5 | −0.9 to +4.0 |
-| Gemma 4 31B | 27.2 / 35.5 / 30.6 | 20.5 / 34.7 / 29.2 | −6.6 / −0.8 / −1.4 | 31.1 → 28.1 | −3.0 | −8.0 to +2.1 |
-| Apertus v1.5 70B | 17.4 / 18.4 / 19.3 | 19.7 / 18.8 / 20.2 | +2.3 / +0.4 / +0.8 | 18.4 → 19.5 | +1.2 | +0.1 to +2.4 |
+| Gemma 4 31B | 27.2 / 35.5 / 30.6 | 20.5 / 34.7 / 29.2 | −6.6 / −0.8 / −1.4 | 31.1 → 28.1 | −3.0 | −7.7 to +1.7 |
+| Apertus v1.5 70B | 17.4 / 18.4 / 19.3 | 19.7 / 18.8 / 20.2 | +2.3 / +0.4 / +0.8 | 18.4 → 19.5 | +1.2 | −0.01 to +2.3 |
 
 <sub><i>Score in % of the maximum points over the 241 questions.</i></sub>
 
-DeepSeek scores higher with the corrector in every run, by 1.6 to 4.2 pp, and Apertus by about 1 pp. Qwen gained 2.4 and 3.4 pp in the first two runs and lost 1.4 pp in the third, the run in which its continuation-only arm scored best. Gemma's runs differ by up to 14 pp within one arm, which is more than the difference between the arms ([below](#gemmas-garbled-answers)).
+Qwen gained in the first two runs and lost 1.4 pp in the third, the run in which its continuation-only arm scored best. Gemma's runs differ by up to 14 pp within one arm, more than the difference between the arms ([below](#gemmas-garbled-answers)).
 
-![Change in score per exam with the corrector](figures/correct-continue/correct_by_exam.png)
+![Score change by exam with the corrector](figures/correct-continue/correct_by_exam.png)
 
-<sub><i>Mean of the continuation + corrector arm's three runs minus the mean of the continuation-only arm's, in % of the exam's maximum points. Blue cells are higher with the corrector, red cells lower.</i></sub>
+<sub><i>Mean of the corrector arm's three runs minus the continuation-only arm's, in % of the exam's maximum points. Blue cells are higher with the corrector, red cells lower; rows are sorted by the mean change over the four models.</i></sub>
 
-DeepSeek gains most on Structural Analysis II (+10), Geodetic Metrology (+6) and Structural Analysis I (+5), and loses only on Transport Planning (−3), where Qwen loses too (−4). Gemma's column goes from +28 on Hydrology to −15 on Hydraulic Engineering, which more likely reflects when its answers were garbled than the corrector. Seven of the exams have only three to five problems, so their cells vary a lot from run to run.
+Most exams rest on three to five problems, so their cells move a lot: Gemma's column runs from +28 on Hydrology to −15 on Hydraulic Engineering, which more likely reflects when its answers were garbled than the corrector.
 
-## On the answers that finished on their own
+Keeping only the answers for which both the continuation-only answer and the proposal finished on their own changes the differences of DeepSeek, Qwen and Apertus by at most 0.1 pp, and Gemma's becomes −4.6 pp (−9.3 to +0.2).
 
-As a check, the table keeps only the answers for which both the continuation-only answer and the proposal finished on their own, without timing out and without repeating themselves.
+<details>
+<summary>The answers that finished on their own, and how the answers ended</summary>
+
+The first table keeps only the answers for which both the continuation-only answer and the proposal finished without timing out and without repeating themselves. Which answers are kept depends on how the answers ended, which the arm can itself affect, so these intervals are only a guide.
 
 | Model | Answers kept (of 723) | Continuation only | Continuation + corrector | Difference (pp) | 95% CI |
 |---|---|---|---|---|---|
-| DeepSeek V4.1 Flash | 719 | 83.6 | 86.5 | +2.9 | +0.8 to +5.0 |
-| Qwen 3.6 35B | 723 | 66.4 | 67.9 | +1.5 | −0.8 to +4.0 |
-| Gemma 4 31B | 638 | 32.5 | 27.9 | −4.6 | −10.0 to +0.6 |
+| DeepSeek V4.1 Flash | 719 | 83.6 | 86.5 | +2.9 | +0.9 to +5.2 |
+| Qwen 3.6 35B | 723 | 66.4 | 67.9 | +1.5 | −0.9 to +4.0 |
+| Gemma 4 31B | 638 | 32.5 | 27.9 | −4.6 | −9.3 to +0.2 |
 | Apertus v1.5 70B | 707 | 18.7 | 19.8 | +1.1 | 0.0 to +2.3 |
 
-For DeepSeek, Qwen and Apertus these are almost all the answers, and the differences hardly change. DeepSeek's +2.9 pp is close to the +2.8 pp of the comparable subset in the November run. Which answers are kept depends on how the answers ended, which the arm can itself affect, so these intervals are only a guide.
-
-The next table shows how the answers ended, summed over the three runs.
+The second table shows how the answers ended, summed over the three runs.
 
 | Model | Continuation only: continued | Continuation + corrector: continued | Proposal used as final answer | Corrector timed out | Corrector repeating |
 |---|---|---|---|---|---|
@@ -62,9 +63,11 @@ The next table shows how the answers ended, summed over the three runs.
 | Gemma | 71 | 206 | 98 | 82 | 78 |
 | Apertus | 35 | 64 | 9 | 9 | 0 |
 
-<sub><i>Out of 723 answers per model and arm. "Continued" counts the answers in which at least one request timed out and was continued. "Proposal used as final answer" counts the answers whose correction could not be used, so the proposal was graded instead.</i></sub>
+<sub><i>Out of 723 answers per model and arm. "Continued" counts the answers in which at least one request timed out and was continued. "Proposal used as final answer" counts the answers whose correction could not be used, so the proposal was graded instead; an answer can count in both of the last two columns.</i></sub>
 
-Every model needed more continuations in run 2, which ran during the day on slower servers. The correctors of DeepSeek and Qwen never time out for good and never repeat themselves, so their proposal is almost never used as the final answer. Gemma's corrector often timed out or repeated itself, and an answer can count in both columns.
+Every model needed more continuations in run 2, which ran during the day on slower servers. The correctors of DeepSeek and Qwen never timed out for good or repeated themselves, so their proposal was almost never used as the final answer.
+
+</details>
 
 ## Gemma's garbled answers
 
@@ -74,6 +77,11 @@ The garbling struck different exams in each arm and run, so it plausibly contrib
 
 ## Cost
 
+The corrector makes two requests per answer, plus their continuations. It takes about twice as long per answer as the continuation alone for DeepSeek and Qwen, about three times for Apertus and about four times for Gemma. One night of both arms took about five and a half hours of answering and three hours of grading.
+
+<details>
+<summary>Time and length per answer</summary>
+
 | Model | Median seconds per answer, continuation only (runs 1 / 2 / 3) | With the corrector | Median answer length in characters, continuation only | With the corrector |
 |---|---|---|---|---|
 | DeepSeek | 86 / 96 / 89 | 152 / 233 / 190 | 1,032 / 1,128 / 1,076 | 1,236 / 1,235 / 1,247 |
@@ -81,7 +89,7 @@ The garbling struck different exams in each arm and run, so it plausibly contrib
 | Gemma | 21 / 29 / 19 | 96 / 112 / 66 | 3,335 / 3,379 / 3,300 | 3,893 / 3,411 / 3,411 |
 | Apertus | 10 / 12 / 9 | 28 / 32 / 25 | 2,326 / 2,228 / 1,985 | 3,056 / 2,937 / 2,925 |
 
-The corrector makes two requests per answer, plus their continuations. One night of both arms took about five and a half hours of answering and three hours of grading.
+</details>
 
 ## The first run in November
 
@@ -94,10 +102,10 @@ It used an earlier version of the strategy, with the concise note in both agents
 
 | Model | Concise, runs 1 / 2 | Corrector, runs 1 / 2 | Difference (pp) | 95% CI |
 |---|---|---|---|---|
-| DeepSeek V4.1 Flash | 63.1 / 67.3 | 72.8 / 77.0 | +9.7 | +5.7 to +13.7 |
-| Qwen 3.6 35B | 66.9 / 65.4 | 67.1 / 68.2 | +1.5 | −1.3 to +3.8 |
-| Gemma 4 31B | 23.1 / 17.8 | 19.3 / 28.3 | +3.4 | −3.1 to +8.6 |
-| Apertus v1.5 70B | 18.4 / 18.9 | 19.2 / 19.4 | +0.7 | −1.7 to +3.3 |
+| DeepSeek V4.1 Flash | 63.1 / 67.3 | 72.8 / 77.0 | +9.7 | +5.8 to +13.6 |
+| Qwen 3.6 35B | 66.9 / 65.4 | 67.1 / 68.2 | +1.5 | −1.3 to +3.9 |
+| Gemma 4 31B | 23.1 / 17.8 | 19.3 / 28.3 | +3.4 | −1.8 to +8.1 |
+| Apertus v1.5 70B | 18.4 / 18.9 | 19.2 / 19.4 | +0.7 | −1.8 to +3.2 |
 
 DeepSeek's gain of 9.7 pp looked large, but 136 of its 170 additional rubric points came from answers that the concise run had left empty and that the proposer finished, on a night when DeepSeek's server was faster (49 and 58 tokens per second in its finished proposals against 42 and 50 in the concise answers). On the answers for which both the concise answer and the proposal had finished, DeepSeek scored 2.8 pp higher with the corrector (+0.9 to +4.8), and Qwen and Apertus less than 1 pp, with intervals that include zero. Gemma's server garbled much of run 1, and 110 of its 241 answers in that run fell back on the proposal.
 
@@ -105,7 +113,7 @@ DeepSeek's gain of 9.7 pp looked large, but 136 of its 170 additional rubric poi
 
 ## Against the other experiments
 
-Scores from different nights and setups can only be compared descriptively. Ten days apart, the continuation-only arm of this page agrees with that of the RAG experiment within 1 pp for every model but Gemma (31.1 against 27.5). The [combined experiment](combined.md) measures the corrector and RAG together.
+The [combined experiment](combined.md) measures the corrector differently: there it checks the saved responses of the continuation-only arm, so both configurations share their initial responses. For DeepSeek, Qwen and Apertus the two designs give similar estimates, but for Gemma they differ, −3.0 pp here against +6.6 pp without RAG there. Scores from different nights and setups can otherwise only be compared descriptively; ten days apart, the continuation-only arm of this page agrees with that of the RAG experiment within 1 pp for every model but Gemma (31.1 against 27.5).
 
 <details>
 <summary>The scores of every experiment on the 241 questions</summary>

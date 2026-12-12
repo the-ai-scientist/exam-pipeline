@@ -62,7 +62,7 @@ Agreement between graders does not show whether they grade correctly, so we made
 - **50 randomly sampled answers**, at most one per question, in six strata (no figures, figures in the question, figure as the solution; graders agreeing or not). The answers on which the graders disagreed were sampled more often, and each answer is weighted by its stratum's size over the number drawn from it, so the results describe the 1,872 written answers that every complete grader of their kind graded. Since at most one answer was drawn per question, the weights are approximate.
 - **The 25 answers on which the complete graders disagreed most**, at most one per question and none of the 50. All 25 have figures.
 
-Each answer was graded per criterion from the same text and figures the graders were sent, before the graders' points were looked at. Every grade was then checked by hand against the official solution on a review sheet, and none had to be changed. The 95% confidence intervals below resample the answers 2,000 times with their weights, unlike the other intervals of the project, which resample problems.
+Each answer was graded per criterion from the same text and figures the graders were sent, before the graders' points were looked at. Every grade was then checked by hand against the official solution. The 95% confidence intervals below resample the answers 2,000 times with their weights, unlike the other intervals of the project, which resample problems.
 
 The mean absolute gap shows how far grades were from the reference. The signed gap shows whether graders awarded more or fewer points on average.
 
