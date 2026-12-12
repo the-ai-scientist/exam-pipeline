@@ -32,7 +32,7 @@ Krippendorff's α measures the agreement of several graders, from 0 for agreemen
 
 ![A model's score under each of the seven grading passes](figures/graders-v2/ranking.png)
 
-<sub><i>Each dot is a model's score under one of the seven grading passes, and dots with nearly equal scores overlap. The spread is the model's highest score minus its lowest. The dash marks gpt-oss-120b, which answered only the questions without figures.</i></sub>
+<sub><i>Each dot is one grading pass; close dots overlap. The spread is the highest score minus the lowest. gpt-oss-120b (dash) answered only the questions without figures.</i></sub>
 
 Six of the seven passes put the models in the same order on the questions without figures, and five on the 235 questions that all seven graded. There, Qwen's score varies by 11 pp from one pass to another, but the gap between two neighbouring models changes by up to 6 pp. The choice of grader can therefore change the order only of models that score close together.
 
@@ -43,15 +43,15 @@ DeepSeek's grades for its own model were within the range of the other graders. 
 
 ![How closely each grader agrees with its panel](figures/graders-v2/consensus.png)
 
-<sub><i>Each grader's mean distance from the median of the other complete graders of its kind, on the written answers, in % of a question's points, with its 95% confidence interval from resampling the problems. Rings mark GLM-5.3 and Nemotron, which graded only some of the answers. Graders can agree and still share a mistake.</i></sub>
+<sub><i>Distance from the median of the other graders of the same kind. Graders can agree and still share a mistake.</i></sub>
 
 ![Points each grader gives each model, compared with the other graders](figures/graders-v2/family.png)
 
-<sub><i>Each cell is a grader's points on a model's answers minus the median of the other graders of its kind, leaving out the graders of the grader's and the model's developers, in % of a question's points. Bold values have a 95% confidence interval that excludes zero, and a dash means fewer than two graders to compare with. Only Qwen given the figures awards its own developer's model (outlined) more than the other graders do (+4.8%).</i></sub>
+<sub><i>A grader's points minus the median of the other graders of its kind, leaving out graders from either developer. Bold: the 95% interval excludes zero; dash: too few graders to compare. Only Qwen with figures gives its own model more than the others do (+4.8%).</i></sub>
 
 ![The same answers graded with and without the figures](figures/graders-v2/images.png)
 
-<sub><i>Each grader graded the same answers twice, once with the figures and once without; the lines on the right are 95% confidence intervals. On questions without figures (grey) both requests were identical, so they measure repeat grading: 94% of those answers got the same points both times. On questions with figures (blue) the share is 83%, on a different set of questions.</i></sub>
+<sub><i>Without figures (grey) the two requests were identical: 94% of answers got the same points both times, against 83% for questions with figures (blue), a different set of questions.</i></sub>
 
 </details>
 
@@ -64,17 +64,17 @@ Agreement between graders does not show whether they grade correctly, so we made
 
 Each answer was graded per criterion from the same text and figures the graders were sent, before the graders' points were looked at. Every grade was then checked by hand against the official solution on a review sheet, and none had to be changed. The 95% confidence intervals below resample the answers 2,000 times with their weights, unlike the other intervals of the project, which resample problems.
 
-The mean absolute gap shows how far a grader's points were from the reference. The signed gap, the grader's points minus the reference, shows whether it awarded more or fewer points on average.
+The mean absolute gap shows how far grades were from the reference. The signed gap shows whether graders awarded more or fewer points on average.
 
 ![Graders were farther from the reference on disputed answers](figures/graders-v2/accuracy.png)
 
-<sub><i>The Graded column counts the answers each pass graded: the text-only passes skip the questions whose solution is a figure, and GLM-5.3 and Nemotron graded only some of the answers.</i></sub>
+<sub><i>The Graded column shows how many answers each pass graded. Some passes covered different subsets.</i></sub>
 
-On the random sample, DeepSeek with figures, Kimi and DeepSeek are closest to the reference (3.1% to 3.3%), too close for the sample to rank them. On the disputed answers, which were selected because the graders disagreed, every grader is much further away: DeepSeek with figures by 23.3%, against 3.1% on the random sample. The passes did not all grade the same disputed answers, as the Graded column shows.
+The random sample was too small to distinguish the three closest grading passes. For DeepSeek with figures, the mean gap was 3.1% of a question's points on the random sample and 23.3% on the answers selected for high disagreement.
 
 ![On disputed answers, most graders awarded fewer points than the reference](figures/graders-v2/bias.png)
 
-<sub><i>The grader's points minus the reference, averaged over the answers. Rows and counts are as in the previous chart.</i></sub>
+<sub><i>Rows and counts as in the previous chart.</i></sub>
 
 On the random sample, both DeepSeek passes award about 3% fewer points than the reference (95% CI −5.4 to −0.7 with the figures), while Kimi and Qwen are not distinguishable from it. Reading the disputed answers showed that the graders differed from the reference mostly on partial credit and on equivalent methods: gpt-oss gave almost no partial credit, DeepSeek with figures rejected equivalent solutions that the exam's grading conventions explicitly accept, and Qwen with figures gave full marks to answers that solved a different problem. The reference applies the conventions' carry-forward rule (a step that correctly uses a wrong earlier result still earns its points) generously, which explains part of the gap.
 
