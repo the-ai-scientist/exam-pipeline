@@ -15,11 +15,12 @@ is converted the same way. `scripts/validate.py` checks what can be checked mech
 
 - **One problem file is one exercise with its own setup**: the smallest printed unit whose parts share an
   introduction, data or figures. In Hydrology that is a numbered question such as 2.4 (the "Tasks" are only
-  headings); in Grundbau it is an Aufgabe.
+  headings); in Foundation Engineering (*Grundbau*) it is an exercise (*Aufgabe*).
 - **The problem label is the exercise's printed number**: `2.4`, `1`, `A1`.
 - **A part label is the printed path below the problem.** Usually that is the letter: `a`. When the lettering
-  restarts inside printed sections, the section comes first, separated by a dot: Grundbau Aufgabe 1, Teil 2, a)
-  is part `2.a` (item `1.2.a`); Grundbau Aufgabe 4, Teil B, b) is part `B.b` (item `4.B.b`).
+  restarts inside printed sections, the section comes first, separated by a dot: in Foundation Engineering, exercise
+  (*Aufgabe*) 1, section (*Teil*) 2, a) is part `2.a` (item `1.2.a`); exercise 4, section B, b) is part `B.b` (item
+  `4.B.b`).
 - A problem without sub-parts has one part with the empty label `""`; its item ID is the problem label.
 - **Choice questions.** Lettered sub-questions are separate parts, even inside one choice question; the numbered
   statements of one true/false block are criteria of one part. A deduction the scheme applies across several
@@ -42,7 +43,8 @@ is converted the same way. `scripts/validate.py` checks what can be checked mech
     from prompts, since `label` and `points` carry them; a printed sub-heading of the part is kept as text
     without its label. Prompts start with the question text.
 - **Printed fallback values stay.** Values a handout gives for students who could not solve an earlier part
-  (Hydraulik's `[100 kPa]`, Grundbau's "Falls Sie a) nicht gelöst haben, nehmen Sie … an") are part of the
+  (Hydraulics I's `[100 kPa]`, Foundation Engineering's *"Falls Sie a) nicht gelöst haben, nehmen Sie … an"*, "if you
+  did not solve a), assume …") are part of the
   question. The exam `notes` say that results carried forward from a fallback value, or from the answer's own
   earlier result, earn the points; criteria give the fallback-based values next to the official ones where
   they can be computed.
