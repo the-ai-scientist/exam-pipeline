@@ -29,9 +29,9 @@ flowchart LR
     class solve,grade llm
 ```
 
-<sub><i>Orange marks the two steps that send requests to a language model. Every other step is plain code and runs offline.</i></sub>
+<sub><i>Orange marks the steps that call a language model.</i></sub>
 
-`solve`, `grade` and `report` are commands of [`pipeline.py`](../pipeline.py), and the charts come from [`analysis.py`](../analysis.py) and the experiment scripts ([step 7](#7-charts-and-comparisons)). `solve` and `grade` write one file per answer or grade, so a run that stops can be restarted and continues where it left off. The [command reference](reference/commands.md) lists every option.
+`solve` and `grade` save one file per answer or grade, so interrupted runs can resume. `report` writes CSV tables, which [`analysis.py`](../analysis.py) and the experiment scripts use to produce charts ([step 7](#7-charts-and-comparisons)). The [command reference](reference/commands.md) lists every option.
 
 ## 1. The exam in the question database
 
