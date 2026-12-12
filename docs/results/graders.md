@@ -30,11 +30,11 @@ GLM-5.3 is slow on long answers, so it graded only a random sample of 55 questio
 
 Krippendorff's α measures the agreement of several graders, from 0 for agreement no better than chance to 1 for identical grades. The four complete text-only graders reach α = 0.93 (95% CI 0.90 to 0.95) and the three graders given the figures 0.94 (0.92 to 0.96). This comes mostly from answers that the panel grades 0 or full marks: on the 390 and 394 answers whose median grade is partial credit, α drops to 0.52 (0.42 to 0.60) and 0.61 (0.53 to 0.69). Each grader's mean distance from the median of the others is between 4.3% and 6.3% of a question's points ([chart](figures/graders-v2/consensus.png)), but graders can agree and share a mistake.
 
-![Each model's score under each complete grader](figures/graders-v2/ranking.png)
+![A model's score under each of the seven grading passes](figures/graders-v2/ranking.png)
 
-<sub><i>Each dot is a model's score under one complete grader, on the questions without figures (left) and on the 235 questions that every complete grader graded (right). The spread is the distance between a model's highest and lowest score.</i></sub>
+<sub><i>Each dot is a model's score under one of the seven grading passes, and dots with nearly equal scores overlap. The spread is the model's highest score minus its lowest. The dash marks gpt-oss-120b, which answered only the questions without figures.</i></sub>
 
-On the questions without figures, six of the seven graders put the eight models in the same order, and no model's score moves by more than 6 pp from one grader to another. On the 235 questions that every complete grader graded, five of the seven agree on the order. There, Qwen's score moves by 11 pp from one grader to another and DeepSeek's by 9 pp, and the gap between two neighbouring models changes by up to 6 pp. The order of models only a few pp apart can therefore depend on the grader.
+Six of the seven passes put the models in the same order on the questions without figures, and five on the 235 questions that all seven graded. There, Qwen's score varies by 11 pp from one pass to another, but the gap between two neighbouring models changes by up to 6 pp. The choice of grader can therefore change the order only of models that score close together.
 
 Two more charts look at particular effects. A grader could favour the model of its own developer ([chart](figures/graders-v2/family.png)): only Qwen given the figures awards its own model more than the other graders do (+4.8% of a question's points), and DeepSeek's lean towards its own model (+2.6% as a text-only grader, −0.8% with the figures) is within the range of what the other graders give that model. Giving the graders the figures changes about one grade in ten, more than grading the same answers twice does ([chart](figures/graders-v2/images.png)): DeepSeek becomes slightly stricter with them (−2.4%), Qwen more lenient (+2.5%), and Kimi does not change.
 

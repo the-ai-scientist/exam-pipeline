@@ -36,15 +36,15 @@ import argparse
 import csv
 import json
 import sys
-from collections import Counter, defaultdict
+from collections import defaultdict
 from collections.abc import Callable
-from itertools import combinations, pairwise
+from itertools import combinations
 from pathlib import Path
 
 import numpy as np
 
 from analysis import (BLUE, DRAWS, GRID, INK, LABEL, MUTED, NUMBER, SECONDARY, SEED, SURFACE, frame, ink_for, label,
-                      listing, short, style)
+                      short, style)
 import matplotlib.pyplot as plt  # after analysis, which chooses the backend that writes files only
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.patches import Patch, Rectangle
@@ -605,65 +605,55 @@ def model_order(leaderboard: list[dict]) -> list[str]:
     return sorted(scores, key=lambda m: -np.median(scores[m]))
 
 
-def ranking_chart(rows: list[dict], footer: str, out: Path) -> str | None:
+NUMBER_WORDS = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine"}
+
+
+def ranking_chart(rows: list[dict], out: Path) -> str | None:
     """Every model's score under each complete grader, on the parts without figures and on every part all complete
-    graders graded: how far the grader moves a model, against the gaps between neighbouring models."""
+    graders graded: how far the grader moves a model. The caption in docs/results/graders.md explains how to read it,
+    so the chart has no subtitle, legend or footer, and its labels are large enough for the width of the docs."""
     rows = [r for r in rows if RETEST not in r["grader"]]
-    left_out = sorted({r["grader"] for r in rows if not r["complete"]})
     panels = []
-    for scope, title in (("parts without figures", "Without figures"),
-                         ("answers every complete grader graded", "On every part they all graded")):
+    for scope in ("parts without figures", "answers every complete grader graded"):
         scores = defaultdict(dict)  # model: {grader: score}
         for r in rows:
             if r["scope"] == scope and r["complete"]:
                 scores[r["model"]][r["grader"]] = r["score"]
-        graders = sorted({x for by_grader in scores.values() for x in by_grader})
-        if len(graders) >= 2:
-            panels.append((title, max(r["parts"] for r in rows if r["scope"] == scope), scores, graders))
+        count = len({x for by_grader in scores.values() for x in by_grader})
+        if count >= 2:
+            heading = ("Questions without figures" if scope == "parts without figures"
+                       else f"Questions graded by all {NUMBER_WORDS.get(count, count)} passes")
+            panels.append((f"{heading} ({max(r['parts'] for r in rows if r['scope'] == scope)})", scores))
     if not panels:
         return None
     models = model_order(rows)
-    models += sorted({m for _, _, scores, _ in panels for m in scores} - set(models))
-    fig, axes = plt.subplots(1, len(panels), figsize=(6 * len(panels) + 2.4, 0.5 * len(models) + 3.8), sharey=True,
+    models += sorted({m for _, scores in panels for m in scores} - set(models))
+    fig, axes = plt.subplots(1, len(panels), figsize=(5.2 * len(panels) + 1.6, 0.5 * len(models) + 2.3), sharey=True,
                              squeeze=False)
-    orders, gaps, moves, spreads, missing = [], [], [], [], set()
-    for ax, (title, parts, scores, graders) in zip(axes[0], panels):
-        rows_axis(ax, models, 0, 112)
+    spreads = []
+    for ax, (heading, scores) in zip(axes[0], panels):
+        rows_axis(ax, models, 0, 118)
         ax.set_xticks(range(0, 101, 20))
+        ax.tick_params(axis="x", labelsize=LABEL + 1)
+        ax.tick_params(axis="y", labelsize=LABEL + 3)
+        column = ax.get_xaxis_transform()  # x in scores, y in the height of the axes
         for y, model in enumerate(models):
             if model not in scores:
-                ax.text(1, y, "–", va="center", fontsize=LABEL, color=MUTED)
-                missing.add(model)
+                ax.text(1, y, "–", va="center", fontsize=LABEL + 3, color=MUTED)
                 continue
             values = list(scores[model].values())
-            ax.scatter(values, [y] * len(values), s=45, color=BLUE, edgecolor=SURFACE, linewidth=1.5, zorder=3)
+            ax.scatter(values, [y] * len(values), s=40, color=BLUE, edgecolor=SURFACE, linewidth=0.9, zorder=3)
             spreads.append(max(values) - min(values))
-            ax.text(106, y, f"{spreads[-1]:.0f}", va="center", ha="center", fontsize=NUMBER, color=SECONDARY)
-        ax.text(106, -0.75, "spread", va="bottom", ha="center", fontsize=NUMBER, color=SECONDARY)
-        ax.set_title(f"{title} ({parts} parts)")
-        ax.set_xlabel("score, % of the maximum points")
-        order = sorted(scores, key=lambda m: -np.median(list(scores[m].values())))
-        same = Counter(tuple(sorted(scores, key=lambda m: -scores[m].get(x, -1))) for x in graders).most_common(1)
-        orders.append((title.lower(), same[0][1], len(graders)))
-        for a, b in pairwise(order):
-            between = [scores[a][x] - scores[b][x] for x in graders if x in scores[a] and x in scores[b]]
-            gaps.append(float(np.median(between)))
-            moves.append(max(between) - min(between))
-    (where, same, count), rest = orders[0], orders[1:]
-    subtitle = (f"{where.capitalize()}, {same} of the {count} complete graders give the models the same order"
-                + "".join(f"; {w}, {s} of {c}" for w, s, c in rest) + ".\n"
-                + (f"The closest neighbours in the order are {min(gaps):.0f} point{'s' * (round(min(gaps)) != 1)} "
-                   f"apart, and the grader changes the gap between two neighbours by up to {max(moves):.0f} points;\n"
-                   if gaps else "")
-                + f"a model's own score moves by up to {max(spreads):.0f} points from one grader to another (spread).")
-    if left_out:
-        subtitle += (f"\n{listing(left_out)} graded only some of the answers and "
-                     f"{'is' if len(left_out) == 1 else 'are'} left out.")
-    if missing:
-        subtitle += f" A dash: {listing(sorted(missing))} was given only the parts without figures."
-    legend = [(plt.Line2D([], [], marker="o", linestyle="", markersize=7, color=BLUE, markeredgecolor=SURFACE),
-               "score under one complete grader")]
-    return save(fig, "Each model's score under each complete grader", subtitle, footer, legend, out, "ranking.png", 0.13)
+            ax.text(117, y, f"{spreads[-1]:.0f}", va="center", ha="right", fontsize=NUMBER + 3, color=INK)
+        ax.text(117, 1.01, "Spread (pp)", transform=column, va="bottom", ha="right", fontsize=LABEL, color=SECONDARY)
+        ax.set_title(heading, fontsize=LABEL + 2, pad=26)
+        ax.set_xlabel("Score (% of the maximum points)", fontsize=LABEL + 2, color=INK, labelpad=8)
+    frame(fig, f"A model's score can vary by up to {max(spreads):.0f} percentage points across graders", "", "",
+          top=1.35, bottom=0.95, left=0.19)
+    fig.subplots_adjust(wspace=0.14)
+    fig.savefig(out / "ranking.png", dpi=200, bbox_inches="tight")
+    plt.close(fig)
+    return "ranking.png"
 
 
 def consensus_chart(rows: list[dict], footer: str, out: Path) -> str | None:
@@ -819,8 +809,7 @@ def main(argv: list[str] | None = None) -> None:
     unchecked = "agreement between graders, not correctness (checked in docs/results/graders.md)"
     written = (f"written answers only: an empty answer gets 0 without a request · {unchecked} · 95% intervals: which "
                f"problems happen to be in the benchmark ({DRAWS:,} draws)")
-    charts = [ranking_chart(tables["leaderboard"], "every answer counts, an empty one as 0; an answer a grader failed "
-                            f"to grade is left out · {unchecked}", out),
+    charts = [ranking_chart(tables["leaderboard"], out),
               consensus_chart(tables["consensus"], written, out),
               family_chart(tables["bias"], model_order(tables["leaderboard"]), complete, written, out),
               images_chart(tables["images"], written, out)]
