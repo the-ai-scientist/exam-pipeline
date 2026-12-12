@@ -36,7 +36,20 @@ Krippendorff's α measures the agreement of several graders, from 0 for agreemen
 
 Six of the seven passes put the models in the same order on the questions without figures, and five on the 235 questions that all seven graded. There, Qwen's score varies by 11 pp from one pass to another, but the gap between two neighbouring models changes by up to 6 pp. The choice of grader can therefore change the order only of models that score close together.
 
-Two more charts look at particular effects. A grader could favour the model of its own developer ([chart](figures/graders-v2/family.png)): only Qwen given the figures awards its own model more than the other graders do (+4.8% of a question's points), and DeepSeek's lean towards its own model (+2.6% as a text-only grader, −0.8% with the figures) is within the range of what the other graders give that model. Giving the graders the figures changes about one grade in ten, more than grading the same answers twice does ([chart](figures/graders-v2/images.png)): DeepSeek becomes slightly stricter with them (−2.4%), Qwen more lenient (+2.5%), and Kimi does not change.
+DeepSeek's grades for its own model were within the range of the other graders. Giving graders the figures changed about one grade in ten, more often than grading the same answers twice did.
+
+<details>
+<summary>Additional grader checks</summary>
+
+![Points each grader gives each model, compared with the other graders](figures/graders-v2/family.png)
+
+<sub><i>Each cell is how many more or fewer points a grader awards a model's answers than the other graders do, in % of a question's points. An outlined cell pairs a grader with the model of its own developer. Only Qwen given the figures awards its own model more than the other graders do (+4.8%).</i></sub>
+
+![The same answers graded with and without the figures](figures/graders-v2/images.png)
+
+<sub><i>Each grader graded the same answers twice, once with the figures and once without. On questions without figures (grey) the difference is the grader's own variation. On questions with figures (blue), DeepSeek becomes slightly stricter with them (−2.4% of a question's points), Qwen more lenient (+2.5%), and Kimi does not change.</i></sub>
+
+</details>
 
 ## Check against reference grades
 
