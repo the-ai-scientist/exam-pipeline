@@ -92,7 +92,14 @@ Some of Gemma's answers end in garbled text: a phrase repeated until the limit, 
 
 ## The pilot
 
-Before the full run, a pilot on 27 November tested RAG on the 35 questions of Structural Analysis I and II, three runs, with a smaller corpus and a first version of the retrieval. DeepSeek rose from 80.9% to 84.0%, Qwen from 52.6% to 56.8% and Gemma from 28.2% to 32.4%, while Apertus stayed at about 6%, but with only six problems none of these differences was statistically significant. The pilot also changed the retrieval: searching with the problem's introduction before every question gave 13 of the 35 questions the same passages as another question of their problem, so the full run also searches with the question alone.
+Before the full run, a pilot on 27 November tested RAG on the 35 questions of Structural Analysis I and II, three runs, with a smaller corpus and a first version of the retrieval. With only six problems, none of its differences was statistically significant. The pilot also changed the retrieval: searching with the problem's introduction before every question gave 13 of the 35 questions the same passages as another question of their problem, so the full run also searches with the question alone.
+
+<details>
+<summary>The pilot's scores</summary>
+
+DeepSeek rose from 80.9% to 84.0%, Qwen from 52.6% to 56.8% and Gemma from 28.2% to 32.4%, while Apertus stayed at about 6%.
+
+</details>
 
 ## Limits
 

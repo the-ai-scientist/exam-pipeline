@@ -17,7 +17,14 @@ The [corrector](corrector.md) and [RAG](rag.md) each raised the scores by a few 
 
 The two configurations without a corrector are runs 1–3 of the RAG experiment ([rag.md](rag.md)). For the two configurations with a corrector, `solve --proposals` reused each of those responses as the proposal and sent only the corrector's request ([harnesses.md](../harnesses.md#the-corrector)). Each corrected answer is therefore paired with the very response it corrects, which removes the variability of the first response from the corrector's effect. The effect of RAG, on the other hand, compares responses generated separately, although at the same time on the same servers.
 
-**When the proposal's grade is used.** So that the grader's noise on an unchanged answer does not count as an effect of the corrector, a corrected answer keeps the grade of its proposal when its final text is the proposal's, or when no corrected answer was saved. The first case is mostly answers whose corrector output was unusable, so the strategy handed in the proposal: 60 of Gemma's 723 answers without RAG and 86 with it, 13 and 14 of Apertus's, and one answer each of DeepSeek and Qwen with RAG. In nine more, the corrector wrote out the proposal unchanged. The second case, a corrector request cut off or refused by the server, happened for two answers of DeepSeek and one of Apertus, all with RAG. One answer of DeepSeek got no valid grade in one configuration and is left out of all four.
+**When the proposal's grade is used.** So that the grader's noise on an unchanged answer does not count as an effect of the corrector, a corrected answer keeps the grade of its proposal when its final text is the proposal's, or when no corrected answer was saved. One answer of DeepSeek got no valid grade in one configuration and is left out of all four.
+
+<details>
+<summary>How often the proposal's grade was used</summary>
+
+The first case is mostly answers whose corrector output was unusable, so the strategy handed in the proposal: 60 of Gemma's 723 answers without RAG and 86 with it, 13 and 14 of Apertus's, and one answer each of DeepSeek and Qwen with RAG. In nine more, the corrector wrote out the proposal unchanged. The second case, a corrector request cut off or refused by the server, happened for two answers of DeepSeek and one of Apertus, all with RAG.
+
+</details>
 
 **Scores and statistics.** Each difference, in percentage points (pp), has a 95% confidence interval from a bootstrap over the 86 problems, with the same draws for every configuration. We call a difference statistically significant when its interval excludes zero, without correcting for the number of comparisons ([details](../benchmark.md#scores-and-statistics)).
 
@@ -72,6 +79,11 @@ For DeepSeek and Qwen, the corrector's gain comes mostly from the calculations a
 
 ## Run by run
 
+Without RAG, the corrector raises the score in every run for every model. With RAG it does so in every run for DeepSeek and Qwen, while Gemma's and Apertus's runs scatter around a small gain.
+
+<details>
+<summary>The corrector's change in each run</summary>
+
 | Model | Corrector without RAG, runs 1 / 2 / 3 | Corrector with RAG, runs 1 / 2 / 3 |
 |---|---|---|
 | DeepSeek V4.1 Flash | +1.6 / +3.1 / +4.8 | +3.0 / +1.7 / +2.2 |
@@ -79,7 +91,7 @@ For DeepSeek and Qwen, the corrector's gain comes mostly from the calculations a
 | Gemma 4 31B | +5.1 / +7.2 / +7.5 | −0.5 / +2.0 / +6.5 |
 | Apertus v1.5 70B | +2.3 / +0.4 / +1.3 | +1.4 / +0.2 / −0.2 |
 
-Without RAG, the corrector raises the score in every run for every model. With RAG it does so in every run for DeepSeek and Qwen, while Gemma's and Apertus's runs scatter around a small gain.
+</details>
 
 ## Against the earlier comparison of the corrector
 
