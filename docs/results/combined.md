@@ -52,7 +52,7 @@ The interaction is the corrector's gain with RAG minus its gain without RAG; it 
 | Gemma 4 31B | +6.6 (+3.4 to +10.2) | +2.7 (+0.7 to +4.8) | +1.1 (−2.6 to +5.7) | −2.8 (−5.7 to +0.6) | +3.8 (+0.3 to +8.5) | −3.9 (−8.1 to +0.1) |
 | Apertus v1.5 70B | +1.3 (+0.6 to +2.1) | +0.5 (−0.7 to +1.5) | +2.8 (+0.3 to +5.8) | +2.0 (−0.6 to +4.9) | +3.3 (+0.7 to +6.3) | −0.9 (−2.3 to +0.4) |
 
-<sub><i>Changes in percentage points with their 95% confidence intervals. Both: the two components together against neither. The interaction is computed from the scores.</i></sub>
+<sub><i>Changes in percentage points with their 95% confidence intervals. Both: the two components together against neither. The interaction is computed from the scores. Differences are computed before rounding.</i></sub>
 
 For Gemma the corrector gains 6.6 pp without RAG and only 2.7 pp with it, so its interaction of −3.9 pp (−8.1 to +0.1) only just includes zero. By question type, Gemma's interaction is statistically significant on the explanations (−13.2 pp, 95% CI −24.0 to −3.2), the multiple-choice questions (−8.9 pp, −23.2 to −2.4) and the questions without figures (−16.8 pp, −28.6 to −6.1), but these subgroup results are exploratory ([Limits](#limits)). A possible explanation, not tested answer by answer, is that both components improve the same answers of Gemma, mostly its explanations.
 
@@ -67,7 +67,7 @@ For Gemma the corrector gains 6.6 pp without RAG and only 2.7 pp with it, so its
 
 <sub><i>Without RAG, runs 1 to 3, on the answers of the comparison (one answer of DeepSeek without a valid grade is left out). Raised, lowered or same: the corrected answer's grade against the grade of the response it corrects. Proposal handed in: the answers for which the strategy handed in the proposal because the corrector's output was unusable; they keep its grade and are not counted in the other columns. The few answers in which the corrector wrote out the proposal unchanged also keep its grade and count as the same grade.</i></sub>
 
-The corrector changes the grade of a fifth to a quarter of the answers, and of 36% of Gemma's, and it raises more grades than it lowers for every model: more than twice as many for Gemma and almost twice as many for DeepSeek. Qwen's corrector raises 105 grades but also lowers 86, which is why its net gain is small. The corrector takes about as long as the initial response, so an answer with it takes about twice the time.
+The corrector changes the grade of a fifth to a quarter of the answers, and of 36% of Gemma's, and it raises more grades than it lowers for every model: more than twice as many for Gemma and almost twice as many for DeepSeek. Qwen's corrector raises 105 grades but also lowers 86, which is why its net gain is small. The corrector's request takes about as long as the initial response or less (last column); [corrector.md](corrector.md#cost) compares the total time per answer.
 
 By question type, the corrector's gain for DeepSeek and Qwen comes mostly from the calculations and the questions with a figure, whose key results its instruction asks it to recompute. For Gemma it comes from the explanations (+21.9 pp without RAG) and the questions without a figure (+23.1 pp), the same questions on which RAG helps Gemma most.
 

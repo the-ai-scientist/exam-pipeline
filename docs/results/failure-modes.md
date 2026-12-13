@@ -33,7 +33,7 @@ The strong models lose few points on explanations and on questions without figur
 
 <sub><i>The same split for the strong models, exam by exam, sorted by the share of points earned.</i></sub>
 
-In Physics, Geology and Petrography and Hydrology the strong models earn almost all the points, while in Reinforced Concrete, Structural Analysis I and II and Foundation Engineering they earn less than half and lose most of the rest to empty answers.
+In Physics, Geology and Petrography and Hydrology the strong models earn almost all the points, while in Reinforced Concrete, Structural Analysis I and II, Foundation Engineering and Hydraulic Engineering they earn less than half and lose most of the rest to empty answers.
 
 Calculations, drawings and figures are concentrated in the structural and geotechnical exams, so the two charts overlap. Comparing questions within the same exam, a figure in the question went with more empty answers, by an estimated 4 pp (95% CI +1 to +8), while its association with the score of the written answers is uncertain, an estimated 6 pp lower (95% CI −13 to +1).
 

@@ -33,13 +33,13 @@ Before any request, the command prints what it selected, such as `selected 37 it
 
 For each model, each run (`--runs`, or only run N with `--run N`) and each item, `solve` lets the model answer through a harness. The default, the bare strategy alone, sends one request with the exam's instructions, the problem's introduction, the question's ID and points, and the question. All of it comes from the database's solver view, so the solution, rubric, grading notes and solution figures never reach a model under test, whatever the harness. With `--images` the question's figures are sent as images before the text, and the answers go into `<model>-images/`.
 
-The harness is chosen with these options, which [harnesses.md](../harnesses.md) describes:
+The harness is chosen with these options, which [harnesses.md](../harnesses.md) describes; [harness-code.md](harness-code.md) explains how to change or add a component:
 
 | Option | Effect |
 |---|---|
 | `--harness NAME` | the strategy: `bare` (the default), `correct` or `judge` |
 | `--sandbox` | lets every agent run Python (`--sandbox-backend docker\|apptainer\|local`, `--sandbox-image`) |
-| `--continuations N` | continues a request that timed out in up to N further requests given the model's reasoning (`--continue-mode conclude\|think`, conclude by default) |
+| `--continuations N` | continues a request that timed out in up to N further requests given the model's reasoning (`--continue-mode conclude\|think`, conclude by default); only a request that reached `--time-limit` is continued, so it needs a time limit |
 | `--rag PASSAGES` | adds to every request the passages that `retrieval.py` retrieved for the question beforehand ([harness-code.md](harness-code.md#building-the-rag-passages)) |
 | `--concise` | adds the concise note; every modifier has a switch of its own |
 
@@ -49,7 +49,7 @@ Three limits apply to an answer, and they are separate:
 
 | Limit | Option and default | What it covers |
 |---|---|---|
-| Budget of an agent | `--max-tokens` (16,000; every run script since v2 passes 48,000) and `--time-limit S` (none) | all the requests of one agent together, reasoning included; an answer that reaches either is kept as written, with finish reason `length` or `time` |
+| Budget of an agent | `--max-tokens` (16,000; every [run script](../../runs/README.md) since v2 passes 48,000) and `--time-limit S` (none) | all the requests of one agent together, reasoning included; an answer that reaches either is kept as written, with finish reason `length` or `time` |
 | Continuation allowance | `--continuations N` | each continuation gets a fresh budget of a bare answer, on top of the agent's |
 | Silence timeout | `--timeout` before the command (`API_TIMEOUT_SECONDS` of the `.env` file, or 600) | one request that receives nothing for this long is given up and counts as failed, so it is sent again at the next start |
 
@@ -62,12 +62,12 @@ Without the sandbox, `solve` keeps the requests of an answer in progress in `<it
 <details>
 <summary>What an answer file records</summary>
 
-The answer file keeps the reply together with the settings: token limit, prompt version, the figures sent, the question's fingerprint, the time and the tokens. Answers given through a harness also keep:
+The answer file keeps the reply together with the settings: token limit, prompt version, the figures sent, the question's fingerprint, the time and the tokens. Every answer since the harnesses were added also keeps:
 
 - `harness` and `harness_version`: the harness's name and the versions of its parts;
 - `submitted_by`: the agent that wrote the graded answer, and `figures`: the figures included in the answer, saved in `<item>.figures/`;
 - `agents`: each agent's requests, tokens and seconds, and `code_runs`: every run of code;
-- `trace`: every request, with the agent, the messages as sent (images replaced by a placeholder), the reply, the model's reasoning (kept even when the request timed out), how it ended, its tokens and time, and when it started and ended (`started`, `ended`, UTC). A continuation is marked with its number (`continuation`), and a request taken over from `<item>.partial.json` is marked `replayed`.
+- `trace`: every request, with the agent, the messages as sent (images replaced by a placeholder), the reply, the model's reasoning (kept even when the request timed out), how it ended, its tokens and time, and when it started and ended (`started`, `ended`, UTC). A continuation is marked with its number (`continuation`), and a request taken over from `<item>.partial.json` or from `--proposals` is marked `replayed`.
 
 `finish_reason` says how the last request of the agent that wrote the answer ended and `first_finish_reason` how its first one did, so an answer that a continuation finished has `first_finish_reason` `time` and `finish_reason` `stop`.
 
@@ -94,7 +94,7 @@ The reply follows a JSON schema that the server enforces (`--no-schema` leaves i
 
 ## report
 
-`report` collects the grades of the selected items for one harness, the bare strategy alone by default; `--harness`, `--sandbox`, `--continuations`, `--rag` and the modifier switches choose another, so every chart and table made from one report compares the models under the same harness. It compares each grade's fingerprints with today's items: a grade is stale when the answer, its figures or the question have changed, or when the solution, rubric or notes it was graded with have changed, and stale grades are listed but not counted. It warns when the answers were given with several prompt versions, and writes into `_reports/<exam-or-group>[_<filters>][~<harness>]/`: the exam ID for one exam, the subjects joined by `+` for up to three, or `<N>-exams` for more, then the filters if any, and the harness for any harness other than the bare strategy alone, such as `_reports/synthetic-ml_2026_hs/` or `_reports/10-exams~bare+concise/`:
+`report` collects the grades of the selected items for one harness, the bare strategy alone by default; `--harness`, `--sandbox`, `--continuations` (with `--continue-mode`), `--rag` and the modifier switches choose another, so every chart and table made from one report compares the models under the same harness. It compares each grade's fingerprints with today's items: a grade is stale when the answer, its figures or the question have changed, or when the solution, rubric or notes it was graded with have changed, and stale grades are listed but not counted. It warns when the answers were given with several prompt versions. It writes into `_reports/<exam-or-group>[_<filters>][~<harness>]/`: the exam ID for one exam, the subjects joined by `+` for up to three, or `<N>-exams` for more, then the filters if any, and the harness for any harness other than the bare strategy alone, such as `_reports/synthetic-ml_2026_hs/` or `_reports/10-exams~bare+concise/`:
 
 - `items.csv`: one row per grade, with the item, its answer types and figures, the points and maximum, how the answer ended and its length, and the grade's attempts, seconds and tokens;
 - `answers.csv`: one row per answer, graded or not, so that an answer the grader failed to grade can be told from one that never arrived;
@@ -114,7 +114,7 @@ The percentage is given only when every selected item has a valid grade, so that
 | `overall.png` | each model's score on the questions without any figure, which in v2 were the only questions every model was given |
 | `points.png` | where each model's points went: earned, lost on wrong answers, lost on empty answers or answers never received |
 | `figures.png` | the score on the questions without figures and on those with figures in the question or the solution |
-| `types.png` | the score per question type: calculation, explanation, multiple choice, drawing |
+| `types.png` | the score per question type: calculation, explanation, multiple choice, and drawing for a grader given the figures; a question of several types counts in each of them |
 | `by_exam.png` | the score per exam, hatched where at least a quarter of a model's answers were empty or never received |
 
 Scores and their 95% intervals are computed as in [benchmark.md](../benchmark.md#scores-and-statistics): an empty answer scores 0, an answer the grader failed to grade is left out and shown apart, and the intervals come from 2,000 bootstrap draws of the problems. A ring next to a dot gives the score over the answers written out only, which is optimistic, since the questions with empty answers are the harder ones. `statistics.csv` gives the difference between the best model and each other one on the same draws, and `overall.png` marks the models whose difference from the best is not statistically significant.
@@ -144,7 +144,7 @@ Scores and their 95% intervals are computed as in [benchmark.md](../benchmark.md
 
 All requests go through `LLM.chat` in [`llm.py`](../../llm.py), which reads the server address and key from `~/dslab-private/.env` (`--env` changes it) and receives the reply as a stream. A request that receives nothing for `API_TIMEOUT_SECONDS` of the `.env` file (600 if it is not set) is given up and counts as failed; `--timeout` sets another value for one command, which helps when a server stops replying without closing the connection.
 
-The Swiss AI server accepts at most 15 requests per minute per key, over all models together, and counts refused requests too. `--rate N` spreads a command's requests evenly, one every 60/N seconds; we use `--rate 13` with one command at a time. The time recorded for an answer starts once the server has accepted it, so waiting for the rate limit does not count as the model's time.
+The Swiss AI server accepts at most 15 requests per minute per key, over all models together, and counts refused requests too. `--rate N` spreads a command's requests evenly, one every 60/N seconds; we use `--rate 13` with one command at a time.
 
 No temperature is sent unless one is given (`--temperature`), so each model runs with its recommended settings. Answers and grades record the prompt version (`PROMPT_VERSION` in `prompts.py`), and results made with different versions are not comparable.
 
@@ -159,7 +159,7 @@ A reply that stops before the model has finished, other than at the token limit,
 
 - `models` lists the models on the server. Those starting with `CSCS-Inference/` run at CSCS and those starting with `RCP-AIaaS/` at EPFL's RCP.
 - `vision` checks which models read images, with a generated picture of a random number; `--detailed` tries five variants, such as three images in one request. Models that pass can be used with `--images`.
-- `view <exam> --solver <model>` writes one model's answers to one exam as a web page, with the solution and rubric folded underneath, for checking by hand. It reads the answers of the bare harness only, so it does not find those of a run with the continuation or another harness. The graders' points are added only with `--grades`, so the answers can be checked blind first. Open the page in a browser, not in an editor that shares open files with an AI assistant.
+- `view <exam> --solver <model>` writes one model's answers to one exam as a web page, with the solution and rubric folded underneath, for checking by hand, into `<results>/<exam_id>/view/<model>-run<k>.html` (`--run` picks the run). It reads the answers of the bare harness only, so it does not find those of a run with the continuation or another harness. The graders' points are added only with `--grades`, so the answers can be checked blind first. Open the page in a browser, not in an editor that shares open files with an AI assistant.
 
 To use a model in Ollama instead of the Swiss AI server, start it with `OLLAMA_CONTEXT_LENGTH=32768 ollama serve` and put `--env ollama.env` before the command.
 
@@ -193,12 +193,11 @@ The modules that the [README](../../README.md#repository-structure) does not des
 ```text
 exams.py             reads the exams of the database: checks, items, filters
 prompts.py           the instructions for the models under test and the grader
-exam_items.py        the shape of items, answers and grades (ExamItem, AnswerFile, GradeFile), and the check of the
-                     grader's replies
-llm.py               the connection to the server, its rate limit, and fake models for the tests
+exam_items.py        shapes of items, answers and grades; grader-reply check
+llm.py               server connection, rate limit, fake models for the tests
 analysis.py          charts and bootstrap statistics of a report
-graders.py           agreement, bias and costs of several graders on the same answers
-failures.py          where the models fail: question types, empty and wrong answers, runs, rubric steps
+graders.py           agreement, bias and cost of several graders
+failures.py          where models fail: question types, empty or wrong answers
 tools.py             the helper commands models, vision and view
 common.py, images.py shared helpers: files, names, images
 ```

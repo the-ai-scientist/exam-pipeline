@@ -2,7 +2,7 @@
 
 This page asks whether passages from a course's study material raise the models' scores, and on which questions. Each model answered every question in two configurations, five runs each and both with the timeout continuation: without RAG, and with five short passages of the course's material, retrieved by searching that material with the question ([harnesses.md](../harnesses.md#retrieval-augmented-generation-rag) describes the corpus and the retrieval). Students prepare for these exams with the same kind of material.
 
-**In short.** Over all ten exams, every model scores a little higher with RAG, by 1.4 to 3.2 pp, but only Qwen's and Apertus's intervals exclude zero. In an exploratory split, every model gains significantly on the questions without a figure in the prompt, from 4.5 pp (DeepSeek) to 21.7 pp (Gemma), while on the questions with a figure, which include almost all calculations, no model gains measurably and Gemma loses.
+**In short.** Over all ten exams, every model scores a little higher with RAG, by 1.4 to 3.2 pp, but only Qwen's and Apertus's intervals exclude zero. In an exploratory split, every model gains significantly on the questions without a figure in the prompt, from 4.5 pp (DeepSeek) to 21.7 pp (Gemma), while on the questions with a figure, which include most calculations, no model gains measurably and Gemma loses.
 
 ## Setup
 
@@ -48,7 +48,7 @@ Every model gains on the 95 questions without a figure in the prompt, by 4.5 to 
 
 ![Gemma and Apertus gained most on explanations and on questions without a figure](figures/rag-full/rag_scores.png)
 
-<sub><i>Hollow dot: score without RAG; filled dot: with RAG. The line between them is red where the score is lower with RAG. The question types are those of the question database ([benchmark.md](../benchmark.md#the-exams)).</i></sub>
+<sub><i>Hollow dot: score without RAG; filled dot: with RAG. The line between them is red where the score is lower with RAG, and the totals over all questions are dark grey. The question types are those of the question database ([benchmark.md](../benchmark.md#the-exams)).</i></sub>
 
 On the explanations Gemma rises from 28.9% to 49.0% and Apertus from 53.9% to 71.0%, while DeepSeek and Qwen start higher and change less. On the calculations and the questions with a figure the dots of DeepSeek, Qwen and Apertus lie close together, and Gemma's score falls.
 
@@ -117,7 +117,7 @@ Exercise sheets are worded like exam questions, so the retrieval ranks them high
 <details>
 <summary>The sources of the passages</summary>
 
-157 of the 230 documents supplied at least one passage. In six of the ten courses the main source was a student's summary or notes, which supplied a fifth to a third of the course's passages. In Hydraulics I and Reinforced Concrete almost all the passages taken from exercise sheets were the statements of other exercises, not their solutions: 101 of the 135 passages of Hydraulics I and 31 of the 80 of Reinforced Concrete. On these two exams no model's score changed by more than 4 pp.
+157 of the 230 documents supplied at least one passage. In six of the ten courses the main source was a student's summary or notes, which supplied a fifth to a third of the course's passages. In Hydraulics I and Reinforced Concrete many of the passages taken from exercise sheets were the statements of other exercises, not their solutions: 101 of the 135 passages of Hydraulics I and 31 of the 80 of Reinforced Concrete. On these two exams no model's score changed by more than 4 pp.
 
 </details>
 

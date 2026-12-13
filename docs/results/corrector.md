@@ -21,7 +21,7 @@ A difference is the mean of the corrector arm's three runs minus that of the con
 
 ![Only DeepSeek scored clearly higher with the corrector](figures/correct-continue/correct_vs_bare.png)
 
-<sub><i>Each dot is one run over the same 241 questions (832 points), with both arms run at the same time and graded by DeepSeek V4.1 Flash; where two runs score almost the same their dots overlap. On the right, the difference of the means with its 95% confidence interval, which reflects which problems are in the benchmark rather than the variation between runs.</i></sub>
+<sub><i>Each dot is one run over the same 241 questions (832 points), with both arms run at the same time and graded by DeepSeek V4.1 Flash; where two runs score almost the same their dots overlap, and a dotted line joins the runs of one arm. On the right, the difference of the means with its 95% confidence interval, which reflects which problems are in the benchmark rather than the variation between runs.</i></sub>
 
 | Model | Continuation only, runs 1 / 2 / 3 | Continuation + corrector, runs 1 / 2 / 3 | Difference per run | Mean, without → with the corrector | Difference (pp) | 95% CI |
 |---|---|---|---|---|---|---|
@@ -30,13 +30,13 @@ A difference is the mean of the corrector arm's three runs minus that of the con
 | Gemma 4 31B | 27.2 / 35.5 / 30.6 | 20.5 / 34.7 / 29.2 | −6.6 / −0.8 / −1.4 | 31.1 → 28.1 | −3.0 | −7.7 to +1.7 |
 | Apertus v1.5 70B | 17.4 / 18.4 / 19.3 | 19.7 / 18.8 / 20.2 | +2.3 / +0.4 / +0.8 | 18.4 → 19.5 | +1.2 | −0.01 to +2.3 |
 
-<sub><i>Score in % of the maximum points over the 241 questions.</i></sub>
+<sub><i>Score in % of the maximum points over the 241 questions. Differences are computed before rounding.</i></sub>
 
 Qwen gained in the first two runs and lost 1.4 pp in the third, the run in which its continuation-only arm scored best. Gemma's runs differ by up to 14 pp within one arm, more than the difference between the arms ([below](#gemmas-garbled-answers)).
 
 ![Score change by exam with the corrector](figures/correct-continue/correct_by_exam.png)
 
-<sub><i>Mean of the corrector arm's three runs minus the continuation-only arm's, in % of the exam's maximum points. Blue cells are higher with the corrector, red cells lower; rows are sorted by the mean change over the four models.</i></sub>
+<sub><i>Mean of the corrector arm's three runs minus the continuation-only arm's, in percentage points of the exam's score. Blue cells are higher with the corrector, red cells lower; rows are sorted by the mean change over the four models.</i></sub>
 
 Most exams rest on three to five problems, so their cells move a lot: Gemma's column runs from +28 on Hydrology to −15 on Hydraulic Engineering, which more likely reflects when its answers were garbled than the corrector.
 

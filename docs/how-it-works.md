@@ -11,6 +11,7 @@ This page follows one exam question through the pipeline, from the question data
 | Grader | A separate language model that scores an answer against the official solution, one rubric criterion at a time. |
 | Run | One independent inference run: one answer of every model to every question. Runs are repeated because the same model gives different answers each time. |
 | Harness, component, configuration | The harness turns a question into one or more requests to the model under test and returns the final answer. It is built from components, such as the timeout continuation, the corrector and retrieval-augmented generation (RAG). A configuration is one combination of components, such as `bare+continue` (a single request with the continuation). [harnesses.md](harnesses.md) describes them. |
+| Strategy, agent | The strategy decides which requests answer a question. `bare` sends one; the corrector strategy has two agents, the proposer and the corrector, which send their own requests to the model under test. Each agent has its own token and time budget. |
 | Truncated, timed out, empty, never received | An answer is truncated when its request reached the token limit or the time limit (it timed out). It keeps what the model had written. It is empty when the model had not written any answer text yet, and never received when the server ended the request and returned nothing. |
 | Score, difference | A score is the points earned as a percentage of the maximum points. A difference between two configurations is given in percentage points (pp). |
 
@@ -189,7 +190,7 @@ The grader replies in a JSON schema that the server enforces, and the pipeline c
 }
 ```
 
-The synthetic exam has three such test answers, each with one deliberate mistake and the points a correct grader should give. DeepSeek gave 2 of 3, 1 of 2 and 2 of 3, exactly the expected 5 of 8 points, and full marks to Qwen's three correct answers. Only models hosted by CSCS or EPFL's RCP, or run locally on the same computer, may grade, since only these may receive the solutions ([benchmark.md](benchmark.md#data-protection)).
+The folder `planted-errors` of the synthetic exam holds three such test answers, each with one deliberate mistake and the points a correct grader should give. DeepSeek gave 2 of 3, 1 of 2 and 2 of 3, exactly the expected 5 of 8 points, and full marks to Qwen's three correct answers. Only models hosted by CSCS or EPFL's RCP, or run locally on the same computer, may grade, since only these may receive the solutions ([benchmark.md](benchmark.md#data-protection)).
 
 ## 6. report: from grades to scores
 
@@ -207,4 +208,4 @@ A model's score is the points it earned as a percentage of the maximum, over all
 
 ## 7. Charts and comparisons
 
-[`analysis.py`](../analysis.py) draws the charts of one report, such as each model's score with its confidence interval and where its points were lost. [`graders.py`](../graders.py) compares several graders on the same answers, and [`failures.py`](../failures.py) splits the lost points by question type and exam. Each experiment's comparison is a script in [`runs/`](../runs/README.md), which reads the reports and grade files of the configurations it compares and draws the figures of the [results pages](results/). The [code map](reference/commands.md#code-map) shows where each step writes its files.
+[`analysis.py`](../analysis.py) draws the charts of one report, such as each model's score with its confidence interval and where its points were lost. [`graders.py`](../graders.py) compares several graders on the same answers, and [`failures.py`](../failures.py) splits the lost points by question type and exam. Each experiment's comparison is a script in [`runs/`](../runs/README.md), which reads the reports and grade files of the configurations it compares and draws the figures of the [results pages](benchmark.md#benchmark-versions-and-experiments). The [code map](reference/commands.md#code-map) shows where each step writes its files.

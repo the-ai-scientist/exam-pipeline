@@ -3,7 +3,7 @@
 Each script here is one experiment as we ran it, and the date in its name is about when we wrote it. Results go into `results/`, which is not in the repository, and the write-ups are in [`docs/results/`](../docs/results/). There are two ways to use the scripts:
 
 - **Rebuild the published figures from saved results** ([below](#rebuilding-published-figures)). This sends no request to a model, but needs the saved results of the experiments.
-- **Rerun an experiment** with the shell scripts listed per experiment further down. They call `pipeline.py` with the settings of their experiment and explain the choices in their header. Each skips the answers and grades already saved, so a second start continues where the first stopped. Run them with `zsh runs/<script>`, on a computer that does not go to sleep during the hours a run takes (on a Mac, `caffeinate -is zsh runs/<script>`).
+- **Rerun an experiment** with the shell scripts listed per experiment further down. They call `pipeline.py` with the settings of their experiment and explain the choices in their header. Each skips the answers and grades already saved, so a second start continues where the first stopped. The three scripts of 8 December also need `RUN` set to the runs to answer, such as `RUN=1 zsh runs/<script>`; the Python scripts run with `uv run python runs/<script>` and take the arguments their docstring gives. Run the shell scripts with `zsh runs/<script>`, on a computer that does not go to sleep during the hours a run takes (on a Mac, `caffeinate -is zsh runs/<script>`).
 
 ## Rebuilding published figures
 
@@ -49,7 +49,7 @@ The tables and charts of the failure modes come from `failures.py` itself.
 
 | Script | Purpose | Output |
 |---|---|---|
-| [`2026-11-14_harness1_rerun.sh`](2026-11-14_harness1_rerun.sh) | Every question answered again with one continuation: Gemma, Apertus 70B and Qwen in both runs, Kimi, GLM and DeepSeek in run 1; "before" is request 1 graded on its own, "after" the continued answer | `results/harness-1/rerun/`, `rerun-request1/` |
+| [`2026-11-14_harness1_rerun.sh`](2026-11-14_harness1_rerun.sh) | On the branch `continuation` (`1fd74cf`) only: every question answered again with one continuation: Gemma, Apertus 70B and Qwen in both runs, Kimi, GLM and DeepSeek in run 1; "before" is request 1 graded on its own, "after" the continued answer | `results/harness-1/rerun/`, `rerun-request1/` |
 | [`2026-11-15_harness1_rerun_compare.py`](2026-11-15_harness1_rerun_compare.py) | Before and after on the same answers, and how the answers ended; `--exclude-exam physik-bauing` gives the same on the 241 questions without physics | `results/harness-1/rerun-compare/` (`rerun-compare-without-physik-bauing/`), `docs/results/figures/harness-1/` |
 
 <details>
@@ -99,7 +99,7 @@ The scripts of 11 to 14 November that send requests ran on the branch `continuat
 | [`2026-11-28_rag_full_figures.py`](2026-11-28_rag_full_figures.py) | The charts of the full run, from `rag_compare.csv` and the report's `items.csv` | `docs/results/figures/rag-full/` |
 | [`2026-11-29_rag_hand_check.py`](2026-11-29_rag_hand_check.py) | The review of 30 pairs of answers without and with RAG, shown in random order with partial masking; counts the verdicts once the order is revealed and writes a local review sheet | `results/rag-full/hand-check/` (exam text, local) |
 
-The full run reads the passages that [`retrieval.py`](../retrieval.py) wrote, from `results/rag-full/passages.json`, which it copies from `results/rag/rag-courses/` if it is missing. Its runs 1 to 3 ran on `93bb3e1`, its grading was restarted on `0168949`, and runs 4 and 5 ran on `7a3dacc`. The pilot ran on `5d9b25d`.
+The full run reads the passages that [`retrieval.py`](../retrieval.py) wrote, from `results/rag-full/passages.json`, which it copies from `results/rag/rag-courses/` if it is missing. Its runs 1 to 3 ran on `93bb3e1`, its grading was restarted on `0168949`, and runs 4 and 5 ran on `7a3dacc`. The pilot's scripts are in `b674081`; it ran on a local merge of that commit (`5d9b25d`) that is not on GitHub.
 
 <details>
 <summary>The pilot and the diagnostics</summary>
@@ -110,7 +110,7 @@ The full run reads the passages that [`retrieval.py`](../retrieval.py) wrote, fr
 | [`2026-11-27_rag_pilot_details.py`](2026-11-27_rag_pilot_details.py) | Timeouts, time and tokens of each configuration, Gemma's garbled answers, and where the passages came from | printed only |
 | [`2026-11-27_rag_full_early_grade.sh`](2026-11-27_rag_full_early_grade.sh) | Grades Gemma's and Apertus's answers of the full run while DeepSeek and Qwen are still answering | `results/rag-full/` (grades) |
 | [`2026-11-28_rag_full_checks.py`](2026-11-28_rag_full_checks.py) | The three questions whose solution a kept document partly contains, Gemma's garbled answers, and the corpus by kind of document | printed only |
-| [`2026-11-26_gemma_sampling.py`](2026-11-26_gemma_sampling.py) | Gemma's garbled answers: `check` counts them in saved answers; `select` and `compare` belong to a sampling pilot that ran on the branch `sampling-settings` (`7e10331`, not merged) | `results/gemma-check/`, `results/gemma-sampling-pilot/` |
+| [`2026-11-26_gemma_sampling.py`](2026-11-26_gemma_sampling.py) | Gemma's garbled answers: `check` counts them in saved answers; `select` and `compare` belong to a sampling pilot that ran on the branch `sampling-settings` (`7e10331`, a local branch that is not on GitHub) | `results/gemma-check/`, `results/gemma-sampling-pilot/` |
 
 </details>
 

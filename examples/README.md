@@ -8,4 +8,13 @@ This folder contains an invented three-question exam (`synthetic-ml/2026_hs/`) i
 | `planted-unsupported-result` | A correct result reached through faulty reasoning gets only the credit the work supports. | 1/3 |
 | `planted-self-correction` | A derivation whose mistake is corrected gets full credit. | 3/3 |
 
-To test a grader, copy a folder from `planted_answers/` into `<results>/synthetic-ml_2026_hs/answers/` and run `grade`; the [synthetic quick start](../README.md#synthetic-example-exam) in the main README walks through the full pipeline.
+To test a grader, copy a folder from `planted_answers/` into `<results>/synthetic-ml_2026_hs/answers/` and grade it with a real grader model, since the mock grader of `--fake` gives fixed scores:
+
+```bash
+mkdir -p /tmp/example/synthetic-ml_2026_hs/answers
+cp -r examples/planted_answers/planted-errors /tmp/example/synthetic-ml_2026_hs/answers/
+uv run python pipeline.py --results /tmp/example grade \
+  examples/synthetic-ml/2026_hs --model <grader> --solvers planted-errors
+```
+
+The [synthetic quick start](../README.md#synthetic-example-exam) in the main README walks through the full pipeline.

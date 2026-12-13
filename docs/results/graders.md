@@ -28,7 +28,7 @@ GLM-5.3 is slow on long answers, so it graded only a random sample of 55 questio
 
 ## How much the graders agree
 
-Krippendorff's α measures the agreement of several graders, from 0 for agreement no better than chance to 1 for identical grades. The four complete text-only graders reach α = 0.93 (95% CI 0.90 to 0.95) and the three graders given the figures 0.94 (0.92 to 0.96). This comes mostly from answers that the panel grades 0 or full marks: on the 390 and 394 answers whose median grade is partial credit, α drops to 0.52 (0.42 to 0.60) and 0.61 (0.53 to 0.69). Each grader's mean distance from the median of the others is between 4.3% and 6.3% of a question's points (first chart in *Additional grader checks* below), but graders can agree and share a mistake.
+Krippendorff's α measures the agreement of several graders, from 0 for agreement no better than chance to 1 for identical grades. The four complete text-only graders reach α = 0.93 (95% CI 0.90 to 0.95) and the three graders given the figures 0.94 (0.92 to 0.96). This comes mostly from answers that the panel grades 0 or full marks: on the 390 and 394 answers whose median grade is partial credit, α drops to 0.52 (0.42 to 0.60) and 0.61 (0.53 to 0.69). Each complete grader's mean distance from the median of the others is between 4.3% and 6.3% of a question's points (first chart in *Additional grader checks* below), but graders can agree and share a mistake.
 
 ![A model's score under each of the seven grading passes](figures/graders-v2/ranking.png)
 
@@ -47,11 +47,11 @@ DeepSeek's grades for its own model were within the range of the other graders. 
 
 ![Points each grader gives each model, compared with the other graders](figures/graders-v2/family.png)
 
-<sub><i>A grader's points minus the median of the other graders of its kind, leaving out graders from either developer. Bold: the 95% interval excludes zero; dash: too few graders to compare. Only Qwen with figures gives its own model more than the others do (+4.8%).</i></sub>
+<sub><i>A grader's points minus the median of the other graders of its kind, leaving out graders from either developer. Bold: the 95% interval excludes zero; dash: too few graders to compare. Only Qwen with figures gives its own model clearly more than it gives the other models (+4.8%, against at most +1.9%).</i></sub>
 
 ![The same answers graded with and without the figures](figures/graders-v2/images.png)
 
-<sub><i>Without figures (grey) the two requests were identical: 94% of answers got the same points both times, against 83% for questions with figures (blue), a different set of questions.</i></sub>
+<sub><i>Without figures (grey) the two requests were identical: 94% of answers got the same points both times, against 83% for questions with figures (blue), a different set of questions. On the right, with the figures DeepSeek awarded about 2.5% of a question's points less and Qwen about 2.5% more, while Kimi's grades did not change on average.</i></sub>
 
 </details>
 

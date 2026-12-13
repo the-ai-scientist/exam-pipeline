@@ -12,13 +12,13 @@ Each answer gets its own Python process, started by one of three backends:
 | `apptainer` | Euler | `--containall`, `--cleanenv` and `--no-home`: no home folder and a clean environment, but the network stays open and no memory limit is set |
 | `local` | tests only | none: the code can read every file you can, the API key included |
 
-Build the image once with `docker build -t exam-sandbox:2 harnesses/sandbox`, again whenever `requirements.txt` or the Dockerfile changes (with a new tag), and on Euler turn it into a `.sif` file passed with `--sandbox-image`. `solve` checks that the image exists before sending any request.
+Build the image once with `docker build -t exam-sandbox:2 harnesses/sandbox`, again whenever `requirements.txt` or the Dockerfile changes (with a new tag in `DEFAULT_IMAGE` and a new `SANDBOX_VERSION`, both in `harnesses/sandbox/__init__.py`), and on Euler turn it into a `.sif` file passed with `--sandbox-image`. `solve` checks that the image exists before sending any request.
 
 ## What it has
 
 The sandbox runs Python 3.12 with numpy, scipy, sympy, matplotlib, pandas, Pillow and OpenCV (headless), at the versions pinned in [`harnesses/sandbox/requirements.txt`](../../harnesses/sandbox/requirements.txt), and nothing can be installed. Domain solvers, such as frame-analysis packages, are left out on purpose, since they would do the engineering for the model. The requirements file is the one list: the Dockerfile installs exactly it, the prompt is written from it, and a test checks that they agree.
 
-Every agent's system message gets `TOOLS_NOTE` ([`prompts.py`](../../prompts.py)), with the sandbox's specification so that the model does not write code the sandbox cannot run: the Python version, every package with its version and import name, no internet and no display, the limits of a run (60 seconds, 2 GB of memory, 6,000 characters of output, 4 images, 8 runs), and the question's figures with their size in pixels.
+Every agent's system message gets `TOOLS_NOTE` ([`prompts.py`](../../prompts.py)), with the sandbox's specification so that the model does not write code the sandbox cannot run: the Python version, every package with its version and import name, no internet and no display, the limits of a run (60 seconds, 2 GB of memory, 6,000 characters of output, 4 images per run, 8 runs per agent), and the question's figures with their size in pixels.
 
 ## How the model uses it
 

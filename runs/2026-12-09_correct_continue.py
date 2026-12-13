@@ -54,7 +54,7 @@ GRADER = "RCP-AIaaS_deepseek-ai_DeepSeek-V4.1-Flash-1017-images"
 OUT = RESULTS / f"_reports/10-exams~correct+continue/analysis/{GRADER}"
 HARNESSES = ("bare", "correct")
 SUFFIX = {"bare": "~bare+continue-images", "correct": "~correct+continue-images"}
-MODELS = {"DeepSeek V4.1 Flash 1017": "RCP-AIaaS_deepseek-ai_DeepSeek-V4.1-Flash-1017",
+MODELS = {"DeepSeek V4.1 Flash": "RCP-AIaaS_deepseek-ai_DeepSeek-V4.1-Flash-1017",
           "Qwen 3.6 35B": "RCP-AIaaS_Qwen_Qwen3.6-35B-A3B",
           "Gemma 4 31B": "CSCS-Inference_google_gemma-4-31B-it",
           "Apertus v1.5 70B": "CSCS-Inference_swiss-ai_Apertus-v1.5-70B"}

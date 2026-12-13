@@ -1,6 +1,6 @@
 # The benchmark
 
-This page describes what the benchmark measures and the choices behind it: the exams, the benchmark versions and experiments, the models, the inference constraints, the grader, the statistics, the rules on data and the limits. [how-it-works.md](how-it-works.md) shows the files of each step on an example, and the [results pages](results/) report the experiments.
+This page describes what the benchmark measures and the choices behind it: the exams, the benchmark versions and experiments, the models, the inference constraints, the grader, the statistics, the rules on data and the limits. [how-it-works.md](how-it-works.md) shows the files of each step on an example, and the [results pages](#benchmark-versions-and-experiments) report the experiments.
 
 ## The exams
 
@@ -45,7 +45,7 @@ Baseline v2 increased the inference budget and changed the grader compared to v1
 
 ## The models
 
-All models are open-weight models served by the Swiss AI inference service, either at CSCS or at EPFL's RCP. Baseline v2 tested eight of them, and the harness experiments used four, all vision-capable:
+All models are open-weight models served by the Swiss AI inference service, either at CSCS or at EPFL's RCP. Baseline v2 tested eight of them and the continuation experiment six; the later harness experiments used four, all vision-capable:
 
 | Model | Server identifier | In baseline v2 | In the harness experiments |
 |---|---|---|---|
