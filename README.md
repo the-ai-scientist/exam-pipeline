@@ -6,7 +6,7 @@
 
 This project investigates how well open-weight language models solve university-level engineering problems, and whether inference-time interventions improve their performance. We built a multimodal benchmark from ten past written exams of ETH Zurich's Department of Civil, Environmental and Geomatic Engineering (D-BAUG). It contains 241 questions with official solutions and grading rubrics, and 146 of them include a figure.
 
-An automated pipeline runs the models on the Swiss AI inference infrastructure and scores each answer against its rubric with a separate grader model, which we validated against reference grades. A failure-mode analysis of the baseline showed that some models lost more points to timeouts than to wrong answers, and that questions with figures were the hardest. We then developed three harness components and measured their effect: a timeout continuation, an answer corrector, and retrieval-augmented generation (RAG) from course material.
+An automated pipeline runs the models on the Swiss AI inference infrastructure and scores each answer against its rubric with a separate grader model, which we validated against reference grades. A failure-mode analysis of the baseline showed that some models lost more points to timeouts than to wrong answers, and that questions with figures were the hardest. We then developed four harness components and measured their effect: a concise prompt note, a timeout continuation, an answer corrector, and retrieval-augmented generation (RAG) from course material.
 
 ## Benchmark and evaluation pipeline
 
@@ -49,13 +49,14 @@ A single request may use 590 seconds, or 290 seconds for Gemma and Apertus, whos
 
 ## Harness development
 
-The original baseline sends a single request per question. We developed three components on top of it ([harness components](docs/harnesses.md)):
+The original baseline sends a single request per question. We developed four components on top of it ([harness components](docs/harnesses.md)):
 
+- **Concise note.** A paragraph added to the system message asks the model to reason only as far as the question needs and to write its final answer as soon as it is confident. It was meant to prevent timeouts. In the concise-prompt experiment (v3), the answers were a fifth to a third shorter than in v2, but timeouts were not rarer, so the later experiments handle them with the continuation instead.
 - **Timeout continuation.** Each request has a fixed time limit, set just under the point where the CSCS server ends a request. Whether a model reaches it depends both on how long it reasons and on the server's throughput. In baseline v2, 336 of the 339 empty answers came from requests that hit the limit before the model had written anything. The continuation reduces the impact of this server-side constraint: a timed-out request is continued once with the question and the model's reasoning so far, and the model is asked for its final answer.
 - **Corrector.** The model under test answers first. A second request to the same model receives the question and this answer without its reasoning, checks it as an examiner would, and writes the final answer.
 - **Retrieval-augmented generation (RAG).** Before a run, five passages per question are retrieved from the course material of the ten courses (student summaries, exercise sheets and lecture material), using BM25 and multilingual embeddings. The passages are added to every request for that question.
 
-All experiments after the evaluation of the continuation include it, so the continuation-only configuration is the reference for RAG and the corrector. A judge strategy and a Python sandbox are also implemented, but in our first tests they did not improve the answers, so we did not pursue them.
+All experiments after the evaluation of the continuation include it, so the continuation-only configuration is the reference for RAG and the corrector. A judge strategy and a Python sandbox are also implemented, but in our first tests they did not improve the answers, so we did not pursue them ([details](docs/harnesses.md#implemented-but-not-pursued-the-judge-and-the-sandbox)).
 
 ## Main results and findings
 
@@ -179,3 +180,7 @@ The main limitations of the results ([details](docs/benchmark.md#limits)):
 - **One grader.** A single model grades every answer, including its own, and was validated against reference grades on 75 answers of baseline v2.
 - **Server load.** Inference speed varies between nights and affects the models that reach the time limit. Compared configurations therefore ran at the same time or on the same saved answers.
 - **No held-out exams.** The harnesses were developed and evaluated on the same ten exams, so their gains may be smaller on new exams.
+
+## License
+
+The code is released under the [MIT License](LICENSE). The exam data, official solutions and course material are not part of the repository and are not covered by this license.
