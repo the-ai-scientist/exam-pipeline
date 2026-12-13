@@ -123,7 +123,7 @@ Exercise sheets are worded like exam questions, so the retrieval ranks them high
 
 ## The pilot
 
-Before the full run, a pilot on 27 November tested RAG on the 35 questions of Structural Analysis I and II, three runs, with a smaller corpus and a first version of the retrieval. With only six problems, none of its differences was statistically significant. The pilot also changed the retrieval: searching with the problem's introduction before every question gave 13 of the 35 questions the same passages as another question of their problem, so the full run also searches with the question alone.
+Before the full run, a pilot on 26 November tested RAG on the 35 questions of Structural Analysis I and II, three runs, with a smaller corpus and a first version of the retrieval. With only six problems, none of its differences was statistically significant. The pilot also changed the retrieval: searching with the problem's introduction before every question gave 13 of the 35 questions the same passages as another question of their problem, so the full run also searches with the question alone.
 
 <details>
 <summary>The pilot's scores</summary>

@@ -6,12 +6,12 @@ A harness determines how a model under test answers a question: what it is sent,
 |---|---|---|---|
 | Timeout continuation (`continue`) | continues a timed-out request with the model's own reasoning so far | `--continuations 1` | [continuation](results/continuation.md), and in every experiment from 27 November |
 | Corrector (`correct`) | a second request to the same model checks the first answer and writes the final answer | `--harness correct` | [corrector](results/corrector.md), [combined](results/combined.md) |
-| Retrieval-augmented generation (`rag-<name>`) | adds five passages of the course material, retrieved for each question beforehand, to every request | `--rag passages.json` | [rag](results/rag.md), [combined](results/combined.md) |
+| Retrieval-augmented generation (`rag-courses` in our runs) | adds five passages of the course material, retrieved for each question beforehand, to every request | `--rag passages.json` | [rag](results/rag.md), [combined](results/combined.md) |
 | Concise note (`concise`) | asks the model in its system message to reason only as far as needed | `--concise` | [concise-prompt experiment (v3)](results/baseline.md#the-concise-prompt-experiment-v3) |
 | Judge (`judge`) | three answers and a judge that picks and corrects the best one | `--harness judge` | implemented; did not improve the answers in first tests |
 | Sandbox (`sandbox`) | lets every agent run Python, for calculations and plots | `--sandbox` | implemented; did not improve the answers in first tests |
 
-A configuration combines one strategy (`bare`, `correct` or `judge`) with any of the other components, and is named after them, such as `bare+continue` or `correct+continue+rag-courses`. Its answers go into a folder of their own, so that a report never mixes two configurations.
+A configuration combines one strategy (`bare`, `correct` or `judge`) with any of the other components, and is named after them, such as `bare+continue` or `correct+continue+rag-courses`. RAG's part of the name is the one given to `retrieval.py --name`. Its answers go into a folder of their own, so that a report never mixes two configurations.
 
 ## The bare strategy
 
@@ -40,7 +40,9 @@ Do not reason any further. Using the work above, write your complete final answe
 main steps and state the final result clearly.
 ```
 
-Where the server allows it, the model's thinking mode is switched off for this request, so that it writes the answer at once. The earlier reasoning is pasted into the user message, as shown above, because the chat templates of reasoning models delete the reasoning of earlier assistant messages before the model reads them. A continuation has a budget of its own, that of one request, and only a timeout starts one, since continuing an answer stopped at the token limit would only raise the token budget. 
+Where the server allows it, the model's thinking mode is switched off for this request, so that it writes the answer at once. The earlier reasoning is pasted into the user message, as shown above, because the chat templates of reasoning models delete the reasoning of earlier assistant messages before the model reads them. A continuation has a budget of its own, that of one request, and only a timeout starts one, since continuing an answer stopped at the token limit would only raise the token budget. It therefore needs a time limit (`--time-limit`). Without one, the continuation never starts.
+
+The text above is the default mode, `conclude`. With `--continue-mode think`, the model instead keeps reasoning before it answers. In the pilot this left more answers unfinished, so every experiment used `conclude`.
 
 ## The corrector
 
@@ -84,7 +86,7 @@ It was meant to prevent the empty answers caused by timeouts. In the concise-pro
 
 ## Implemented but not pursued: the judge and the sandbox
 
-**The judge strategy** has three agents answer the question independently. A fourth, the judge, then receives the three answers without their reasoning, works out the step where they disagree and writes the final answer. It takes about four times as long as one answer.
+**The judge strategy** has three agents answer the question independently. A fourth, the judge, then receives the three answers without their reasoning, works out the step where they disagree and writes the final answer. If the judge's answer is unusable, the first usable of the three answers is handed in. It takes about four times as long as one answer.
 
 **The sandbox** lets every agent run Python by ending a message with a code block, which runs in a container, without network in the default Docker backend; the next message gives back what it printed and the images it saved, and a final answer can include those plots as figures. [reference/sandbox.md](reference/sandbox.md) lists its packages and limits.
 
@@ -98,7 +100,7 @@ The code is in [`harnesses/`](../harnesses/), one file per component. For each a
 uv run python pipeline.py solve <exams> --models <models> --images --max-tokens 48000 --time-limit 590 --continuations 1 --harness correct
                     # answers into <model>~correct+continue-images/
 uv run python pipeline.py solve <exams> --models <models> --images --max-tokens 48000 --time-limit 590 --continuations 1 --rag passages.json
-                    # answers into <model>~bare+continue+rag-<name>-images/
+                    # answers into <model>~bare+continue+rag-courses-images/
 uv run python pipeline.py grade <exams> --model <grader> --images       # grades the answers of every configuration
 uv run python pipeline.py report <exams> --continuations 1 --harness correct   # one report per configuration
 ```

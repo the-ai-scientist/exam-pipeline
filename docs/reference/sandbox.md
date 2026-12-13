@@ -1,6 +1,6 @@
 # The sandbox
 
-The sandbox lets every agent of an answer run Python for calculations and plots (`--sandbox`, with any strategy and modifier). It is implemented, at version 8, but did not improve the answers in first tests in November, so it was not evaluated on the benchmark ([harnesses.md](../harnesses.md#implemented-but-not-pursued-the-judge-and-the-sandbox)). This page describes it for anyone who wants to evaluate it. The code is in [`harnesses/sandbox/`](../../harnesses/sandbox/), and its loop in [`harnesses/agent.py`](../../harnesses/agent.py).
+The sandbox lets every agent of an answer run Python for calculations and plots (`--sandbox`, with any strategy and modifier). It works, at version 8, but showed no clear gain in a first test ([below](#the-first-test)), so we did not run it on the benchmark. This page describes it for anyone who wants to evaluate it. The code is in [`harnesses/sandbox/`](../../harnesses/sandbox/), and its loop in [`harnesses/agent.py`](../../harnesses/agent.py).
 
 ## Backends
 
@@ -42,3 +42,18 @@ What is graded is the agent's last reply with `## Final answer`, all of it, incl
 - **Figures in a grade.** A grade records a fingerprint of the answer's figures too, so a changed figure makes it stale.
 
 </details>
+
+## The first test
+
+In November, the four models answered three test questions with the concise note, without and with the sandbox, three runs each. The questions were two calculations of Hydraulics I and one of the physics exam, worth 17 points. Most runs took place on 22 November. Run 1 without the sandbox ran three days earlier.
+
+| Model | Without the sandbox, runs 1 / 2 / 3 | With the sandbox, runs 1 / 2 / 3 | Mean, without → with |
+|---|---|---|---|
+| DeepSeek V4.1 Flash | 32 / 79 / 59 | 71 / 100 / 74 | 57 → 82 |
+| Qwen 3.6 35B | 91 / 82 / 94 | 65 / 76 / 71 | 89 → 71 |
+| Gemma 4 31B | 91 / 38 / 59 | 47 / 9 / 12 | 63 → 23 |
+| Apertus v1.5 70B | 9 / 26 / 15 | 24 / 3 / 21 | 17 → 16 |
+
+<sub><i>Score in % of the 17 points, graded by DeepSeek V4.1 Flash with figures.</i></sub>
+
+Only DeepSeek scored higher with the sandbox. It was also the model that ran code most often. Gemma and Apertus rarely ran any code. The same setup varied by up to 53 pp between runs, so three questions are too few to measure the sandbox's effect. The corrector did better in the same test ([`runs/2026-11-22_multiagent-debug.sh`](../../runs/2026-11-22_multiagent-debug.sh)), so we pursued it instead. The sandbox runs were started by hand, and their answers stay in `results/debug/`.

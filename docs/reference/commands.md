@@ -83,6 +83,8 @@ Some answers are not sent:
 - An empty answer, whose request stopped before the model wrote any answer text after its reasoning, gets 0 without a request.
 - An answer whose question has changed since it was answered is not graded.
 
+The grader may write up to 16,000 tokens per grade, reasoning included (`--max-tokens`).
+
 `grade` refuses any model whose name starts with neither `CSCS-Inference/` nor `RCP-AIaaS/` (except a model on localhost and the fake models of the tests), since only these may receive solutions and rubrics.
 
 <details>
@@ -158,8 +160,8 @@ A reply that stops before the model has finished, other than at the token limit,
 ## Helper commands
 
 - `models` lists the models on the server. Those starting with `CSCS-Inference/` run at CSCS and those starting with `RCP-AIaaS/` at EPFL's RCP.
-- `vision` checks which models read images, with a generated picture of a random number; `--detailed` tries five variants, such as three images in one request. Models that pass can be used with `--images`.
-- `view <exam> --solver <model>` writes one model's answers to one exam as a web page, with the solution and rubric folded underneath, for checking by hand. It reads the answers of the bare harness only, so it does not find those of a run with the continuation or another harness. The graders' points are added only with `--grades`, so the answers can be checked blind first. Open the page in a browser, not in an editor that shares open files with an AI assistant.
+- `vision` checks which models read images, with a generated picture of a random number. `--models` chooses the models, every CSCS model by default. `--detailed` tries five variants, such as three images in one request. Models that pass can be used with `--images`.
+- `view <exam> --solver <model>` writes one model's answers to one exam as a web page, with the solution and rubric folded underneath, for checking by hand. It reads the answers of the bare harness only, so it does not find those of a run with the continuation or another harness. The graders' points are added only with `--grades`, so the answers can be checked blind first. `--run N` chooses the run, `--images` the answers given with figures, and `--allow-draft` includes draft problems. Open the page in a browser, not in an editor that shares open files with an AI assistant.
 
 To use a model in Ollama instead of the Swiss AI server, start it with `OLLAMA_CONTEXT_LENGTH=32768 ollama serve` and put `--env ollama.env` before the command.
 

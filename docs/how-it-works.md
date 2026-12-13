@@ -75,7 +75,7 @@ The `context` is the problem's introduction, shared by its questions, and `promp
 | `question` | the course, the exam's instructions, the problem's context, the question's prompt, points and figures | the model under test and the grader |
 | `grading` | the official solution, the grading notes, the rubric criteria with the scores each one allows, the solution's figures | the grader only |
 
-A model under test never receives the second half, whatever the harness.
+A model under test never receives the second half, whatever the harness. Only problems marked `reviewed` in the database become items, unless `--allow-draft` is given.
 
 ## 3. solve: the model answers
 
@@ -143,11 +143,11 @@ Qwen finished in 30 seconds, so no continuation was needed. With the configurati
 
 > Another student wrote the candidate answer below to this question. Do not assume it is right: check it as an examiner would. Check that it answers exactly the part asked, that it reads every given value correctly from the question and its figures, and every step, number and unit, recomputing the key results yourself. […] Then write the complete answer you would hand in yourself: keep what is right, correct what is wrong and complete what is missing. […]
 
-The corrector's answer is the final answer that is graded, and the answer file records both agents: `"agents": {"proposer": {"requests": 1, "seconds": 28.2}, "corrector": {"requests": 1, "seconds": 39.1}}` and `"submitted_by": "corrector"`. With RAG, five passages retrieved from the course material are added before the question text in every request. [harnesses.md](harnesses.md) describes each component.
+The corrector's answer is the final answer that is graded, and the answer file records both agents: `"agents": {"proposer": {"requests": 1, "seconds": 28.2}, "corrector": {"requests": 1, "seconds": 39.1}}` and `"submitted_by": "corrector"`. With RAG, five passages of the course material are added before the question text in every request. [`retrieval.py`](../retrieval.py) finds them once, before the experiment, and `solve --rag` reads them from a file. The concise note (`--concise`) adds a paragraph to the system message that asks the model to reason only as far as needed. [harnesses.md](harnesses.md) describes each component.
 
 ## 5. grade: the grader scores each criterion
 
-The grader receives the question, the official solution, the rubric as a points breakdown and the answer. Its system message asks it to grade each criterion on its own, to give credit for a correct method that differs from the official one, and to give no points for a result that the answer's own work does not support. To show a grade below the maximum, here is the message for one of the test answers in [`examples/`](../examples/README.md), written by hand with an algebra error in its last step:
+The grader receives the question, the official solution, the rubric as a points breakdown and the answer, and with `--images` also the figures of the question and of the solution. Its system message asks it to grade each criterion on its own, to give credit for a correct method that differs from the official one, and to give no points for a result that the answer's own work does not support. To show a grade below the maximum, here is the message for one of the test answers in [`examples/`](../examples/README.md), written by hand with an algebra error in its last step:
 
 ```text
 Context:
@@ -207,4 +207,4 @@ A model's score is the points it earned as a percentage of the maximum, over all
 
 ## 7. Charts and comparisons
 
-[`analysis.py`](../analysis.py) draws the charts of one report, such as each model's score with its confidence interval and where its points were lost. [`graders.py`](../graders.py) compares several graders on the same answers, and [`failures.py`](../failures.py) splits the lost points by question type and exam. Each experiment's comparison is a script in [`runs/`](../runs/README.md), which reads the reports and grade files of the configurations it compares and draws the figures of the [results pages](results/). The [code map](reference/commands.md#code-map) shows where each step writes its files.
+[`analysis.py`](../analysis.py) draws the charts of one report, such as each model's score with its confidence interval and where its points were lost. [`graders.py`](../graders.py) compares several graders on the same answers, and [`failures.py`](../failures.py) splits the lost points by question type and exam. Each experiment's comparison is a script in [`runs/`](../runs/README.md), which reads the reports and grade files of the configurations it compares and draws the figures of the [results pages](results/). To read the answers themselves, `view` writes a local web page with one model's answers next to the questions, solutions and rubrics. The [code map](reference/commands.md#code-map) shows where each step writes its files.
