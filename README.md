@@ -60,6 +60,10 @@ All experiments after the evaluation of the continuation include it, so the cont
 
 ## Main results and findings
 
+![Each model's score with one request, with the timeout continuation and with its best harness](docs/results/figures/2x2/ladder.png)
+
+<sub><i>Scores on 241 questions from 10 exams. The sections below explain each step ([every configuration](docs/results/combined.md#every-configuration-on-the-241-questions)).</i></sub>
+
 ### Baseline performance and multimodal reasoning
 
 With a single request per question, DeepSeek V4.1 Flash scored highest in baseline v2 (278 questions, including the physics exam): 94% on the questions without figures and 67% overall. On the questions without figures, five of the eight models scored within 11 pp of each other. The questions with figures, which include almost all calculations, were much harder. Kimi K2.7 and GLM-5.3 Flash lost more points to timeouts than to wrong answers, while Qwen 3.6 35B and the weaker models lost their points mainly on wrong answers. In reruns on another day without the figures, DeepSeek's and Qwen's written answers to these questions scored 15–20 pp lower, which indicates that the models use the visual information.  Details: [baselines](docs/results/baseline.md), [failure modes](docs/results/failure-modes.md).

@@ -90,6 +90,10 @@ Our separate comparison of the corrector ([corrector.md](corrector.md)) generate
 
 ## Every configuration on the 241 questions
 
+![Each model's score with one request, with the timeout continuation and with its best harness](figures/2x2/ladder.png)
+
+<sub><i>The single-request score is the continuation score of this page minus the continuation's gain measured on 14 November.</i></sub>
+
 | Configuration | Experiment | Dates | Runs | DeepSeek | Qwen | Gemma | Apertus |
 |---|---|---|---|---|---|---|---|
 | single request | [continuation](continuation.md#without-the-physics-exam) | 14 Nov | 1–2 | 69.1 | 61.8 | 30.5 | 17.5 |
