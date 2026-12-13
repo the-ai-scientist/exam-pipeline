@@ -5,6 +5,11 @@ solutions and grading rubrics. This folder contains the scripts that check and s
 the tests; the data itself is kept in a private Hugging Face dataset and downloaded into `data/`. How an exam is
 converted, checked and reviewed is described in [CONVENTIONS.md](CONVENTIONS.md).
 
+The dataset holds eleven exams. The benchmark uses ten of them and leaves out the physics exam, which is not
+specific to civil engineering ([benchmark](../docs/benchmark.md)). All exams pass `validate.py`, but no problem
+has been marked as reviewed by a person yet, so every problem is still a draft and the benchmark runs with
+`--allow-draft`.
+
 > The exam data is confidential. `data/` is git-ignored and stored only in the private dataset, and `.env` is
 > never committed. Solutions and rubrics are sent only to models hosted by CSCS or RCP, or run locally, and exams,
 > solutions and answers stay out of public repositories, chats and cloud tools, as the
