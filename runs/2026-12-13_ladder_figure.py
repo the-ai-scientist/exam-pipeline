@@ -8,8 +8,8 @@ configuration on the 241 questions") and docs/results/continuation.md, since the
 repository.
 
 The continuation and best-harness scores come from the combined experiment (runs 1 to 3). The single-request score
-is the continuation score minus the gain of the continuation measured on 14 November on the same answers, so that
-all three points rest on the combined experiment's answers. No exam text.
+is the continuation score minus the continuation's gain, measured in a separate run on 14 November (where both
+conditions scored the same initial responses). No exam text.
 """
 
 import sys
