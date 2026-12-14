@@ -81,7 +81,7 @@ Since 25 November the continuation is a harness component that any strategy can 
 
 ## The first measurement
 
-A first run on 12 November re-sent only the 429 answers of v2 whose request had timed out, and part of its gain came from answers that simply finished in time on the second attempt, which is why the comparison above scores the same initial responses in both configurations ([runs/README.md](../../runs/README.md#the-timeout-continuation-continuationmd) lists its scripts).
+A pilot on 11 November chose the form of the continuation. On 15 questions that Kimi K2.7 had left empty in v2, it scored 71% when asked to answer at once (mode `conclude`). It scored 43% when allowed to keep reasoning (mode `think`), because half of these answers timed out again. Every later run used `conclude`. A first run on 12 November re-sent only the 429 answers of v2 whose request had timed out, and part of its gain came from answers that simply finished in time on the second attempt, which is why the comparison above scores the same initial responses in both configurations ([runs/README.md](../../runs/README.md#the-timeout-continuation-continuationmd) lists its scripts).
 
 ## How to reproduce
 

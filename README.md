@@ -51,7 +51,7 @@ A single request may use 590 seconds, or 290 seconds for Gemma and Apertus, whos
 
 The original baseline sends a single request per question. We developed four components on top of it ([harness components](docs/harnesses.md)):
 
-- **Concise note.** A paragraph added to the system message asks the model to reason only as far as the question needs and to write its final answer as soon as it is confident. It was meant to prevent timeouts. In the concise-prompt experiment (v3), the answers were a fifth to a third shorter than in v2, but timeouts were not rarer, so the later experiments handle them with the continuation instead.
+- **Concise note.** A paragraph added to the system message asks the model to reason only as far as the question needs and to write its final answer as soon as it is confident. It was meant to prevent timeouts. In v3, answers got a fifth to a third shorter, but timeouts were not rarer. Later experiments therefore use the continuation instead.
 - **Timeout continuation.** Each request has a fixed time limit, set just under the point where the CSCS server ends a request. Whether a model reaches it depends both on how long it reasons and on the server's throughput. In baseline v2, 336 of the 339 empty answers came from requests that hit the limit before the model had written anything. The continuation reduces the impact of this server-side constraint: a timed-out request is continued once with the question and the model's reasoning so far, and the model is asked for its final answer.
 - **Corrector.** The model under test answers first. A second request to the same model receives the question and this answer without its reasoning, checks it as an examiner would, and writes the final answer.
 - **Retrieval-augmented generation (RAG).** Before a run, five passages per question are retrieved from the course material of the ten courses (student summaries, exercise sheets and lecture material), using BM25 and multilingual embeddings. The passages are added to every request for that question.
@@ -59,6 +59,10 @@ The original baseline sends a single request per question. We developed four com
 All experiments from 27 November on include the continuation, so the continuation-only configuration is the reference for RAG and the corrector. A judge strategy and a Python sandbox are also implemented, but in our first tests they did not improve the answers, so we did not pursue them ([details](docs/harnesses.md#implemented-but-not-pursued-the-judge-and-the-sandbox)).
 
 ## Main results and findings
+
+![Each model's score with one request, with the timeout continuation and with its best harness](docs/results/figures/2x2/ladder.png)
+
+<sub><i>Scores on 241 questions from 10 exams. The sections below explain each step ([every configuration](docs/results/combined.md#every-configuration-on-the-241-questions)).</i></sub>
 
 ### Baseline performance and multimodal reasoning
 

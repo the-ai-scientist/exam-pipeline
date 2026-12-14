@@ -1,6 +1,6 @@
 # The corrector
 
-The [corrector](../harnesses.md#the-corrector) targets wrong answers rather than missing ones: a proposer answers the question, then a corrector checks that answer and writes the final one. This page tests whether it raises the scores once the continuation handles the timeouts. We compared two arms on 8 and 9 December, continuation only and continuation + corrector, run at the same time. Both arms used the continuation, and each generated its own initial responses. An earlier run in November, without the continuation, is summarised [at the end](#the-first-run-in-november).
+The [corrector](../harnesses.md#the-corrector) targets wrong answers rather than missing ones: a proposer answers the question, then a corrector checks that answer and writes the final one. This page tests whether it raises the scores once the continuation handles the timeouts. We compared two arms on 8 and 9 December, continuation only and continuation + corrector, run at the same time. An earlier run in November, without the continuation, is summarised [at the end](#the-first-run-in-november).
 
 **In short.** The corrector raised DeepSeek's score by 3.0 pp (from 82.9% to 85.9%, 95% CI +0.9 to +5.2), the clearest gain. Apertus scored higher with it in each of the three runs, by 1.2 pp on average, but its interval (−0.01 to +2.3) includes zero, as do Qwen's (+1.5 pp) and Gemma's (−3.0 pp). Because each arm generated its own initial responses, the differences also contain the variation of those responses, not only the corrector's checking step.
 
@@ -15,13 +15,13 @@ The benchmark is the one of every other harness experiment: the 241 questions of
 
 Runs 1 and 3 ran in the nights of 8 and 9 December and run 2 during the day of 8 December, each with both arms in parallel. All 5,784 answer records were saved and graded; five empty responses scored zero.
 
-A difference is the mean of the corrector arm's three runs minus that of the continuation-only arm, in percentage points (pp), with a 95% confidence interval from a paired bootstrap over the 86 problems; we call it statistically significant when the interval excludes zero ([details](../benchmark.md#scores-and-statistics)).
+A difference is the mean of the corrector arm's three runs minus that of the continuation-only arm, in pp, with a paired bootstrap over the 86 problems ([details](../benchmark.md#scores-and-statistics)).
 
 ## Scores
 
 ![Only DeepSeek scored clearly higher with the corrector](figures/correct-continue/correct_vs_bare.png)
 
-<sub><i>Each dot is one run over the same 241 questions (832 points), with both arms run at the same time and graded by DeepSeek V4.1 Flash; where two runs score almost the same their dots overlap, and a dotted line joins the runs of one arm. On the right, the difference of the means with its 95% confidence interval, which reflects which problems are in the benchmark rather than the variation between runs.</i></sub>
+<sub><i>Each dot is one run over the same 241 questions (832.5 points), with both arms run at the same time and graded by DeepSeek V4.1 Flash; where two runs score almost the same their dots overlap, and a dotted line joins the runs of one arm. On the right, the difference of the means with its 95% confidence interval, which reflects which problems are in the benchmark rather than the variation between runs.</i></sub>
 
 | Model | Continuation only, runs 1 / 2 / 3 | Continuation + corrector, runs 1 / 2 / 3 | Difference per run | Mean, without → with the corrector | Difference (pp) | 95% CI |
 |---|---|---|---|---|---|---|
@@ -38,14 +38,14 @@ Qwen gained in the first two runs and lost 1.4 pp in the third, the run in which
 
 <sub><i>Mean of the corrector arm's three runs minus the continuation-only arm's, in percentage points of the exam's score. Blue cells are higher with the corrector, red cells lower; rows are sorted by the mean change over the four models.</i></sub>
 
-Most exams rest on three to five problems, so their cells move a lot: Gemma's column runs from +28 on Hydrology to −15 on Hydraulic Engineering, which more likely reflects when its answers were garbled than the corrector.
+Most exams rest on three to five problems, so their cells move a lot. Gemma's column mostly reflects when its answers were garbled ([below](#gemmas-garbled-answers)).
 
 Keeping only the answers for which both the continuation-only answer and the proposal finished on their own changes the differences of DeepSeek, Qwen and Apertus by at most 0.1 pp, and Gemma's becomes −4.6 pp (−9.3 to +0.2).
 
 <details>
 <summary>The answers that finished on their own, and how the answers ended</summary>
 
-The first table keeps only the answers for which both the continuation-only answer and the proposal finished without timing out and without repeating themselves. Which answers are kept depends on how the answers ended, which the arm can itself affect, so these intervals are only a guide.
+Finished means without timing out and without repeating itself. Which answers are kept depends on the arm, so these intervals are only a guide.
 
 | Model | Answers kept (of 723) | Continuation only | Continuation + corrector | Difference (pp) | 95% CI |
 |---|---|---|---|---|---|
@@ -93,12 +93,12 @@ The corrector makes two requests per answer, plus their continuations. It takes 
 
 ## The first run in November
 
-The corrector was first tried on 24 November, without the continuation, against the concise-prompt experiment of the night before. DeepSeek gained 9.7 pp, but most of the gain came from answers that the concise run had left empty and that the proposer finished, so finishing more answers moved its score more than the correction did. This led to the two choices behind the December comparison: the continuation in both arms, and both arms at the same time.
+The corrector was first tried on 24 November, without the continuation, against the concise-prompt experiment of the night before. Most of DeepSeek's gain came from finishing answers, not correcting them. So the December comparison used the continuation in both arms and ran both arms at the same time.
 
 <details>
 <summary>The November run in detail</summary>
 
-It used an earlier version of the strategy, with the concise note in both agents, and was compared with the [concise-prompt experiment](baseline.md#the-concise-prompt-experiment-v3) on the 235 questions graded in all runs.
+It used an earlier version of the strategy, with the concise note in both agents, and was compared with the [concise-prompt experiment](baseline.md#the-concise-prompt-experiment-v3) on the 235 questions graded in all runs of both. This set differs slightly from the one in [the comparison with v2](baseline.md#the-concise-prompt-experiment-v3), so the concise scores differ slightly too.
 
 | Model | Concise, runs 1 / 2 | Corrector, runs 1 / 2 | Difference (pp) | 95% CI |
 |---|---|---|---|---|
@@ -107,31 +107,13 @@ It used an earlier version of the strategy, with the concise note in both agents
 | Gemma 4 31B | 23.1 / 17.8 | 19.3 / 28.3 | +3.4 | −1.8 to +8.1 |
 | Apertus v1.5 70B | 18.4 / 18.9 | 19.2 / 19.4 | +0.7 | −1.8 to +3.2 |
 
-DeepSeek's gain of 9.7 pp looked large, but 136 of its 170 additional rubric points came from answers that the concise run had left empty and that the proposer finished, on a night when DeepSeek's server was faster (49 and 58 tokens per second in its finished proposals against 42 and 50 in the concise answers). On the answers for which both the concise answer and the proposal had finished, DeepSeek scored 2.8 pp higher with the corrector (+0.9 to +4.8), and Qwen and Apertus less than 1 pp, with intervals that include zero. Gemma's server garbled much of run 1, and 110 of its 241 answers in that run fell back on the proposal.
+DeepSeek's gain of 9.7 pp looked large, but 136 of its 170 additional rubric points came from answers that the concise run had left empty and that the proposer finished, on a night when DeepSeek's server was faster. On the answers for which both the concise answer and the proposal had finished, DeepSeek scored 2.8 pp higher with the corrector (+0.9 to +4.8), and Qwen and Apertus less than 1 pp, with intervals that include zero. Gemma's server garbled much of run 1, and 110 of its 241 answers in that run fell back on the proposal.
 
 </details>
 
 ## Against the other experiments
 
-The [combined experiment](combined.md) measures the corrector differently: there it checks the saved responses of the continuation-only arm, so both configurations share their initial responses. For DeepSeek, Qwen and Apertus the two designs give similar estimates, but for Gemma they differ, −3.0 pp here against +6.6 pp without RAG there. Scores from different nights and setups can otherwise only be compared descriptively; ten days apart, the continuation-only arm of this page agrees with that of the RAG experiment within 1 pp for every model but Gemma (31.1 against 27.5).
-
-<details>
-<summary>The scores of every experiment on the 241 questions</summary>
-
-| Configuration | Nights | Runs | DeepSeek | Qwen | Gemma | Apertus |
-|---|---|---|---|---|---|---|
-| concise note only ([concise-prompt experiment](baseline.md#the-concise-prompt-experiment-v3)) | 23 Nov | 2 | 64.3 | 66.7 | 19.8 | 18.5 |
-| corrector + concise note ([November run](#the-first-run-in-november)) | 24 Nov | 2 | 74.6 | 67.7 | 24.1 | 19.0 |
-| continuation only ([RAG run](rag.md)) | 27–29 Nov | 5 | 83.7 | 66.3 | 27.5 | 17.7 |
-| continuation + RAG ([RAG run](rag.md)) | 27–29 Nov | 5 | 86.4 | 69.0 | 28.9 | 21.0 |
-| continuation only (this page) | 8–9 Dec | 3 | 82.9 | 66.4 | 31.1 | 18.4 |
-| continuation + corrector (this page) | 8–9 Dec | 3 | 85.9 | 67.9 | 28.1 | 19.5 |
-
-<sub><i>Score in % of the maximum points over the 241 questions, mean over the runs. Only rows from the same nights can be compared directly; the others differ in night and server conditions, so comparisons across them are descriptive.</i></sub>
-
-DeepSeek scores about 19 pp higher in the continuation-only rows than with the concise note alone. In v3 it lost a quarter of its points to empty answers, which the continuation recovers, but these rows also differ in night, prompt and server load, so the difference is descriptive. Qwen and Apertus barely change.
-
-</details>
+The [combined experiment](combined.md) measures the corrector differently: there it checks the saved responses of the continuation-only arm, so both configurations share their initial responses. For DeepSeek, Qwen and Apertus the two designs give similar estimates, but for Gemma they differ, −3.0 pp here against +6.6 pp without RAG there. There, many of Gemma's shared answers are garbled ([rag.md](rag.md#gemmas-garbled-answers)). The corrector rewrites them, so part of its gain may just be repaired garbling. [combined.md](combined.md#every-configuration-on-the-241-questions) lists the scores of every configuration.
 
 ## Limits
 
@@ -142,4 +124,4 @@ DeepSeek scores about 19 pp higher in the continuation-only rows than with the c
 
 ## How to reproduce
 
-The answers and grades come from [`runs/2026-12-08_correct_continue.sh`](../../runs/2026-12-08_correct_continue.sh) with `RUN=1`, `2` and `3`, and are written to `results/correct-continue`, which is not in the repository. [`runs/rebuild_figures_v3.sh`](../../runs/rebuild_figures_v3.sh) rebuilds both reports, draws the charts and runs the comparison in [`runs/2026-12-09_correct_continue.py`](../../runs/2026-12-09_correct_continue.py). The standard report charts of the corrector's runs (answers per model, scores by question type, with and without figures, and by exam) are in [figures/correct-continue/](figures/correct-continue/).
+The answers and grades come from [`runs/2026-12-08_correct_continue.sh`](../../runs/2026-12-08_correct_continue.sh) with `RUN=1`, `2` and `3`, and are written to `results/correct-continue`, which is not in the repository. [`runs/rebuild_figures_v3.sh`](../../runs/rebuild_figures_v3.sh) rebuilds both reports, draws the charts and runs the comparison in [`runs/2026-12-09_correct_continue.py`](../../runs/2026-12-09_correct_continue.py). The November run comes from [`runs/2026-11-24_v3_correct.sh`](../../runs/2026-11-24_v3_correct.sh) and its comparison from [`runs/2026-11-25_correct_vs_concise.py`](../../runs/2026-11-25_correct_vs_concise.py). The standard report charts of the corrector's runs (answers per model, scores by question type, with and without figures, and by exam) are in [figures/correct-continue/](figures/correct-continue/).

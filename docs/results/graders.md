@@ -1,6 +1,6 @@
 # The grader
 
-Every answer is graded by a model, which awards points for each criterion of the question's rubric after comparing the answer with the official solution ([how-it-works.md](../how-it-works.md#5-grade-the-grader-scores-each-criterion) shows one grade). In baseline v1, Nemotron 3 Super graded alone and its grades were never checked. For v2, six models graded the same answers, and we compared them with each other and with reference grades on 75 answers. We chose DeepSeek V4.1 Flash given the figures, which has graded every experiment since.
+Every answer is graded by a model, which awards points for each criterion of the question's rubric after comparing the answer with the official solution ([how-it-works.md](../how-it-works.md#5-grade-the-grader-scores-each-criterion) shows one grade). In baseline v1, Nemotron 3 Super graded alone. It graded only the questions whose solution is not a figure, and its grades were never checked. For v2, six models graded the same answers, and we compared them with each other and with reference grades on 75 answers. We chose DeepSeek V4.1 Flash given the figures, which has graded every experiment since.
 
 **In short.** Of the three graders closest to the reference grades, DeepSeek V4.1 Flash given the figures is the only one that can grade every question, including those whose solution is a figure, and it almost never failed. On 50 answers sampled at random, its points differ from the reference by 3.1% of a question's points on average, and it is slightly strict: it awards about 3% fewer points than the reference (95% CI −5.4 to −0.7). On the 25 answers on which the graders disagreed most, every grader is much further from the reference, DeepSeek with figures by 23.3%. Large differences between models hold under every grader, but models a few pp apart can swap places.
 
@@ -22,7 +22,7 @@ Three candidate graders run on RCP (gpt-oss-120b, DeepSeek V4.1 Flash, Qwen 3.6 
 | GLM-5.3 (sample of 55 questions) | 401 of 411 | 10 | 20 |
 | Nemotron 3 Super | 1,346 of 1,753 | 407 | 4 |
 
-<sub><i>An answer is not graded when every request for it failed, mostly because the grader reached the server's time limit or its own token limit.</i></sub>
+<sub><i>The counts include the 175 empty answers, which get 0 without a request. An answer is not graded when every request for it failed, mostly because the grader reached the server's time limit or its own token limit.</i></sub>
 
 GLM-5.3 is slow on long answers, so it graded only a random sample of 55 questions, and Nemotron did not finish because of server errors. The other seven passes are complete: each graded at least 90% as many different questions as the pass of its kind that graded the most ([definition](../reference/commands.md#comparing-graders-graderspy)). The comparisons below use the written answers that every complete grader of the same kind (text-only or with figures) graded, and give differences between grades in % of a question's points.
 
@@ -92,8 +92,9 @@ On 11 November the server stopped listing DeepSeek V4.1 Flash and began listing 
 
 - **One checker.** Every reference grade was checked by one person. A second checker would show how much two people agree on the same answers.
 - **Small samples.** 50 answers point to the worse graders but cannot rank the best three, and the 25 disputed answers describe only the hardest cases. The new name was checked on 60 answers only.
-- **Questions that need an earlier result.** Each question is sent on its own, so a question that uses a value computed in an earlier question does not contain it. In question 4.b of Hydraulics I (spring 2022) and 2.c of Geodetic Metrology (autumn 2015) the models invent the missing values, and the carry-forward rule becomes ambiguous. Adding the values to these questions' context in the database would fix this.
+- **Questions that need an earlier result.** Each question is sent on its own, so a question that uses a value computed in an earlier question does not contain it. In question 4.b of Hydraulics I (spring 2022) and 2.c of Geodetic Metrology (autumn 2015) the models invent the missing values, and the carry-forward rule becomes ambiguous. 3.b of Reinforced Concrete lacks an assumption in the same way ([failure-modes.md](failure-modes.md#which-questions-fail)). These questions were not corrected.
 - **One run, one grading.** The comparison uses run 1, and each pass graded each answer once.
+- **Only baseline answers.** The grader was only checked on single-request answers, not on answers with RAG or the corrector. With RAG, an answer may score higher by copying the course material's wording ([rag.md](rag.md#better-answers-or-better-wording)).
 - **Possible improvements.** The disputed answers show that graders ignore the exam's grading conventions although the prompt contains them, so the prompt could ask for them explicitly. Taking the median of several graders on the questions where they disagree would also reduce the effect of a single lenient or strict grader, at the cost of more requests.
 
 ## How to reproduce

@@ -28,20 +28,26 @@ The models answer each question separately, with the exam's instructions and the
 
 ## Benchmark versions and experiments
 
-Baseline v2 increased the inference budget and changed the grader compared to v1. The concise-prompt experiment (v3) dropped the physics exam, which is not specific to civil engineering, leaving 241 questions across 10 exams. The last column shows the reference used for each comparison.
+Baseline v2 increased the inference budget and changed the grader compared to v1. The concise-prompt experiment (v3) dropped the physics exam, which is not specific to civil engineering, leaving 241 questions across 10 exams. The table lists the main experiments, then the smaller pilots and checks. The last column shows the reference used for each comparison.
 
-| Experiment | Date (2026) | Questions | Models | Setup | Compared with |
-|---|---|---|---|---|---|
-| Baseline v1 | 23–24 Oct | 278 across 11 exams | 8 | a single request, 16,000 tokens, graded by Nemotron 3 Super | – |
-| [Baseline v2](results/baseline.md#baseline-v2) | 1 Nov | 278 across 11 exams | 8 | a single request, 48,000 tokens | – |
-| [Continuation](results/continuation.md) | 14 Nov | 278 overall, 241 without physics | 6 | a single request, continued once if it timed out | the same initial responses without the continuation |
-| [Concise-prompt experiment (v3)](results/baseline.md#the-concise-prompt-experiment-v3) | 23 Nov | 241 across 10 exams | 4 | a single request with the [concise note](harnesses.md#the-concise-note) | baseline v2 on 235 shared graded questions, with several other settings also changed |
-| [Corrector, first run](results/corrector.md#the-first-run-in-november) | 24 Nov | 241 across 10 exams | 4 | the corrector with the concise note, without the continuation | the concise-prompt experiment of the night before, on 235 shared graded questions |
-| [RAG](results/rag.md) | 27–29 Nov | 241 across 10 exams | 4 | the continuation, with five passages of course material in each request | the continuation alone, run at the same time; initial responses generated separately |
-| [Corrector](results/corrector.md) | 8–9 Dec | 241 across 10 exams | 4 | the continuation and the corrector | the continuation alone, run at the same time; initial responses generated separately |
-| [Combined](results/combined.md) | 27 Nov – 9 Dec | 241 across 10 exams | 4 | the continuation with RAG, the corrector or both | the continuation alone; the corrector reused the saved initial responses within each RAG condition, while those with and without RAG were generated separately |
+| Experiment | Date (2026) | Questions | Models | Runs | Setup | Compared with |
+|---|---|---|---|---|---|---|
+| Baseline v1 | 23–24 Oct | 278 across 11 exams | 8 | 2 | a single request, 16,000 tokens, graded by Nemotron 3 Super. Replaced by v2, scores not published | – |
+| [Baseline v2](results/baseline.md#baseline-v2) | 1 Nov | 278 across 11 exams | 8 | 2 | a single request, 48,000 tokens | – |
+| [Continuation](results/continuation.md) | 14 Nov | 278 overall, 241 without physics | 6 | 1 or 2, depending on the model | a single request, continued once if it timed out | the same initial responses without the continuation |
+| [Concise-prompt experiment (v3)](results/baseline.md#the-concise-prompt-experiment-v3) | 23 Nov | 241 across 10 exams | 4 | 2 | a single request with the [concise note](harnesses.md#the-concise-note) | baseline v2 on 235 shared graded questions, with several other settings also changed |
+| [Corrector, first run](results/corrector.md#the-first-run-in-november) | 24 Nov | 241 across 10 exams | 4 | 2 | the corrector with the concise note, without the continuation | the concise-prompt experiment of the night before, on 235 shared graded questions |
+| [RAG](results/rag.md) | 27–29 Nov | 241 across 10 exams | 4 | 5 | the continuation, with five passages of course material in each request | the continuation alone, run at the same time; initial responses generated separately |
+| [Corrector](results/corrector.md) | 8–9 Dec | 241 across 10 exams | 4 | 3 | the continuation and the corrector | the continuation alone, run at the same time; initial responses generated separately |
+| [Combined](results/combined.md) | 27 Nov – 9 Dec | 241 across 10 exams | 4 | 3 (runs 1–3 of RAG) | the continuation with RAG, the corrector or both | the continuation alone; the corrector reused the saved initial responses within each RAG condition, while those with and without RAG were generated separately |
+| *Pilots and checks* | | | | | | |
+| Token budget pilot | 1 Nov | 15 questions per model that v1 left empty | 4 | 1 | the same questions at 32,000 and 48,000 tokens, to choose v2's limit ([inference constraints](#inference-constraints)) | v1 |
+| [Grader comparison](results/graders.md) | 2–4 Nov | 278, answers of v2's run 1 | 6 graders | 1 | nine grading passes, 75 answers checked against reference grades | the reference grades |
+| [Figure ablation](results/failure-modes.md#answers-without-the-figures) | 5 Nov | the 164 questions with a figure | 2 | 2 | a single request without the figures | baseline v2 with the figures |
+| [Continuation pilot](results/continuation.md#the-first-measurement) | 11–12 Nov | 15 questions Kimi left empty, then v2's 429 answers that timed out | 3, then 6 | 1 | the first version of the continuation | baseline v2 |
+| [RAG pilot](results/rag.md#the-pilot) | 26 Nov | 35 of Structural Analysis I and II | 4 | 3 | the continuation, with passages from student summaries | the continuation alone, run at the same time |
 
-<sub><i>From v2 on, a request may use 48,000 tokens and 590 seconds, or 290 for Gemma and Apertus ([inference constraints](#inference-constraints)), and every experiment is graded by DeepSeek V4.1 Flash ([the grader](#the-grader)).</i></sub>
+<sub><i>From v2 on, a request may use 48,000 tokens and 590 seconds, or 290 for Gemma and the Apertus models ([inference constraints](#inference-constraints)), and every experiment is graded by DeepSeek V4.1 Flash ([the grader](#the-grader)). A first test of the judge and the sandbox on three questions is not listed. Neither showed a clear gain ([harnesses.md](harnesses.md#implemented-but-not-pursued-the-judge-and-the-sandbox)).</i></sub>
 
 ## The models
 
@@ -64,7 +70,7 @@ DeepSeek and Qwen reason before they answer, and the server returns their reason
 
 ## Inference constraints
 
-Each agent of an answer may use 48,000 tokens, reasoning included, and 590 seconds across its requests, or 290 seconds for Gemma and Apertus. In baseline v1 the limit was 16,000 tokens, and DeepSeek, Qwen and GLM spent all of them on reasoning in about a third of their answers; in a pilot at 48,000 tokens, DeepSeek and Qwen answered all 15 questions each that they had left empty in v1, using at most about 33,000 tokens. The time limits sit just under the point where the CSCS server ends a request (after ten minutes, five for Gemma and Apertus) and returns nothing, so the pipeline stops the request first and keeps what was written; on RCP, which has no such limit, 590 seconds is our own limit, set to match. In the harnesses, the proposer and the corrector each have a budget of this size, and a continuation has a separate allowance of the same size ([harnesses.md](harnesses.md)).
+Each agent of an answer may use 48,000 tokens, reasoning included, and 590 seconds across its requests, or 290 seconds for Gemma and the Apertus models. In baseline v1 the limit was 16,000 tokens, and DeepSeek, Qwen and GLM spent all of them on reasoning in about a third of their answers; in a pilot at 48,000 tokens, DeepSeek and Qwen answered all 15 questions each that they had left empty in v1, using at most about 33,000 tokens. The time limits sit just under the point where the CSCS server ends a request (after ten minutes, five for Gemma and Apertus) and returns nothing, so the pipeline stops the request first and keeps what was written; on RCP, which has no such limit, 590 seconds is our own limit, set to match. In the harnesses, the proposer and the corrector each have a budget of this size, and a continuation has a separate allowance of the same size ([harnesses.md](harnesses.md)).
 
 The time limit is fixed, but whether a model reaches it also depends on the server's throughput, which changes with its load ([an example in baseline v2](results/baseline.md#server-throughput-and-the-time-limit)). The later comparisons therefore ran the compared configurations at the same time or scored the same initial responses, and the timeout continuation lets a timed-out request finish in a second request ([results/continuation.md](results/continuation.md)). The service's rate limit, and how long a run takes under it, are in the [command reference](reference/commands.md#requests-and-limits).
 
@@ -82,12 +88,16 @@ A difference between two configurations is given in percentage points (pp). Its 
 
 ## Data protection
 
-The project's rules keep solutions and rubrics away from closed-model APIs, and keep exams, solutions and answers out of public repositories, chats and cloud tools. The exams are stored in a private Hugging Face dataset and pulled into `problemdb/data/`, which Git ignores, as it ignores `results/`, where the pipeline writes answers, grades and reports. `grade`, the only step that sends solutions, refuses any model not hosted by CSCS (`CSCS-Inference/`) or RCP (`RCP-AIaaS/`), except a model on the same computer. The docs show scores and charts only. Every example of exam content in the docs comes from the synthetic example exam in [`examples/`](../examples/README.md).
+The project's rules keep solutions and rubrics away from closed-model APIs, and keep exams, solutions and answers out of public repositories, chats and cloud tools. The exams are stored in a private Hugging Face dataset and pulled into `problemdb/data/`, which Git ignores, as it ignores `results/`, where the pipeline writes answers, grades and reports. `grade`, the only step that sends solutions, refuses any model not hosted by CSCS (`CSCS-Inference/`) or RCP (`RCP-AIaaS/`), except a model on the same computer. The commands print counts, IDs and points, never exam text. The `view` pages and the RAG course material stay on our computers. The docs show scores and charts only. Every example of exam content in the docs comes from the synthetic example exam in [`examples/`](../examples/README.md).
 
 ## Limits
 
 - **Few problems.** Most structural exams have only three to five problems, so the results of a single exam rest on few independent problems and have wide confidence intervals.
-- **One grader.** DeepSeek grades every answer, its own included, and the reference grades it was compared with were checked by one person.
+- **One grader.** DeepSeek grades every answer, its own included, and the reference grades it was compared with were checked by one person. It was only checked on baseline answers. With RAG, an answer may score higher by copying the course material's wording ([rag.md](results/rag.md#better-answers-or-better-wording)).
+- **Four models in the harness experiments.** The harnesses were tested on four models only, all able to read figures.
+- **Gemma's garbled answers.** Gemma's server often returns garbled text, sometimes for a whole exam. Its scores vary a lot between runs, so its harness results are the least reliable ([rag.md](results/rag.md#gemmas-garbled-answers)).
+- **Drawings in words.** Models describe drawings in words. These questions test describing a drawing, not drawing it.
 - **Server load.** The servers' throughput changes from night to night and moves the scores of the models that reach the time limit. After the corrector's first run on 24 November, every configuration was therefore compared with a reference run at the same time, or on the same saved initial responses.
-- **Each question separately.** A model does not see its answers to the earlier questions of a problem, so two questions in the database lack a value they need.
+- **Each question separately.** A model does not see its answers to the earlier questions of a problem. So three questions lack a value or an assumption they need ([graders.md](results/graders.md#limits), [failure-modes.md](results/failure-modes.md#which-questions-fail)). They were not corrected.
+- **Rubrics without synonyms.** Some criteria accept only the official solution's terms. An answer using another correct term can lose points, as on 1.2 of Hydraulic Engineering ([failure-modes.md](results/failure-modes.md#which-questions-fail)).
 - **No held-out exams.** The harness components were developed on the same ten exams they were then evaluated on, the RAG settings in a pilot on the two Structural Analysis exams, so their gains could be smaller on new exams.

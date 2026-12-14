@@ -14,6 +14,7 @@ Each script here is one experiment as we ran it, and the date in its name is abo
 | `docs/results/figures/rag-full/` | [`2026-11-28_rag_full_figures.py`](2026-11-28_rag_full_figures.py), given `results/rag-full` | `rag_compare.csv` of [`2026-11-26_rag_pilot_compare.py`](2026-11-26_rag_pilot_compare.py) and the report's `items.csv` (`results/rag-full/_reports/…~bare+continue/`) |
 | `docs/results/figures/2x2/` | [`2026-12-10_2x2.py`](2026-12-10_2x2.py) | `results/rag-full/`, `results/correct-replayed/`, `results/rag-correct/` |
 | the README's two charts, `continuation_change` in `harness-1/` and `harness_comparison` in `2x2/` | [`2026-12-10_readme_figures.py`](2026-12-10_readme_figures.py) | the tables of `2026-11-15_harness1_rerun_compare.py --exclude-exam physik-bauing` and of `2026-12-10_2x2.py` |
+| `ladder` in `2x2/` | [`2026-12-13_ladder_figure.py`](2026-12-13_ladder_figure.py) | nothing: the scores are written in the script |
 
 None of them sends a request to a model. The two shell scripts stop unless the question database is at the dataset commit of v2 and v3 (`f02fc50`), since another one would make every grade stale. They also redraw the charts of earlier reports into `docs/archive/figures/`, which Git ignores.
 

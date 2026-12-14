@@ -23,6 +23,7 @@ The code is in [`harnesses/`](../../harnesses/), one file per component.
 - **RAG** (`rag.py`) reads the passages that [`retrieval.py`](../../retrieval.py) wrote before the run, and the Session adds the question's passages to the first user message of every request, after the figures and before the question's text.
 - **A strategy** (`Strategy`) implements `answer(item_id, question, figures, session)` and returns an `Answer`: the text, the sandbox files it includes as figures, and the agent that wrote it. It sees only what a student sees, never the solution, the rubric or the grading notes.
 - **A modifier** (`Modifier`) implements `apply(messages)`, which returns the messages to send instead.
+- **The components** are in `bare.py`, `correct.py` and `judge.py` (the strategies), `concise.py` and `sandbox/` ([sandbox.md](sandbox.md)).
 
 Each component has a version, recorded in the answer file, and the version changes whenever what the component sends changes. The prompts of every component are in [`prompts.py`](../../prompts.py), except RAG's introduction to the passages (`INTRO` in [`harnesses/rag.py`](../../harnesses/rag.py)).
 
@@ -55,8 +56,10 @@ The retrieval's `--name` names its output folder, `results/rag/<name>/`, and the
 
 - **Passages.** Each PDF of the corpus is read page by page with PyMuPDF and split by LangChain's `RecursiveCharacterTextSplitter` into passages of about 1,000 characters, of which 150 overlap with the next passage. Only the passages of the question's own course are searched.
 - **Two queries and two searches.** A question is searched with its text alone and with its text after the problem's introduction, each by BM25 on words and numbers (`rank_bm25`) and by the cosine similarity of `BAAI/bge-m3` embeddings, a multilingual model that runs locally, on the CPU by default (`--device`). The question alone keeps the questions of one problem from all getting the same passages, since the introduction is often longer than the question.
-- **Fusion.** The top 50 of the four rankings are combined by reciprocal rank fusion, each passage scoring 1/(60 + rank) in each ranking, and the best `--k` (5 by default) are kept, at most `--per-source` (2 by default) from one downloaded file. A zip counts as one file however many PDFs it holds.
+- **Fusion.** The top 50 of the four rankings are combined by reciprocal rank fusion, each passage scoring 1/(60 + rank) in each ranking, and the best `--k` (5 by default) are kept, at most `--per-source` (2 by default, 0 for no cap) from one downloaded file. A zip counts as one file however many PDFs it holds.
 
 </details>
+
+`retrieval.py` takes the same question filters as `pipeline.py`, such as `--items`. `--device mps` uses a Mac's GPU but crashes on macOS 14.
 
 The passages are only as good as the PDFs' text: tables and formulas extract poorly or not at all. A new course needs its material collected, checked for solutions of the benchmark's questions and listed in the corpus's manifest ([`runs/2026-11-27_rag_corpus.py`](../../runs/2026-11-27_rag_corpus.py)).

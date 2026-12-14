@@ -27,20 +27,6 @@ The first case is mostly answers whose corrector output was unusable, so the str
 
 Without RAG, all four corrector gains had 95% confidence intervals that excluded zero. With RAG, the estimated gains were positive for all four models. For Apertus, the estimate was +0.5 pp, with a 95% confidence interval from −0.7 to +1.5 pp. Most of RAG's arrows are grey: in this experiment their intervals are wider than the corrector's ([Limits](#limits)). The highest score of DeepSeek, Qwen and Apertus is with both components, and Gemma's with the corrector alone.
 
-<details>
-<summary>The four scores as a table</summary>
-
-| Model | Continue | + RAG | + corrector | + RAG + corrector |
-|---|---|---|---|---|
-| DeepSeek V4.1 Flash | 83.6 | 86.0 | 86.8 | 88.3 |
-| Qwen 3.6 35B | 66.3 | 69.1 | 67.7 | 71.4 |
-| Gemma 4 31B | 27.9 | 29.1 | 34.5 | 31.8 |
-| Apertus v1.5 70B | 18.1 | 20.9 | 19.4 | 21.4 |
-
-<sub><i>Score in % of the maximum points, runs 1 to 3.</i></sub>
-
-</details>
-
 ## How the two components combine
 
 The interaction is the corrector's gain with RAG minus its gain without RAG; it is zero when the two effects add up exactly. Over all questions it lies between −3.9 pp (Gemma) and +0.9 pp (Qwen), and every interval includes zero.
@@ -67,7 +53,7 @@ For Gemma the corrector gains 6.6 pp without RAG and only 2.7 pp with it, so its
 
 <sub><i>Without RAG, runs 1 to 3, on the answers of the comparison (one answer of DeepSeek without a valid grade is left out). Raised, lowered or same: the corrected answer's grade against the grade of the response it corrects. Proposal handed in: the answers for which the strategy handed in the proposal because the corrector's output was unusable; they keep its grade and are not counted in the other columns. The few answers in which the corrector wrote out the proposal unchanged also keep its grade and count as the same grade.</i></sub>
 
-The corrector changes the grade of a fifth to a quarter of the answers, and of 36% of Gemma's, and it raises more grades than it lowers for every model: more than twice as many for Gemma and almost twice as many for DeepSeek. Qwen's corrector raises 105 grades but also lowers 86, which is why its net gain is small. The corrector's request takes about as long as the initial response or less (last column); [corrector.md](corrector.md#cost) compares the total time per answer.
+The corrector changes the grade of about a fifth to a quarter of the answers, and of 36% of Gemma's, and it raises more grades than it lowers for every model: more than twice as many for Gemma and almost twice as many for DeepSeek. Qwen's corrector raises 105 grades but also lowers 86, which is why its net gain is small. The corrector's request takes about as long as the initial response or less (last column); [corrector.md](corrector.md#cost) compares the total time per answer.
 
 By question type, the corrector's gain for DeepSeek and Qwen comes mostly from the calculations and the questions with a figure, whose key results its instruction asks it to recompute. For Gemma it comes from the explanations (+21.9 pp without RAG) and the questions without a figure (+23.1 pp), the same questions on which RAG helps Gemma most.
 
@@ -100,14 +86,37 @@ Without RAG, the corrector raises the score in every run for every model. With R
 
 ## Against the earlier comparison of the corrector
 
-Our separate comparison of the corrector ([corrector.md](corrector.md)) generated new initial responses in both configurations, in the same nights. It found +3.0 pp for DeepSeek, +1.5 for Qwen and +1.2 for Apertus, against +3.2, +1.4 and +1.3 here without RAG, so the two designs give similar results for these three models. For Gemma it found −3.0 pp against +6.6 here. Gemma's server garbles whole exams at a time, so with new initial responses in each configuration the garbling falls on different questions in the two configurations, while here both configurations share the same initial responses.
+Our separate comparison of the corrector ([corrector.md](corrector.md)) generated new initial responses in both configurations, in the same nights. It found +3.0 pp for DeepSeek, +1.5 for Qwen and +1.2 for Apertus, against +3.2, +1.4 and +1.3 here without RAG, so the two designs give similar results for these three models. For Gemma it found −3.0 pp against +6.6 here. Gemma's server garbles whole exams at a time, so with new initial responses in each configuration the garbling falls on different questions in the two configurations, while here both configurations share the same initial responses. Many of these shared responses are garbled ([rag.md](rag.md#gemmas-garbled-answers)). The corrector rewrites them, so part of Gemma's gain here may just be repaired garbling.
+
+## Every configuration on the 241 questions
+
+![Each model's score with one request, with the timeout continuation and with its best harness](figures/2x2/ladder.png)
+
+<sub><i>The single-request score is the continuation score of this page minus the continuation's gain measured on 14 November.</i></sub>
+
+| Configuration | Experiment | Dates | Runs | DeepSeek | Qwen | Gemma | Apertus |
+|---|---|---|---|---|---|---|---|
+| single request | [continuation](continuation.md#without-the-physics-exam) | 14 Nov | 1–2 | 69.1 | 61.8 | 30.5 | 17.5 |
+| continuation | [continuation](continuation.md#without-the-physics-exam) | 14 Nov | 1–2 | 84.1 | 66.4 | 30.6 | 17.6 |
+| single request + concise note | [v3](baseline.md#the-concise-prompt-experiment-v3) | 23 Nov | 2 | 64.3 | 66.7 | 19.8 | 18.5 |
+| corrector + concise note | [corrector, first run](corrector.md#the-first-run-in-november) | 24 Nov | 2 | 74.6 | 67.7 | 24.1 | 19.0 |
+| continuation | [RAG](rag.md) | 27–29 Nov | 5 | 83.7 | 66.3 | 27.5 | 17.7 |
+| continuation + RAG | [RAG](rag.md) | 27–29 Nov | 5 | 86.4 | 69.0 | 28.9 | 21.0 |
+| continuation | this page | 27–28 Nov | 3 | 83.6 | 66.3 | 27.9 | 18.1 |
+| continuation + RAG | this page | 27–28 Nov | 3 | 86.0 | 69.1 | 29.1 | 20.9 |
+| continuation + corrector | this page | 27–28 Nov, corrected 8–9 Dec | 3 | 86.8 | 67.7 | **34.5** | 19.4 |
+| continuation + RAG + corrector | this page | 27–28 Nov, corrected 8–9 Dec | 3 | **88.3** | **71.4** | 31.8 | **21.4** |
+| continuation | [corrector](corrector.md) | 8–9 Dec | 3 | 82.9 | 66.4 | 31.1 | 18.4 |
+| continuation + corrector | [corrector](corrector.md) | 8–9 Dec | 3 | 85.9 | 67.9 | 28.1 | 19.5 |
+
+<sub><i>Score in % of the points of the 241 questions, mean over the runs. Bold: each model's highest score. Compare only rows of the same experiment, since experiments differ in night, prompt and server load. The 14 November experiment used v2's prompt.</i></sub>
 
 ## Limits
 
 - **Paired and independent comparisons.** The corrector's changes compare the same initial responses, while RAG's compare responses generated separately, which may make RAG's intervals wider. A grey vertical arrow therefore does not mean that RAG helps less than the corrector.
 - **Runs 1 to 3.** The corrector without RAG was run on three runs, so the whole comparison uses runs 1 to 3 of the RAG run, which had five. Over all five runs the changes from RAG without the corrector are slightly different ([rag.md](rag.md)).
 - **Post-hoc groupings.** The question types and the split by figure were chosen after seeing the RAG run's results, and their intervals are not adjusted for multiple comparisons, so the results by group are exploratory.
-- **Different days.** The initial responses were generated in November and the corrections in December. The corrector has its own full budget, but the server's throughput was not the same.
+- **Different days.** The initial responses were generated in November and the corrections in December. The corrector has its own full budget, but the server's throughput was not the same. The corrections ran at the same time as the runs of [corrector.md](corrector.md), on the same servers.
 - **The grader** is DeepSeek, which also grades its own answers ([benchmark.md](../benchmark.md#limits)).
 
 ## How to reproduce

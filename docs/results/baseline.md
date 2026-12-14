@@ -117,6 +117,8 @@ Every model's answers were a fifth to a third shorter than in v2, but timeouts p
 | Gemma 4 31B | 32.7 / 24.6 | 22.9 / 17.7 | −8.3 | −14.1 to −1.9 |
 | Apertus v1.5 70B | 15.2 / 15.6 | 18.8 / 19.2 | +3.6 | +1.6 to +5.7 |
 
+<sub><i>Score in % on the 235 questions graded in every run of v2 and v3. The [corrector's first run](corrector.md#the-first-run-in-november) uses a slightly different set of 235, so its v3 scores differ by up to 0.8 pp.</i></sub>
+
 Per exam, Gemma is lower on seven exams, by up to 26 pp on Hydraulic Engineering, and 52 pp higher on Hydrology, where its v2 answers had scored unusually low.
 
 ![Score change per exam, concise-prompt experiment (v3) minus baseline v2](figures/baseline-v3/concise_by_exam.png)
