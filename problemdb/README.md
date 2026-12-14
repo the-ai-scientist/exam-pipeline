@@ -108,13 +108,13 @@ It works like a careful git without branches. `.hf_state.json` (git-ignored) rem
 `pull` keeps your own edits and stops at a file both sides changed (`--force` takes the dataset's version).
 `push` refuses unless the dataset is private, `validate.py` passes and your last pull is the dataset's latest
 commit, so a teammate's upload is never overwritten. `fetch` serves, for example, to get the exact version
-a benchmark run used. `--repo <id>` overrides `HF_DATASET`. Problems need not be reviewed
+a benchmark run used. `--repo <id>`, given before the subcommand, overrides `HF_DATASET`. Problems need not be reviewed
 to be pushed: their `status` travels with them, and the exam pipeline leaves drafts out. Always `pull` before you
 edit, then `push`.
 
 ### problemdb.py
 
-A library used by the other scripts and the tests:
+A library used by the other scripts, the tests and the exam pipeline (`exams.py`):
 
 ```python
 import problemdb as db
@@ -126,4 +126,4 @@ for path, problem in db.iter_problems(exam_dir):
 ```
 
 The solver view is built from explicit allowlists, so it contains no solutions, rubrics or notes, and a field
-added to the schema later stays hidden from the model until someone decides it may be shown.
+added to the schema later stays hidden from the model until someone decides it may be shown. The pipeline builds what the model sees with `solver_view` and assembles the grader's half itself in `exams.py`, so `grader_view` is used only by the tests.

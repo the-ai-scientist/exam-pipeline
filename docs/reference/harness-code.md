@@ -4,7 +4,7 @@ This page is for someone changing or extending the harnesses. What each componen
 
 ## How the components fit together
 
-A harness is one strategy (`bare`, `correct` or `judge`), optionally with the sandbox, the continuation and RAG, and with any of the modifiers (`concise`). It is named after its components, such as `bare+continue`, `correct+continue+rag-courses` or `judge+sandbox+concise`, and its answers go into a folder of that name.
+A harness is one strategy (`bare`, `correct` or `judge`), optionally with the sandbox, the continuation and RAG, and with any of the modifiers (`concise`). It is named after its components, such as `bare+continue`, `correct+continue+rag-courses` or `judge+sandbox+concise`, and its answers go into a folder of that name. The other pages call this combination a configuration; in the code it is the harness, while `--harness` picks only the strategy.
 
 ```mermaid
 flowchart TD
@@ -25,9 +25,9 @@ The code is in [`harnesses/`](../../harnesses/), one file per component.
 - **A modifier** (`Modifier`) implements `apply(messages)`, which returns the messages to send instead.
 - **The components** are in `bare.py`, `correct.py` and `judge.py` (the strategies), `concise.py` and `sandbox/` ([sandbox.md](sandbox.md)).
 
-Each component has a version, recorded in the answer file, and the version changes whenever what the component sends changes. The prompts of every component are in [`prompts.py`](../../prompts.py).
+Each component has a version, recorded in the answer file, and the version changes whenever what the component sends changes. The prompts of every component are in [`prompts.py`](../../prompts.py), except RAG's introduction to the passages (`INTRO` in [`harnesses/rag.py`](../../harnesses/rag.py)).
 
-To add a component, write it in a new file in `harnesses/`, register it in `harnesses/__init__.py`, give it a version, add a test in `tests/`, and compare it with the bare strategy on the same questions and models at the same time.
+To add a component, write it in a new file in `harnesses/` and give it a version. A strategy or a modifier is then registered in `harnesses/__init__.py` (`STRATEGIES` or `MODIFIERS`), which gives it its command-line option; another kind of component, like the continuation or RAG, also needs a field in `Harness`, its handling in `Session` (`harnesses/base.py`) and its options in `add_harness_arguments` and `chosen_harness` (`pipeline.py`). Then add a test in `tests/`, and compare it with the bare strategy on the same questions and models at the same time.
 
 ## Building the RAG passages
 
@@ -40,7 +40,7 @@ uv run python retrieval.py <exams> --corpus ../rag-corpus --name rag-courses
 # writes results/rag/rag-courses/passages.json, chunks.jsonl and review.md
 uv run python pipeline.py solve <exams> --models <models> --images \
     --max-tokens 48000 --time-limit 590 --continuations 1 \
-    --rag results/rag/rag-courses/passages.json
+    --rag results/rag/rag-courses/passages.json   # 290 s for Gemma and Apertus
 # answers into <model>~bare+continue+rag-courses-images/
 uv run python pipeline.py grade <exams> --model <grader> --images
 uv run python pipeline.py report <exams> --continuations 1 \

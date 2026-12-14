@@ -720,7 +720,7 @@ def family_chart(rows: list[dict], order: list[str], complete: list[str], out: P
                     ax.add_patch(Rectangle((x - 0.46, y - 0.42), 0.92, 0.84, facecolor=fill,
                                            edgecolor=INK if own else "none", linewidth=2.2 if own else 0))
                     clear = r["low"] > 0 or r["high"] < 0  # the 95% interval excludes 0
-                    ax.text(x, y, f"{r[LEAN]:+.1f}", ha="center", va="center", fontsize=NUMBER + 2,
+                    ax.text(x, y, f"{r[LEAN]:+.1f}".replace("-", "−"), ha="center", va="center", fontsize=NUMBER + 2,
                             color=ink_for(fill), fontweight="bold" if clear else "normal")
             ax.set_xlim(-0.5, len(models) - 0.5)
             ax.set_ylim(len(names) - 0.5, -0.5)

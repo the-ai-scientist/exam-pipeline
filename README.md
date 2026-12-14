@@ -18,10 +18,10 @@ Each exam was converted, together with its official solution, into the JSON form
 | Problems and questions | 86 problems with 241 questions, 832.5 points in total |
 | Question types | 123 calculations, 77 explanations, 22 multiple-choice or true/false, 19 drawings |
 | Questions with a figure | 146 |
-| Models under test | 8 in baseline v2; 4 vision-capable models in the harness experiments: DeepSeek V4.1 Flash, Qwen 3.6 35B, Gemma 4 31B and Apertus v1.5 70B |
+| Models under test | 8 in baseline v2, 6 in the continuation experiment, and 4 vision-capable models in the later harness experiments: DeepSeek V4.1 Flash, Qwen 3.6 35B, Gemma 4 31B and Apertus v1.5 70B |
 | Grader | DeepSeek V4.1 Flash, given the question and solution figures |
 
-<sub><i>Baselines v1 and v2 also included a physics exam, removed afterwards because it is not specific to civil engineering. The [benchmark description](docs/benchmark.md#the-exams) gives statistics per exam.</i></sub>
+<sub><i>Baselines v1 and v2 and the continuation experiment also included a physics exam, which the later experiments left out because it is not specific to civil engineering. The [benchmark description](docs/benchmark.md#the-exams) gives statistics per exam.</i></sub>
 
 ```mermaid
 flowchart LR
@@ -43,7 +43,7 @@ flowchart LR
 
 [`pipeline.py`](pipeline.py) implements the three steps. `solve` runs the model under test on each question through a harness, which controls the requests sent to the model and returns the final answer. `grade` sends the question, the final answer, the official solution and the rubric to the grader, which scores each rubric criterion. `report` aggregates the points into scores per model, exam and question type. A score is the percentage of the maximum points. Differences between configurations are reported in percentage points (pp), with 95% confidence intervals that show how much a result depends on which problems are in the benchmark ([scores and statistics](docs/benchmark.md#scores-and-statistics)). We call a difference statistically significant when its interval excludes zero, without correcting for multiple comparisons.
 
-A single request may use 590 seconds, or 290 seconds for Gemma and Apertus, whose server ends requests after five minutes. In the harnesses, each agent of an answer and each continuation has a budget of this size ([inference constraints](docs/benchmark.md#inference-constraints)). 
+A single request may use 590 seconds, or 290 seconds for Gemma and Apertus, whose server ends requests after five minutes. In the harnesses, each agent of an answer and each continuation has a budget of this size ([inference constraints](docs/benchmark.md#inference-constraints)).
 
 [How the pipeline works](docs/how-it-works.md) follows one question of the synthetic example exam through every step.
 
@@ -56,7 +56,7 @@ The original baseline sends a single request per question. We developed four com
 - **Corrector.** The model under test answers first. A second request to the same model receives the question and this answer without its reasoning, checks it as an examiner would, and writes the final answer.
 - **Retrieval-augmented generation (RAG).** Before a run, five passages per question are retrieved from the course material of the ten courses (student summaries, exercise sheets and lecture material), using BM25 and multilingual embeddings. The passages are added to every request for that question.
 
-All experiments after the evaluation of the continuation include it, so the continuation-only configuration is the reference for RAG and the corrector. A judge strategy and a Python sandbox are also implemented, but in our first tests they did not improve the answers, so we did not pursue them ([details](docs/harnesses.md#implemented-but-not-pursued-the-judge-and-the-sandbox)).
+All experiments from 27 November on include the continuation, so the continuation-only configuration is the reference for RAG and the corrector. A judge strategy and a Python sandbox are also implemented, but in our first tests they did not improve the answers, so we did not pursue them ([details](docs/harnesses.md#implemented-but-not-pursued-the-judge-and-the-sandbox)).
 
 ## Main results and findings
 
@@ -66,11 +66,11 @@ All experiments after the evaluation of the continuation include it, so the cont
 
 ### Baseline performance and multimodal reasoning
 
-With a single request per question, DeepSeek V4.1 Flash scored highest in baseline v2 (278 questions, including the physics exam): 94% on the questions without figures and 67% overall. On the questions without figures, five of the eight models scored within 11 pp of each other. The questions with figures, which include almost all calculations, were much harder. Kimi K2.7 and GLM-5.3 Flash lost more points to timeouts than to wrong answers, while Qwen 3.6 35B and the weaker models lost their points mainly on wrong answers. In reruns on another day without the figures, DeepSeek's and Qwen's written answers to these questions scored 15–20 pp lower, which indicates that the models use the visual information.  Details: [baselines](docs/results/baseline.md), [failure modes](docs/results/failure-modes.md).
+With a single request per question, DeepSeek V4.1 Flash scored highest in baseline v2 (278 questions, including the physics exam): 94% on the questions without figures and 67% overall. On the questions without figures, five of the eight models scored within 11 pp of each other. The questions with figures, which include most calculations, were much harder. Kimi K2.7 and GLM-5.3 Flash lost more points to timeouts than to wrong answers, while Qwen 3.6 35B and the weaker models lost their points mainly on wrong answers. In reruns on another day without the figures, DeepSeek's and Qwen's written answers to these questions scored 15–20 pp lower, which indicates that the models use the visual information. Details: [baselines](docs/results/baseline.md), [failure modes](docs/results/failure-modes.md).
 
 ### Automated grader reliability
 
-We compared six candidate graders with reference grades on 75 answers of baseline v2: 50 sampled at random within six groups, by the kind of question and whether the graders agreed, and the 25 on which the graders disagreed most. On the 50 sampled answers, DeepSeek V4.1 Flash with figures awarded on average about 3% of a question's points less than the reference. On the 25 answers with the most disagreement between graders, every grader deviated substantially from the reference. Graded by each of the seven complete grading passes, the same answers of Qwen 3.6 35B scored up to 11 pp apart, the largest spread of any model. Large differences between models held under every grader, but models a few pp apart could swap places depending on the grader. Details: [grader validation](docs/results/graders.md).
+We compared six candidate graders with reference grades on 75 answers of baseline v2: 50 sampled at random within six groups, by where the question had figures and whether the graders agreed, and the 25 on which the graders disagreed most. On the 50 sampled answers, DeepSeek V4.1 Flash with figures awarded on average about 3% of a question's points less than the reference. On the 25 answers with the most disagreement between graders, every grader deviated substantially from the reference. Graded by each of the seven complete grading passes (three of the graders graded both without and with the figures), the same answers of Qwen 3.6 35B scored up to 11 pp apart, the largest spread of any model. Large differences between models held under every grader, but models a few pp apart could swap places depending on the grader. Details: [grader validation](docs/results/graders.md).
 
 ### Impact of timeout continuation
 
@@ -86,11 +86,11 @@ The gains of Kimi, GLM, DeepSeek and Qwen are statistically significant. These m
 
 <sub><i>Results cover 241 questions from 10 exams over three runs. The 95% confidence intervals come from resampling the 86 exam problems.</i></sub>
 
-Adding both components raised every model's score by 3.3–5.1 pp over the continuation alone, all statistically significant. On their own, the corrector raised all four scores significantly, while retrieval raised only Apertus's significantly in these runs. Gemma 4 31B scored highest with the corrector alone (34.5%, against 31.8% with both), but the interval of that difference (−5.7 to +0.6 pp) includes zero. Details: [combined harness](docs/results/combined.md), [corrector](docs/results/corrector.md).
+Adding both components raised every model's score by 3.3–5.1 pp over the continuation alone, all statistically significant. On their own, the corrector raised all four scores significantly, while retrieval raised only Apertus's significantly in these three runs. Here the corrector checked the same saved initial responses; in a separate comparison in which both configurations generated their own initial responses, only DeepSeek's gain from the corrector was significant. Gemma 4 31B scored highest with the corrector alone (34.5%, against 31.8% with both), but the interval of that difference (−5.7 to +0.6 pp) includes zero. Details: [combined harness](docs/results/combined.md), [corrector](docs/results/corrector.md).
 
-### Retrieval performance by question type
+### Effect of RAG with and without figures
 
-In the full RAG experiment (five runs), the gains came mainly from questions without figures. On these 95 questions, all four models improved significantly, by 4.5–21.7 pp. On the 146 questions with figures, which include almost all calculations, no model improved significantly, and Gemma's score decreased significantly, by 3.2 pp. Details: [RAG](docs/results/rag.md).
+Over all questions of the full RAG experiment (five runs), RAG raised every model's score by 1.4–3.2 pp, significantly only for Qwen and Apertus. In an exploratory split, the gains came mainly from the 95 questions without a figure in the question, where all four models improved significantly, by 4.5–21.7 pp. On the 146 questions with a figure, which include most calculations, no model improved significantly, and Gemma's score decreased significantly, by 3.2 pp. Details: [RAG](docs/results/rag.md).
 
 ## Quick start
 
@@ -106,6 +106,8 @@ uv sync
 uv run pytest -q
 ```
 
+Two retrieval tests are skipped unless the optional RAG packages are installed with `uv sync --extra rag`.
+
 ### Synthetic example exam
 
 [`examples/`](examples/README.md) contains a synthetic exam in the database format, with three questions and sample answers with known scores for testing a grader. With `--fake`, mock model responses replace the API calls:
@@ -116,6 +118,8 @@ uv run python pipeline.py --fake --results /tmp/example grade examples/synthetic
 uv run python pipeline.py --results /tmp/example report examples/synthetic-ml/2026_hs
 uv run python pipeline.py --results /tmp/example view examples/synthetic-ml/2026_hs --solver fake/solver   # the answers next to the solutions, as a web page
 ```
+
+The mock models return fixed answers and grades (5 of the 8 points), so this run only shows that the steps work together. `report` writes its tables to `/tmp/example/_reports/`, and `view` writes an HTML file and prints its path.
 
 ### Exam data access
 
@@ -141,7 +145,7 @@ uv run python pipeline.py grade $E --model $G --images --allow-draft
 uv run python pipeline.py report $E --continuations 1 --allow-draft
 ```
 
-`--allow-draft` includes the problems that the database still marks as drafts. The continuation requires a time limit, which is 590 seconds for the models on RCP. `--harness correct` and `--rag <passages.json>` add the corrector and RAG; the [command reference](docs/reference/commands.md) lists all options.
+`--allow-draft` includes the problems that the database still marks as drafts. The continuation starts only after a timeout, so it needs `--time-limit`, which is 590 seconds for the models on RCP. `--harness correct` and `--rag <passages.json>` add the corrector and RAG; the [command reference](docs/reference/commands.md) lists all options.
 
 ### Reproducing the experiments
 
@@ -155,7 +159,7 @@ The findings above link to the report of each experiment. The three pages to rea
 - [How the pipeline works](docs/how-it-works.md): one question of the synthetic example exam, followed from the question database to its score.
 - [The combined harness](docs/results/combined.md): the final comparison of the corrector and RAG, both on top of the timeout continuation.
 
-To run or extend the code, the [command reference](docs/reference/commands.md) lists the commands, options and files, [`runs/README.md`](runs/README.md) lists the script of every experiment, and the [question database README](problemdb/README.md) describes the exam format and its [conversion rules](problemdb/CONVENTIONS.md).
+To run or extend the code, the [command reference](docs/reference/commands.md) lists the commands, options and files, the [harness code reference](docs/reference/harness-code.md) explains how to add a harness component, [`runs/README.md`](runs/README.md) lists the script of every experiment, and the [question database README](problemdb/README.md) describes the exam format and its [conversion rules](problemdb/CONVENTIONS.md).
 
 ## Repository structure
 

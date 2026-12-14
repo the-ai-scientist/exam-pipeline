@@ -2,7 +2,7 @@
 
 In baseline v2, the models that reason before they answer often reached the time limit while still reasoning, so their answer was empty and scored 0 ([failure modes](failure-modes.md)). Whether a request reaches the limit depends on how long the model reasons and on the server's throughput, which changes from one day to the next ([inference constraints](../benchmark.md#inference-constraints)), so these empty answers measure the servers as much as the models. The timeout continuation, the first component we added to the harness, gives a timed-out answer a second request with the question and the model's reasoning so far, and asks for the final answer at once ([harnesses.md](../harnesses.md#the-timeout-continuation) shows the request). This page asks how many of the lost answers one continuation recovers and how much the scores change.
 
-**In short.** With one continuation allowed after a timeout, all six models finished more of their answers, but finishing more answers and earning more points are different outcomes. The four models that reason before they answer, Kimi K2.7, GLM-5.3 Flash, DeepSeek V4.1 Flash and Qwen 3.6 35B, gained between 4.4 and 31.6 pp on the 278 questions, all statistically significant, largely by recovering answers that had been empty. Gemma's and Apertus's scores changed by less than 1 pp, because their timed-out answers already contained text that was graded. The gains are on the questions with figures, where most of the timeouts are.
+**In short.** With one continuation allowed after a timeout, all six models finished more of their answers, but finishing more answers and earning more points are different outcomes. The four models that reason before they answer, Kimi K2.7, GLM-5.3 Flash, DeepSeek V4.1 Flash and Qwen 3.6 35B, gained between 4.4 and 31.6 pp on the 278 questions (4.6 to 34.1 pp on the 241 questions without physics, which the later experiments use), all statistically significant, largely by recovering answers that had been empty. Gemma's and Apertus's scores changed by less than 1 pp, because their timed-out answers already contained text that was graded. The gains are on the questions with figures, where most of the timeouts are.
 
 ## How it was measured
 
@@ -27,7 +27,7 @@ An answer counts as finished when the model ended it by itself. A truncated answ
 | Qwen 3.6 35B | 556 | 496 → 556 | 40 → 0 | 64.0 → 68.3 | +4.4 | +2.5 to +6.2 |
 | Apertus v1.5 70B | 556 | 515 → 543 | 0 → 0 | 19.1 → 19.1 | 0.0 | −0.3 to +0.3 |
 
-<sub><i>Score in % of the maximum points. One answer of DeepSeek got no valid grade and is left out of both configurations.</i></sub>
+<sub><i>Score in % of the maximum points. One answer of DeepSeek got no valid grade and is left out of both configurations. Differences are computed before rounding.</i></sub>
 
 Over the six models, 2,171 of the 2,502 answers finished in the first request and 2,400 with the continuation, and the empty answers fell from 212 to 19. Producing text and finishing are not the same: Kimi's empty answers fell from 81 to 0, but 42 of its continued answers timed out again and were graded on their partial text.
 
@@ -81,7 +81,7 @@ Since 25 November the continuation is a harness component that any strategy can 
 
 ## The first measurement
 
-A pilot on 11 November chose the form of the continuation. On 15 questions that Kimi K2.7 had left empty in v2, it scored 71% when asked to answer at once (mode `conclude`). It scored 43% when allowed to keep reasoning (mode `think`), because half of these answers timed out again. Every later run used `conclude`. A first run on 12 November re-sent only the 429 answers that v2 had lost to the time limit, and part of its gain came from answers that simply finished in time on the second attempt, which is why the comparison above scores the same initial responses in both configurations ([runs/README.md](../../runs/README.md#the-timeout-continuation-continuationmd) lists its scripts).
+A pilot on 11 November chose the form of the continuation. On 15 questions that Kimi K2.7 had left empty in v2, it scored 71% when asked to answer at once (mode `conclude`). It scored 43% when allowed to keep reasoning (mode `think`), because half of these answers timed out again. Every later run used `conclude`. A first run on 12 November re-sent only the 429 answers of v2 whose request had timed out, and part of its gain came from answers that simply finished in time on the second attempt, which is why the comparison above scores the same initial responses in both configurations ([runs/README.md](../../runs/README.md#the-timeout-continuation-continuationmd) lists its scripts).
 
 ## How to reproduce
 

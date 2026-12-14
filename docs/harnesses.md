@@ -1,6 +1,6 @@
 # Harnesses
 
-A harness determines how a model under test answers a question: what it is sent, how many requests it makes and which of its replies becomes the final answer. The simplest, used in the baselines, is a single request per question (`bare`). The second half of the project added inference-time components around it and measured what each one changes. This page describes how each component works; the results are in [results/](results/).
+A harness determines how a model under test answers a question: what it is sent, how many requests it makes and which of its replies becomes the final answer. The simplest, used in the baselines, is a single request per question (`bare`). The second half of the project added inference-time components around it and measured what each one changes. This page describes how each component works; the results pages are listed in [benchmark.md](benchmark.md#benchmark-versions-and-experiments).
 
 | Component | What it does | Option of `solve` | Measured in |
 |---|---|---|---|
@@ -15,7 +15,7 @@ A configuration combines one strategy (`bare`, `correct` or `judge`) with any of
 
 ## The bare strategy
 
-One request per question, as shown in [how-it-works.md](how-it-works.md#3-solve-the-model-answers): a system message that asks the model to answer as a strong student would during the exam, and a user message with the question's figures, the exam's instructions, the problem's introduction and the question. Without any other component, it sends exactly the requests of baseline v2, which a test checks. Every other configuration is compared with it on the same questions and models.
+One request per question, as shown in [how-it-works.md](how-it-works.md#3-solve-the-model-answers): a system message that asks the model to answer as a strong student would during the exam, and a user message with the question's figures, the exam's instructions, the problem's introduction and the question. Without any other component, it sends exactly the requests of baseline v2, which a test checks. The other configurations are compared with it, or from 27 November on with it plus the continuation (`bare+continue`), on the same questions and models.
 
 ## The timeout continuation
 
@@ -72,7 +72,7 @@ or not apply to this question; use what helps.
 
 Every agent receives them in every request, the corrector and a continuation included. The models never search themselves: retrieval runs once before the experiment, so every run gives a question the same passages.
 
-**The corpus.** The material comes from baugis, the collection of study material that students of D-BAUG share: 230 documents for the ten courses, roughly 130 students' summaries and notes, 86 exercise sheets or their solutions, and 16 lectures, lecture slides or aid sheets. They are not ours to publish, so the corpus stays outside the repository. 
+**The corpus.** The material comes from baugis, the collection of study material that students of D-BAUG share: 230 documents for the ten courses, roughly 130 students' summaries and notes, 86 exercise sheets or their solutions, and 16 lectures, lecture slides or aid sheets. They are not ours to publish, so the corpus stays outside the repository.
 
 **Retrieval** ([`retrieval.py`](../retrieval.py)) searches only the material of the question's own course, by matching words and by comparing multilingual embeddings, and keeps the five best passages; [reference/harness-code.md](reference/harness-code.md#building-the-rag-passages) describes how.
 
@@ -82,7 +82,7 @@ The concise modifier adds a paragraph to the system message of every request:
 
 > Your time for this question is limited: an answer still unfinished after a few minutes is lost, and only your final answer is graded. Work efficiently. Reason only as far as the question needs, check each intermediate result once, do not re-derive results you already have, and do not try other methods once one works. Write your final answer as soon as you are confident in it.
 
-It was meant to prevent the empty answers caused by timeouts. In the concise-prompt experiment (v3) the answers were a fifth to a third shorter than in v2, but timeouts were not rarer, so the later experiments handle timeouts with the continuation. 
+It was meant to prevent the empty answers caused by timeouts. In the concise-prompt experiment (v3) the answers were a fifth to a third shorter than in v2, but timeouts were not rarer, so the later experiments handle timeouts with the continuation.
 
 ## Implemented but not pursued: the judge and the sandbox
 
@@ -97,12 +97,16 @@ Neither improved the answers in these first tests, so we did not evaluate them o
 The code is in [`harnesses/`](../harnesses/), one file per component. For each answer, `solve` gives the harness a `Session`, through which every request goes. The session applies the modifiers and the RAG passages, gives each request what is left of its agent's budget, continues a timed-out request, and records every request in the answer's trace. A strategy only decides which requests to send and which reply becomes the final answer, and it sees what a student sees, never the solution. Each component has a version, recorded in the answer file, and a component's version changes whenever what it sends changes.
 
 ```sh
-uv run python pipeline.py solve <exams> --models <models> --images --max-tokens 48000 --time-limit 590 --continuations 1 --harness correct
-                    # answers into <model>~correct+continue-images/
-uv run python pipeline.py solve <exams> --models <models> --images --max-tokens 48000 --time-limit 590 --continuations 1 --rag passages.json
-                    # answers into <model>~bare+continue+rag-courses-images/
-uv run python pipeline.py grade <exams> --model <grader> --images       # grades the answers of every configuration
-uv run python pipeline.py report <exams> --continuations 1 --harness correct   # one report per configuration
+# answers into <model>~correct+continue-images/
+uv run python pipeline.py solve <exams> --models <models> --images \
+  --max-tokens 48000 --time-limit 590 --continuations 1 --harness correct
+# answers into <model>~bare+continue+<name>-images/
+uv run python pipeline.py solve <exams> --models <models> --images \
+  --max-tokens 48000 --time-limit 590 --continuations 1 --rag passages.json
+# grades the answers of every configuration
+uv run python pipeline.py grade <exams> --model <grader> --images
+# one report per configuration
+uv run python pipeline.py report <exams> --continuations 1 --harness correct
 ```
 
 How the code fits together, how to add a component and how to build the RAG passages are in [reference/harness-code.md](reference/harness-code.md).

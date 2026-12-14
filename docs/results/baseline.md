@@ -123,7 +123,7 @@ Per exam, Gemma is lower on seven exams, by up to 26 pp on Hydraulic Engineering
 
 ![Score change per exam, concise-prompt experiment (v3) minus baseline v2](figures/baseline-v3/concise_by_exam.png)
 
-<sub><i>Mean of v3's two runs minus that of v2's, per exam. Each cell rests on a few problems, so single cells move a lot from run to run.</i></sub>
+<sub><i>Mean of v3's two runs minus that of v2's, per exam; rows are sorted by the mean change over the four models. Each cell rests on a few problems, so single cells move a lot from run to run.</i></sub>
 
 **How the answers changed.** DeepSeek's reasoning on the questions it finished was 35% to 65% shorter than in v2, while its server generated 43 and 51 tokens per second, against 44 and 69 in v2. Apertus timed out on 30 and 42 answers, against 3 and 15 in v2, and these answers were about 60,000 characters long and still being written. At that time the server started to list a model named `Apertus-v1.5-70B-fixed-nov23`, which suggests that its deployment changed.
 
