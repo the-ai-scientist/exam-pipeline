@@ -62,8 +62,8 @@ def main() -> None:
     frame(fig, "With the best harness, every model scores higher than with one request",
           "Score on 241 questions from 10 exams. The best harness adds RAG and a corrector to the\n"
           "timeout continuation, or only the corrector for Gemma.",
-          "Graded by DeepSeek V4.1 Flash. Continuation and best harness: runs 1 to 3 of the combined experiment.\n"
-          "One request: the continuation score minus the continuation's gain, measured on 14 November.\n"
+          "Graded by DeepSeek V4.1 Flash. Continuation and best harness: scores over three runs.\n"
+          "One request (estimated): the continuation score minus what the continuation added in a separate run.\n"
           "For Gemma and Apertus the continuation changes almost nothing, so their first two dots overlap.",
           top=1.75, bottom=1.75, left=0.22, right=0.97, footer_size=LABEL)
     fig.legend(handles=[Line2D([], [], linestyle="none", marker="o", markersize=11, color=color,
