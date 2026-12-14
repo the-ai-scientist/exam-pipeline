@@ -62,7 +62,7 @@ All experiments from 27 November on include the continuation, so the continuatio
 
 ![Each model's score with one request, with the timeout continuation and with its best harness](docs/results/figures/2x2/ladder.png)
 
-<sub><i>Scores on 241 questions from 10 exams. The sections below explain each step ([every configuration](docs/results/combined.md#every-configuration-on-the-241-questions)).</i></sub>
+<sub><i>From one request to the best harness, every model's score rises by 3 to 20 pp. The continuation mainly helps DeepSeek and Qwen, which reason before they answer. RAG and the corrector, picked per model after the runs, add another 3.3 to 6.6 pp. The [table of every configuration](docs/results/combined.md#every-configuration-on-the-241-questions) gives the scores behind each dot.</i></sub>
 
 ### Baseline performance and multimodal reasoning
 
